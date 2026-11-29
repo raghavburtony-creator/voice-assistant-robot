@@ -29,6 +29,7 @@ from app.voice.runtime import is_runtime_id, runtime_title
 from app.voice.sink import sink
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, TaskEngine, TaskEvent, background_task_status
 from app.voice.task_workers import PROJECT_RESEARCH_TIMEOUT, PROJECT_RESEARCH_TITLE, has_summary, project_research_worker
+from app.voice.forget import forget_identity
 from app.voice.memory_service import bind_memory_session, unbind_memory_session
 from app.voice.memory_runtime import memory_service
 from app.voice.memory_consent import consume_memory_proposal, pending_memory_proposal
@@ -459,6 +460,109 @@ class Bridge:
                     status = "failed"
         return {"type": "memory_result", "request_id": request_id, "status": status}
 
+    async def memory_panel_state(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return consent state and the owner's visible memory list for the panel."""
+        identity = self.live.continuity
+        available = identity is not None
+        enabled = available and self.live.state.get("memory_enabled") is True
+        items: list[dict[str, Any]] = []
+        if enabled and identity is not None:
+            try:
+                records = await asyncio.to_thread(
+                    memory_service.recall, identity.scope, identity.identity,
+                    include_sensitive=True, limit=500,
+                )
+                items = [
+                    {
+                        "id": record.id, "kind": record.kind, "content": record.content,
+                        "sensitivity": record.sensitivity, "created_at": record.created_at,
+                        "updated_at": record.updated_at, "owner_locked": record.owner_locked,
+                    }
+                    for record in records
+                ]
+            except Exception as exc:
+                logger.warning("Memory panel list failed: %s", type(exc).__name__)
+        return (
+            {"type": "memory_state", "available": available, "enabled": bool(enabled)},
+            {"type": "memory_items", "items": items},
+        )
+
+    async def set_memory_enabled(self, enabled: object) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Apply the visitor's explicit per-session memory switch; disabling does not erase records."""
+        identity = self.live.continuity
+        if type(enabled) is not bool or identity is None:
+            self.live.state["memory_enabled"] = False
+            self.live.state["memory_context"] = "[]"
+            return (
+                {"type": "memory_state", "available": identity is not None, "enabled": False},
+                {"type": "memory_items", "items": []},
+            )
+        self.live.state["memory_enabled"] = enabled
+        try:
+            self.live.state["memory_context"] = (
+                await asyncio.to_thread(memory_service.get_context, identity.scope, identity.identity)
+                if enabled else "[]"
+            )
+        except Exception as exc:
+            logger.warning("Memory consent context update failed: %s", type(exc).__name__)
+            self.live.state["memory_enabled"] = False
+            self.live.state["memory_context"] = "[]"
+        return await self.memory_panel_state()
+
+    async def forget_panel_memory(self, event: object) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        """Forget one or all records only from the visitor's explicit panel action."""
+        identity = self.live.continuity
+        operation = "forget_all" if isinstance(event, dict) and event.get("all") is True else "forget_one"
+        record_id = event.get("record_id") if isinstance(event, dict) else None
+        if identity is None or self.live.state.get("memory_enabled") is not True:
+            result = {"type": "memory_manage_result", "operation": operation, "status": "unavailable"}
+        elif operation == "forget_all":
+            try:
+                counts = await asyncio.to_thread(
+                    forget_identity, memory_service, self.continuity_store,
+                    identity.scope, identity.identity, explicit=True,
+                )
+                self.continuity_withdrawn = True
+                self.pending_continuity = None
+                self.live.continuity = None
+                self.live.state["memory_enabled"] = False
+                self.live.state["memory_context"] = "[]"
+                unbind_memory_session(self.live.session_id)
+                result = {
+                    "type": "memory_manage_result", "operation": operation,
+                    "status": "forgotten", "count": counts.get("memory_records", 0),
+                }
+            except Exception as exc:
+                logger.warning("Memory panel owner withdrawal failed: %s", type(exc).__name__)
+                result = {"type": "memory_manage_result", "operation": operation, "status": "failed", "count": 0}
+        elif (
+            not isinstance(record_id, str) or len(record_id) != 36
+            or any(char not in "0123456789abcdef-" for char in record_id)
+        ):
+            result = {"type": "memory_manage_result", "operation": operation, "status": "not_found", "record_id": ""}
+        else:
+            try:
+                deleted = await asyncio.to_thread(
+                    memory_service.forget, identity.scope, identity.identity, record_id, explicit=True,
+                    provenance="visitor explicitly forgot a memory in the panel",
+                )
+                result = {
+                    "type": "memory_manage_result", "operation": operation,
+                    "status": "forgotten" if deleted else "not_found", "record_id": record_id,
+                }
+            except Exception as exc:
+                logger.warning("Memory panel forget-one failed: %s", type(exc).__name__)
+                result = {"type": "memory_manage_result", "operation": operation, "status": "failed", "record_id": record_id}
+        if result["status"] == "forgotten" and identity is not None and operation != "forget_all":
+            try:
+                self.live.state["memory_context"] = await asyncio.to_thread(
+                    memory_service.get_context, identity.scope, identity.identity,
+                )
+            except Exception as exc:
+                logger.warning("Memory panel context refresh failed: %s", type(exc).__name__)
+        state, items = await self.memory_panel_state()
+        return result, state, items
+
     async def send_frame(self, data: Any) -> None:
         """D-21's limits, again on this side: a share is on, the data is a JPEG within the cap, and not too soon."""
         now = asyncio.get_running_loop().time()
@@ -541,6 +645,19 @@ class Bridge:
                 result = await self.resolve_memory_consent(event)
                 if result is not None:
                     self.out.control(result)
+            elif kind == "memory_settings":
+                state, items = await self.set_memory_enabled(event.get("enabled"))
+                self.out.control(state)
+                self.out.control(items)
+            elif kind == "memory_list":
+                state, items = await self.memory_panel_state()
+                self.out.control(state)
+                self.out.control(items)
+            elif kind == "memory_forget":
+                result, state, items = await self.forget_panel_memory(event)
+                self.out.control(result)
+                self.out.control(state)
+                self.out.control(items)
             elif kind == "desktop_result":
                 if POLICY_ENGINE.record_host_result(self.live.state, event):
                     await self._tell_model_desktop_outcome(event)

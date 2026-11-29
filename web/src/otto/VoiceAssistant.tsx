@@ -47,11 +47,11 @@ export function VoiceCard({ card, onAsk }: { card: AssistantCard; onAsk: (text: 
   </article>
 }
 
-function memoryProposalStatusText(status: MemoryProposalStatus): string {
+function memoryProposalStatusText(status: MemoryProposalStatus, operation: 'add' | 'update' | 'forget'): string {
   switch (status) {
-    case 'saving': return 'Saving this memory…'
+    case 'saving': return operation === 'forget' ? 'Forgetting this memory…' : operation === 'update' ? 'Updating this memory…' : 'Saving this memory…'
     case 'discarding': return 'Not saving this memory…'
-    case 'saved': return 'Saved to this app profile.'
+    case 'saved': return operation === 'forget' ? 'Memory forgotten.' : operation === 'update' ? 'Memory updated.' : 'Saved to this app profile.'
     case 'discarded': return 'Not saved.'
     case 'expired': return 'This request expired. Ask Otto again to create a new one.'
     case 'unavailable': return 'Memory is no longer enabled for this session.'
@@ -65,21 +65,28 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
   onResolve: (requestId: string, accepted: boolean) => boolean
 }) {
   const pending = proposal.status === 'pending'
+  const operation = proposal.operation ?? 'add'
+  const title = operation === 'forget' ? 'Forget this saved memory?' : operation === 'update' ? 'Update this saved memory?' : 'Save this to memory?'
+  const action = operation === 'forget' ? 'Forget memory' : operation === 'update' ? 'Save update' : 'Save'
   return <article className="voice-assistant__memory" aria-label="Memory request">
-    <h3 className="voice-assistant__card-title">Save this to memory?</h3>
+    <h3 className="voice-assistant__card-title">{title}</h3>
     <p className="voice-assistant__card-body">{proposal.content}</p>
     <p className="voice-assistant__why">
-      {proposal.redacted
-        ? 'Private-looking details have been replaced. This entry will be marked sensitive and left out of memory recall by default.'
-        : "This detail will be saved to this app's memory profile only after you press Save."}
+      {operation === 'forget'
+        ? 'This saved item will be deleted only after you confirm. Otto will retain only a one-way exclusion hash so it is not silently learned again.'
+        : proposal.redacted
+          ? 'Private-looking details have been replaced. This entry will be marked sensitive and left out of memory recall by default.'
+          : operation === 'update'
+            ? 'This change will apply to the selected saved item only after you approve it.'
+            : "This detail will be saved to this app's memory profile only after you approve it."}
       {' '}The request expires after 2 minutes.
     </p>
     {pending
       ? <div className="voice-assistant__consent-actions">
-          <Button variant="tonal" onClick={() => onResolve(proposal.request_id, true)}>Save</Button>
+          <Button variant="tonal" onClick={() => onResolve(proposal.request_id, true)}>{action}</Button>
           <Button variant="text" onClick={() => onResolve(proposal.request_id, false)}>Not now</Button>
         </div>
-      : <p className="voice-assistant__memory-status" role="status">{memoryProposalStatusText(proposal.status)}</p>}
+      : <p className="voice-assistant__memory-status" role="status">{memoryProposalStatusText(proposal.status, operation)}</p>}
   </article>
 }
 
@@ -89,9 +96,11 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   const {
     status, transcript, error, errorCode, endedMessage, actions, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
-    memoryProposals, resolveMemoryProposal, backgroundTasks, stopBackgroundTask,
+    memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
+    setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
   } = assistant
   const [draft, setDraft] = useState('')
+  const [confirmForgetAll, setConfirmForgetAll] = useState(false)
   const [wakeOn, setWakeOn] = useWakeSetting()
   const canWake = recognitionCtor() !== null
   const log = useRef<HTMLOListElement>(null)
@@ -283,6 +292,77 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
         proposal={proposal}
         onResolve={resolveMemoryProposal}
       />)}
+    </section>}
+
+    {active && (memoryAvailable || (memoryManageResult?.operation === 'forget_all' && memoryManageResult.status === 'forgotten')) && <section className="voice-assistant__memory-panel" aria-labelledby="voice-memory-title">
+      <div className="voice-assistant__memory-heading">
+        <div>
+          <h3 id="voice-memory-title">Memory</h3>
+          <p className="voice-assistant__why">Saved facts stay on this app profile. Memory is off until you turn it on.</p>
+        </div>
+        <label className="ui-choice">
+          <input type="checkbox" checked={memoryEnabled} disabled={!memoryAvailable} onChange={event => {
+            setConfirmForgetAll(false)
+            setMemoryEnabled(event.target.checked)
+          }} />
+          <span>Use memory</span>
+        </label>
+      </div>
+      {!memoryAvailable && memoryManageResult?.operation === 'forget_all' && memoryManageResult.status === 'forgotten' &&
+        <p className="voice-assistant__memory-status" role="status">Memory and saved task continuity were cleared for this app identity. Start a new local desktop session before enabling memory again.</p>}
+      {memoryEnabled
+        ? <>
+            <div className="voice-assistant__memory-actions">
+              <Button variant="text" onClick={refreshMemory}>Refresh</Button>
+              {memoryItems.length > 0 && !confirmForgetAll && <Button variant="text" onClick={() => setConfirmForgetAll(true)}>Forget all</Button>}
+            </div>
+            {confirmForgetAll && <div className="voice-assistant__memory-confirm" role="group" aria-label="Confirm forgetting all memories">
+              <p>Forget all {memoryItems.length} saved memories and remove saved task continuity for this app identity? This cannot be undone.</p>
+              <div className="voice-assistant__consent-actions">
+                <Button variant="tonal" onClick={() => {
+                  forgetAllMemories()
+                  setConfirmForgetAll(false)
+                }}>Confirm forget all</Button>
+                <Button variant="text" onClick={() => setConfirmForgetAll(false)}>Cancel</Button>
+              </div>
+            </div>}
+            {memoryManageResult && <p className="voice-assistant__memory-status" role="status">
+              {memoryManageResult.status === 'forgotten'
+                ? memoryManageResult.operation === 'forget_all'
+                  ? `Forgot ${memoryManageResult.count ?? 0} saved memories.`
+                  : 'Memory forgotten.'
+                : memoryManageResult.status === 'not_found' ? 'That memory is no longer available.'
+                  : memoryManageResult.status === 'unavailable' ? 'Memory is not enabled for this session.'
+                    : 'The memory change could not be completed.'}
+            </p>}
+            {memoryItems.length === 0
+              ? <p className="voice-assistant__why">Nothing saved yet. Ask Otto to remember a detail, then review the request here.</p>
+              : <div className="voice-assistant__memory-groups">
+                  {([
+                    ['user_fact', 'Personal facts'],
+                    ['preference', 'Preferences'],
+                    ['instruction', 'Instructions'],
+                    ['episodic', 'Past events'],
+                    ['session', 'Session notes'],
+                    ['temporary', 'Temporary notes'],
+                  ] as const).map(([kind, label]) => {
+                    const items = memoryItems.filter(item => item.kind === kind)
+                    return items.length === 0 ? null : <section key={kind} aria-label={label}>
+                      <h4>{label}</h4>
+                      <ul>
+                        {items.map(item => <li key={item.id}>
+                          <div>
+                            <p>{item.content}</p>
+                            <small>{item.sensitivity === 'sensitive' ? 'Sensitive · ' : ''}{item.owner_locked ? 'Owner-written · ' : ''}Updated {new Date(item.updated_at * 1000).toLocaleDateString()}</small>
+                          </div>
+                          <Button variant="text" aria-label={`Forget: ${item.content}`} onClick={() => forgetMemory(item.id)}>Forget</Button>
+                        </li>)}
+                      </ul>
+                    </section>
+                  })}
+                </div>}
+          </>
+        : <p className="voice-assistant__why">When off, Otto cannot read or add memories. Your saved records are kept until you choose to forget them.</p>}
     </section>}
 
     {/* Says what the guide just did, once, without moving focus. */}

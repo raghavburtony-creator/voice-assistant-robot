@@ -9,6 +9,8 @@
                              | {"type":"continuity_clear"}   (visitor withdrawal: deletes the saved task and suppresses task saves for this session)
                              | {"type":"cancel_task","id":...}   (visitor presses Stop on one running background task; only the visitor can, no tool reaches it, D-22)
                              | {"type":"memory_consent","request_id":...,"accepted":true|false}   (visitor confirms or rejects one pending memory proposal)
+                             | {"type":"memory_settings","enabled":true|false} | {"type":"memory_list"}   (visitor toggles or refreshes owner memory)
+                             | {"type":"memory_forget","record_id":...} | {"type":"memory_forget","all":true}   (visitor forgets one record or confirms owner-wide withdrawal)
                              | {"type":"desktop_result","request_id":...,"action":...,"consent_certificate":...,"result":...}   (native-host receipt and result; audit only, never execution authority)
     server -> client  text   {"type":"ready","limitSeconds":600} | {"type":"transcript","role":"user"|"assistant","text":...}
                              {"type":"action","action":"navigate","page":...} | {"type":"action","action":"command","name":...}
@@ -17,8 +19,11 @@
                              {"type":"action","action":"card","card":{"title":...,"body":...,"code"?:...,"follow_ups"?:[...]}}
                              {"type":"interrupted"} | {"type":"turn_complete"}
                              {"type":"environmental","generation":...,"proposal":{"topic":"object"|"activity"|"scene_change"|"potential_hazard","message":...}}   (bounded camera awareness proposal, D-30)
-                             {"type":"memory_proposal","request_id":...,"content":...,"kind":"episodic"|"semantic","redacted":true|false}   (ephemeral proposal, not yet stored)
-                             {"type":"memory_result","request_id":...,"status":"saved"|"discarded"|"expired"|"unavailable"|"failed"}   (outcome of one visitor-confirmed request)\n                             {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are
+                             {"type":"memory_proposal","request_id":...,"content":...,"kind":"user_fact"|"preference"|"instruction"|"episodic"|"session"|"temporary","operation"?: "add"|"update"|"forget","redacted":true|false}   (ephemeral proposal, not yet stored)
+                             | {"type":"memory_result","request_id":...,"status":"saved"|"discarded"|"expired"|"unavailable"|"failed"}   (outcome of one visitor-confirmed request)
+                             | {"type":"memory_state","available":true|false,"enabled":true|false} | {"type":"memory_items","items":[...]}   (bounded owner list; visitor view includes sensitive records)
+                             | {"type":"memory_manage_result","operation":"forget_one"|"forget_all","status":"forgotten"|"not_found"|"unavailable"|"failed"}   (outcome of a visitor panel action)
+                             {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are
                               going, for Otto's face and body; presentation only. Kinds: thinking, listening, speaking, working, waiting,
                               permission {id,state}, success, failure, interruption, emotion, gesture, movement)
                              (everything goes out in the order the model made it, through one writer. "interrupted" first
