@@ -14,6 +14,7 @@ import { currentContext, findDestination, subscribeContext, type ContextUpdate }
 import type { MouthSource } from './mouth'
 import { apiBase, ASSISTANT_NAME, BARGE_IN, COMMAND_LABELS, isPage, PAGES, VAD } from '../otto.config'
 import { BargeInGate, OpenMicGate, type DiagnosticSink, type OpenMicStep } from './speechGate'
+import { getDesktopSessionTicket } from './desktop'
 import type { GuideTaskMove } from './guidance/task'
 import { findGuideTarget, findGuideTask } from './guidance/targets'
 import { parseAvatarEvent, type AvatarEvent } from './awareness/avatar'
@@ -123,7 +124,7 @@ type Options = {
   page: string
   onAction: (action: AssistantAction, reportDesktopResult: ReportDesktopActionResult) => void
   /** For tests and the lab: make the socket (a stand-in for the server). Default: a real WebSocket. */
-  createSocket?: (url: string) => WebSocket
+  createSocket?: (url: string, protocols?: string[]) => WebSocket
   /** Privacy-safe voice events (speech start and end, interruption accepted or rejected and why). Levels and reasons, never audio. */
   onDiagnostic?: DiagnosticSink
   /** The server says how things are going (thinking, working, asking permission...): show it on Otto. Already checked. */
@@ -482,8 +483,9 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   }, [transmitting, armQuiet])
 
   // Must be called from a click: browsers only allow audio and microphone after a user gesture.
-  const connect = useCallback((audio: AudioModule, withMic: boolean) => {
+  const connect = useCallback(async (audio: AudioModule, withMic: boolean) => {
     teardown()
+    const attempt = openAttempt.current
     setError('')
     setErrorCode('')
     setEndedMessage('')
@@ -500,8 +502,18 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     speech.onIdle = () => setStatus(current => current === 'speaking' ? 'listening' : current)
     void speech.resume()
 
+    // Tauri keeps the stable owner identity and returns only a one-use local-session ticket.
+    // Ordinary browser sessions and remote API URLs receive no ticket.
+    const ticket = await getDesktopSessionTicket(apiBase() || 'http://127.0.0.1:8000')
+    if (openAttempt.current !== attempt) {
+      speech.close()
+      return
+    }
     const url = socketUrl(SOCKET_PATH)
-    const ws = socketFactory.current ? socketFactory.current(url) : new WebSocket(url)
+    const protocols = ticket ? [`otto-session.${ticket}`] : undefined
+    const ws = socketFactory.current
+      ? socketFactory.current(url, protocols)
+      : protocols ? new WebSocket(url, protocols) : new WebSocket(url)
     ws.binaryType = 'arraybuffer'
     socket.current = ws
     wakeTimer.current = window.setTimeout(() => { wakeTimer.current = undefined; setWaking(true) }, WAKING_AFTER_MS)
@@ -615,7 +627,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
    * A click that comes before the code has arrived shows "connecting" and goes on once it is here.
    */
   const open = useCallback((withMic: boolean) => {
-    if (audioModule) { connect(audioModule, withMic); return }
+    if (audioModule) { void connect(audioModule, withMic); return }
     teardown()
     const attempt = openAttempt.current
     setError('')
@@ -623,7 +635,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     setEndedMessage('')
     setStatus('connecting')
     loadAssistantAudio().then(
-      audio => { if (openAttempt.current === attempt) connect(audio, withMic) },
+      audio => { if (openAttempt.current === attempt) void connect(audio, withMic) },
       () => { if (openAttempt.current === attempt) fail(MESSAGES.connect, 'connect') },
     )
   }, [connect, teardown, fail])
