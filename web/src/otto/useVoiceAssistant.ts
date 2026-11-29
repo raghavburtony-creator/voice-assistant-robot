@@ -398,6 +398,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     sharingGeneration.current += 1
     lastFrameAt.current = null
     setBackgroundTasks([])  // the server ends its tasks with the session (the engine is closed), so none is left to stop
+    setMemoryAvailable(false)
+    setMemoryEnabledState(false)
+    setMemoryItems([])
+    setMemoryManageResult(null)
     const ws = socket.current
     socket.current = null
     if (ws) {
