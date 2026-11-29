@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from app.voice import bridge as bridge_module, tools
+from app.voice import memory_runtime, tools
 from app.voice.memory_service import (
     SQLiteMemoryService,
     bind_memory_session,
@@ -19,7 +19,7 @@ def _gateway(name: str):
 
 def test_recall_and_search_tools_use_server_bound_owner_and_policy(tmp_path, monkeypatch):
     store = SQLiteMemoryService(tmp_path / "memory.sqlite3")
-    monkeypatch.setattr(bridge_module, "memory_service", store)
+    monkeypatch.setattr(memory_runtime, "memory_service", store)
     saved = store.remember(
         "app", "stable-owner-secret", "Prefers Python backend examples",
         kind="preference", provenance="visitor confirmation", explicit=True, now=100,
