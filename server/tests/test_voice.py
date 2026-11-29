@@ -1367,3 +1367,28 @@ def test_native_websocket_ticket_keeps_owner_identity_server_side_and_memory_off
     assert identity not in repr(live.state)
     assert identity not in repr(live.sent_text)
 
+
+
+def test_browser_voice_session_without_native_ticket_has_no_owner_memory(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", SecretStr("test-key"))
+    monkeypatch.setattr(settings, "continuity_trust_proxy", False)
+    made: list[FakeLive] = []
+
+    @asynccontextmanager
+    async def fake_connect(language, page, page_title, detail):
+        live = FakeLive()
+        made.append(live)
+        try:
+            yield live
+        finally:
+            live.close()
+
+    monkeypatch.setattr(route, "connect_adk", fake_connect)
+    with TestClient(app, client=("127.0.0.1", 43123)).websocket_connect("/api/v1/voice/live") as ws:
+        ws.send_json({"type": "start", "language": "en", "page": "home"})
+        assert ws.receive_json()["type"] == "ready"
+        _receive_until_ended(ws)
+
+    assert made[0].continuity is None
+    assert made[0].state["memory_enabled"] is False
+    assert made[0].state["memory_context"] == "[]"
