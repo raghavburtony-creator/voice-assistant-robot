@@ -73,7 +73,7 @@ def test_panel_can_forget_one_item_and_only_that_items_tombstone_is_added(tmp_pa
         provenance="visitor save", explicit=True, now=101,
     )
 
-    result, items = asyncio.run(bridge.forget_panel_memory({"record_id": first.id}))
+    result, state, items = asyncio.run(bridge.forget_panel_memory({"record_id": first.id}))
     assert result == {
         "type": "memory_manage_result", "operation": "forget_one",
         "status": "forgotten", "record_id": first.id,
@@ -97,11 +97,12 @@ def test_panel_forget_all_uses_owner_withdrawal_path_and_removes_continuity(tmp_
     assert memory.forget("app", "owner-one", one.id, explicit=True, now=102)
     assert memory.is_never_relearned("app", "owner-one", one.content)
 
-    result, items = asyncio.run(bridge.forget_panel_memory({"all": True}))
+    result, state, items = asyncio.run(bridge.forget_panel_memory({"all": True}))
     assert result == {
         "type": "memory_manage_result", "operation": "forget_all",
         "status": "forgotten", "count": 1,
     }
+    assert state == {"type": "memory_state", "available": False, "enabled": False}
     assert items == {"type": "memory_items", "items": []}
     assert bridge.live.continuity is None
     assert bridge.live.state["memory_enabled"] is False
@@ -115,7 +116,7 @@ def test_panel_forget_is_unavailable_when_memory_is_disabled_or_ownerless(tmp_pa
         "app", "owner-one", "Likes green tea", kind="preference",
         provenance="visitor save", explicit=True, now=100,
     )
-    result, items = asyncio.run(bridge.forget_panel_memory({"record_id": saved.id}))
+    result, state, items = asyncio.run(bridge.forget_panel_memory({"record_id": saved.id}))
     assert result["status"] == "unavailable"
     assert [item["id"] for item in items["items"]] == []
     assert memory.get_record("app", "owner-one", saved.id) is not None
