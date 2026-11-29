@@ -29,7 +29,9 @@ from app.voice.runtime import is_runtime_id, runtime_title
 from app.voice.sink import sink
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, TaskEngine, TaskEvent, background_task_status
 from app.voice.task_workers import PROJECT_RESEARCH_TIMEOUT, PROJECT_RESEARCH_TITLE, has_summary, project_research_worker
-from app.voice.memory_service import SQLiteMemoryService
+from app.voice.memory_service import (
+    SQLiteMemoryService, bind_memory_session, unbind_memory_session,
+)
 from app.voice.memory_consent import consume_memory_proposal, pending_memory_proposal
 from app.voice.perception import JPEG_MAGIC, PerceptionGateway, PerceptionRejected, decode_frame
 from app.voice.policy import POLICY_ENGINE
@@ -238,6 +240,8 @@ class Bridge:
         self.seen_running_task = False
         self.pending_continuity = None
         if live.continuity is not None:
+            # Trusted owner scope remains in this server-only registry, never ADK state.
+            bind_memory_session(live.session_id, live.continuity.scope, live.continuity.identity)
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
             self.continuity_store.enable(live.continuity.scope, live.continuity.identity)
             self.pending_continuity = self.continuity_store.load(live.continuity.scope, live.continuity.identity)
@@ -405,29 +409,56 @@ class Bridge:
                 status = "expired"
             else:
                 try:
-                    await asyncio.to_thread(
-                        memory_service.remember,
-                        identity.scope,
-                        identity.identity,
-                        proposal["content"],
-                        kind=proposal["kind"],
-                        provenance="visitor approved in voice panel",
-                        sensitivity="sensitive" if proposal.get("sensitive") is True else "normal",
-                        redacted_categories=proposal.get("redacted_categories", ()),
-                        explicit=True,
-                    )
-                    status = "saved"
-                    try:
-                        self.live.state["memory_context"] = await asyncio.to_thread(
-                            memory_service.get_context,
+                    operation = proposal.get("operation", "add")
+                    if operation == "add":
+                        await asyncio.to_thread(
+                            memory_service.remember,
                             identity.scope,
                             identity.identity,
+                            proposal["content"],
+                            kind=proposal["kind"],
+                            provenance="visitor approved in voice panel",
+                            sensitivity="sensitive" if proposal.get("sensitive") is True else "normal",
+                            redacted_categories=proposal.get("redacted_categories", ()),
+                            explicit=True,
                         )
-                    except Exception as exc:
-                        # A successful durable write must not be reported as failed if a context refresh fails.
-                        logger.warning("Visitor-confirmed memory context refresh failed: %s", type(exc).__name__)
+                    elif operation == "update":
+                        updated = await asyncio.to_thread(
+                            memory_service.update,
+                            identity.scope,
+                            identity.identity,
+                            proposal["record_id"],
+                            content=proposal["content"],
+                            explicit=True,
+                        )
+                        if updated is None:
+                            status = "expired"
+                    elif operation == "forget":
+                        forgotten = await asyncio.to_thread(
+                            memory_service.forget,
+                            identity.scope,
+                            identity.identity,
+                            proposal["record_id"],
+                            explicit=True,
+                            provenance="visitor approved forget in voice panel",
+                        )
+                        if not forgotten:
+                            status = "expired"
+                    else:
+                        status = "expired"
+                    if status == "accepted":
+                        status = "saved"
+                    if status == "saved":
+                        try:
+                            self.live.state["memory_context"] = await asyncio.to_thread(
+                                memory_service.get_context,
+                                identity.scope,
+                                identity.identity,
+                            )
+                        except Exception as exc:
+                            logger.warning("Visitor-confirmed memory context refresh failed: %s", type(exc).__name__)
                 except Exception as exc:
-                    logger.warning("Visitor-confirmed memory write failed: %s", type(exc).__name__)
+                    logger.warning("Visitor-confirmed memory change failed: %s", type(exc).__name__)
                     status = "failed"
         return {"type": "memory_result", "request_id": request_id, "status": status}
 
@@ -476,7 +507,17 @@ class Bridge:
             elif kind == "context":
                 await self.update_context(event)
             elif kind == "text" and isinstance(event.get("text"), str) and event["text"].strip():
-                await self.live.send_text(event["text"][:MAX_TEXT_CHARS])
+                visitor_text = event["text"][:MAX_TEXT_CHARS]
+                identity = self.live.continuity
+                if identity is not None and self.live.state.get("memory_enabled") is True:
+                    try:
+                        self.live.state["memory_context"] = await asyncio.to_thread(
+                            memory_service.get_context, identity.scope, identity.identity,
+                            query=visitor_text, limit=8,
+                        )
+                    except Exception as exc:
+                        logger.warning("Memory relevance refresh failed: %s", type(exc).__name__)
+                await self.live.send_text(visitor_text)
             elif kind == "capture" and (event.get("source") in CAPTURE_SOURCES or event.get("source") is None):
                 generation = event.get("generation")
                 # Every start and Stop advances a client-owned generation. Late proposals from an earlier
@@ -647,14 +688,17 @@ class Bridge:
             pass
 
     async def close(self) -> None:
-        """Ends the session's background work and drops any status still waiting to be told to the model."""
-        await self.tasks.close()
-        self._card_titles.clear()  # the engine is quiet once closed, so no ending will pop these
-        self._ended.clear()  # an ending not yet told is dropped with the session
-        for promotion in list(self._promotions):
-            promotion.cancel()
-        if self._promotions:
-            await asyncio.wait(set(self._promotions), timeout=1.0)
+        """Ends session work and drops the server-only memory owner binding."""
+        try:
+            await self.tasks.close()
+            self._card_titles.clear()
+            self._ended.clear()
+            for promotion in list(self._promotions):
+                promotion.cancel()
+            if self._promotions:
+                await asyncio.wait(set(self._promotions), timeout=1.0)
+        finally:
+            unbind_memory_session(self.live.session_id)
 
     # ---- model to browser ----
 
