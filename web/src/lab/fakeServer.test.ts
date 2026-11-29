@@ -10,7 +10,7 @@ describe('FakeVoiceServer memory panel protocol', () => {
 
   it('supports opt-in, proposal save, list, single forget and owner-wide forget', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('crypto', { randomUUID: () => 'memory-record-000000000000000001' })
+    vi.stubGlobal('crypto', { randomUUID: () => '00000000-0000-4000-8000-000000000001' })
     localStorage.setItem('otto-lab:continuity-task', JSON.stringify({
       task: 'guided-tour', step: 'welcome', savedAt: Date.now(),
     }))
@@ -80,7 +80,7 @@ describe('FakeVoiceServer memory panel protocol', () => {
 
   it('keeps the saved profile across a fake-server restart but resets session consent', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('crypto', { randomUUID: () => 'memory-record-000000000000000002' })
+    vi.stubGlobal('crypto', { randomUUID: () => '00000000-0000-4000-8000-000000000002' })
 
     const firstServer = new FakeVoiceServer()
     const firstSocket = firstServer.createSocket('ws://localhost/api/v1/voice/live')
