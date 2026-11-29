@@ -239,7 +239,7 @@ class Bridge:
         self.continuity_withdrawn = False
         self.seen_running_task = False
         self.pending_continuity = None
-        if live.continuity is not None:
+        if live.continuity is not None and isinstance(getattr(live, "session_id", None), str):
             # Trusted owner scope remains in this server-only registry, never ADK state.
             bind_memory_session(live.session_id, live.continuity.scope, live.continuity.identity)
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
@@ -698,7 +698,9 @@ class Bridge:
             if self._promotions:
                 await asyncio.wait(set(self._promotions), timeout=1.0)
         finally:
-            unbind_memory_session(self.live.session_id)
+            session_id = getattr(self.live, "session_id", None)
+            if isinstance(session_id, str):
+                unbind_memory_session(session_id)
 
     # ---- model to browser ----
 
