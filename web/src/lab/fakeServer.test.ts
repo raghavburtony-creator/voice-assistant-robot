@@ -129,6 +129,15 @@ describe('FakeVoiceServer memory panel protocol', () => {
     expect(afterRestart.items[0]).toMatchObject({
       content: 'My name is Raghav', kind: 'user_fact',
     })
+
+    restartedSocket.send(JSON.stringify({ type: 'text', text: "What's my name?" }))
+    await vi.advanceTimersByTimeAsync(2500)
+    const spokenAnswer = restartedMessages
+      .filter(message => message.type === 'transcript' && message.role === 'assistant')
+      .map(message => message.text)
+      .join('')
+    expect(spokenAnswer).toContain('Your name is Raghav.')
+
     restartedServer.dispose()
   })
 })
