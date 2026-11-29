@@ -1,8 +1,8 @@
-"""Opt-in, read-only extension and MCP capability adapters for Otto.
+"""Opt-in skill, plugin and risk-classified MCP adapters for Otto.
 
-Extensions are installed as Python entry points and enabled by the host deployment.
-They contribute skills or read-only tools only; every callable is wrapped by the
-existing ToolRegistry gateway and the session policy (D-02, D-19, D-22).
+Extensions are installed or configured by the host deployment. Their capabilities
+are bounded and wrapped by the existing ToolRegistry gateway and session policy
+(D-02, D-19, D-22); high-risk MCP calls are denied until host approval exists.
 """
 from __future__ import annotations
 
@@ -350,7 +350,7 @@ def _mcp_result(result: object) -> dict[str, Any]:
 
 
 class MCPServerExtension:
-    """Adapts an already-configured MCP client; only readOnlyHint tools are exposed."""
+    """Adapts a configured MCP client; each tool receives a conservative risk tier."""
 
     def __init__(self, manifest: ExtensionManifest, client: MCPClient) -> None:
         self.manifest = manifest
@@ -711,7 +711,7 @@ class ExtensionManager:
                 )
                 tools = self._register_tools(extension_id, specs)
                 if manifest.kind != "skill" and not tools:
-                    raise ExtensionError("Extension exposed no valid read-only tools")
+                    raise ExtensionError("Extension exposed no valid schema-checked tools")
                 self._active.append(extension)
                 self._enabled_ids.append(extension_id)
                 self._registered.extend(tools[:max(0, MAX_EXTENSION_TOOLS - len(self._registered))])
