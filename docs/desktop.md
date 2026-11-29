@@ -92,7 +92,7 @@ AnyModelBot drives the desktop through the Cua Driver binary. On Wayland that re
 
 ### Memory on the desktop (0.6)
 
-Persistent memory already exists on the server (`memory_service.py`, SQLite) but switches on only with a trusted-proxy identity (D-26), which the desktop companion doesn't have. Q-12 proposes an opaque owner identity created by the Tauri host. See [roadmap.md](roadmap.md#06-personal-memory-blocked-by-q-12).
+Persistent memory already exists on the server (`memory_service.py`, SQLite). D-32 answers Q-12: the Tauri host owns a random 256-bit identity in protected app data and exchanges it only with a loopback server for a single-use, 30-second WebSocket ticket. The identity never enters the WebView or model. MEM-02 implements this binding; remote API URLs and ordinary browser sessions remain owner-anonymous. The identity establishes an owner scope only: it does not opt the visitor into memory. The memory switch, six memory kinds, recall/search tools and panel controls remain MEM-03/MEM-04 work.
 
 ## Troubleshooting
 
