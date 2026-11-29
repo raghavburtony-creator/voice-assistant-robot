@@ -75,7 +75,7 @@ describe('visitor-confirmed memory messages', () => {
     const requestId = 'a'.repeat(32)
     expect(parseServerMessage(JSON.stringify({
       type: 'memory_proposal', request_id: requestId, content: 'Prefers concise answers',
-      kind: 'semantic', redacted: false,
+      kind: 'user_fact', redacted: false,
     }))).toMatchObject({ type: 'memory_proposal', request_id: requestId, content: 'Prefers concise answers' })
   })
 
@@ -95,6 +95,31 @@ describe('visitor-confirmed memory messages', () => {
     expect(parseServerMessage(JSON.stringify({ type: 'memory_result', request_id: requestId, status: 'saved' })))
       .toMatchObject({ type: 'memory_result', status: 'saved' })
     expect(parseServerMessage(JSON.stringify({ type: 'memory_result', request_id: requestId, status: 'created' }))).toBeNull()
+  })
+})
+
+describe('memory panel messages', () => {
+  it('accepts available/consent state and a bounded list across all six kinds', () => {
+    expect(parseServerMessage(JSON.stringify({ type: 'memory_state', available: true, enabled: true })))
+      .toMatchObject({ type: 'memory_state', available: true, enabled: true })
+    expect(parseServerMessage(JSON.stringify({ type: 'memory_items', items: [{
+      id: 'a'.repeat(36), kind: 'instruction', content: 'Use metric units',
+      sensitivity: 'normal', created_at: 100, updated_at: 101, owner_locked: true,
+    }] }))).toMatchObject({ type: 'memory_items', items: [{ kind: 'instruction', owner_locked: true }] })
+    for (const items of [
+      [{ id: 'a'.repeat(36), kind: 'semantic', content: 'old', sensitivity: 'normal', created_at: 1, updated_at: 1, owner_locked: false }],
+      [{ id: 'bad', kind: 'user_fact', content: 'x', sensitivity: 'normal', created_at: 1, updated_at: 1, owner_locked: false }],
+      Array.from({ length: 501 }, (_, i) => ({ id: i.toString(16).padStart(36, '0'), kind: 'user_fact', content: 'x', sensitivity: 'normal', created_at: 1, updated_at: 1, owner_locked: false })),
+    ]) expect(parseServerMessage(JSON.stringify({ type: 'memory_items', items }))).toBeNull()
+  })
+
+  it('accepts only known forget results and closed operation labels', () => {
+    expect(parseServerMessage(JSON.stringify({
+      type: 'memory_manage_result', operation: 'forget_one', status: 'forgotten', record_id: 'b'.repeat(36),
+    }))).toMatchObject({ type: 'memory_manage_result', status: 'forgotten' })
+    expect(parseServerMessage(JSON.stringify({
+      type: 'memory_manage_result', operation: 'shell', status: 'forgotten',
+    }))).toBeNull()
   })
 })
 
