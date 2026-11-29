@@ -142,11 +142,16 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
     from google.genai import types
 
     from app.voice.extensions import ExtensionContext, ExtensionManager
+    from app.voice.mcp_stdio import ADKStdioMCPClient
     from app.voice.model import keyed_model
     from app.voice.tool_registry import ToolRegistry
     from app.voice.tools import TOOL_FUNCTIONS
 
-    extension_manager = ExtensionManager(settings.enabled_extension_ids)
+    extension_manager = ExtensionManager(
+        settings.enabled_extension_ids,
+        mcp_servers=settings.configured_mcp_servers,
+        mcp_client_factory=ADKStdioMCPClient,
+    )
     service = InMemorySessionService()
     session = None
     live = None
