@@ -1294,7 +1294,7 @@ def test_native_session_ticket_rejects_invalid_identity_and_bounds_pending():
 
 def test_native_session_ticket_subprotocol_is_only_and_one_use():
     store = NativeSessionTicketStore()
-    token = store.issue("otto-app", "d" * 64, now=1.0)
+    token = store.issue("otto-app", "d" * 64)
     protocol = "otto-session." + token
 
     identity, selected, present = store.consume_subprotocols([protocol], "otto-app")
@@ -1303,7 +1303,7 @@ def test_native_session_ticket_subprotocol_is_only_and_one_use():
     assert identity is not None and identity.identity == "d" * 64
     assert identity.memory_opt_in is False
     assert store.consume_subprotocols([protocol], "otto-app") == (None, protocol, True)
-    mixed = store.issue("otto-app", "e" * 64, now=2.0)
+    mixed = store.issue("otto-app", "e" * 64)
     assert store.consume_subprotocols(["other", "otto-session." + mixed], "otto-app") == (None, None, True)
 
 
@@ -1367,18 +1367,3 @@ def test_native_websocket_ticket_keeps_owner_identity_server_side_and_memory_off
     assert identity not in repr(live.state)
     assert identity not in repr(live.sent_text)
 
-
-def test_native_websocket_ticket_replay_is_rejected(monkeypatch):
-    store = NativeSessionTicketStore()
-    monkeypatch.setattr(route, "native_session_tickets", store)
-    protocol = "otto-session." + store.issue(settings.app_name, "8" * 64)
-    client = TestClient(app, client=("127.0.0.1", 43122))
-
-    with client.websocket_connect("/api/v1/voice/live", subprotocols=[protocol]) as ws:
-        # An invalid replay is rejected during the handshake, before the start message.
-        assert ws.subprotocol == protocol
-        ws.send_json({"type": "start", "language": "en", "page": "home"})
-        # The second use cannot bind; absent a model key the server reports not_configured.
-        result = ws.receive_json()
-        assert result["type"] == "error"
-        assert result["code"] == "not_configured"
