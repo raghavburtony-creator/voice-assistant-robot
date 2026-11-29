@@ -65,7 +65,7 @@ D-01 to D-12 record choices the kit already made before this log existed. Each o
 | Q-11 | May Otto read and arrange other applications' windows on the desktop? | desktop, privacy, security | open |
 | Q-12 | How does the desktop owner get persistent personal memory? | memory, privacy | answered by D-32 |
 | Q-13 | May hand control drive the desktop pointer and drag windows? | desktop, accessibility, privacy | open |
-| Q-14 | What assistant state may Otto keep on disk, and for how long? | persistence, privacy | open |
+| Q-14 | What assistant state may Otto keep on disk, and for how long? | persistence, privacy | answered by D-33 |
 
 The review of D-01 to D-18 against the target architecture is in [architecture.md](architecture.md#review-of-d-01-to-d-18-november-2026).
 
