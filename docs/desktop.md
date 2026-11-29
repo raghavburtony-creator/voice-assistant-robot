@@ -48,7 +48,7 @@ Desktop awareness is separate from microphone consent. When enabled during a con
 
 ## Planned: Otto as a desktop personal assistant (E7)
 
-Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11 and Q-13 in [decisions.md](decisions.md). Q-12 is answered by D-32: the desktop memory identity, host-to-server binding, visitor controls and per-kind retention are decided, but the implementation remains planned in #164–#166. Until those are answered, D-24 and D-25 above still bind.
+Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the remaining open decisions are Q-11 and Q-13 in [decisions.md](decisions.md). Q-12 is answered by D-32: the desktop memory identity, host-to-server binding, visitor controls and per-kind retention are decided, but implementation remains planned in #164–#166. Q-14 is answered by D-33: durable task, approval, outbox, handoff and audit state is separately consented, local-only and time-bounded, but implementation remains planned in #172–#176. D-24 and D-25 continue to bind until their respective decisions and implementations.
 
 ### What is wrong today
 
@@ -93,6 +93,10 @@ AnyModelBot drives the desktop through the Cua Driver binary. On Wayland that re
 ### Memory on the desktop (0.6)
 
 Persistent memory already exists on the server (`memory_service.py`, SQLite) but switches on only with a trusted-proxy identity (D-26), which the desktop companion doesn't have. Q-12 proposes an opaque owner identity created by the Tauri host. See [roadmap.md](roadmap.md#06-personal-memory-blocked-by-q-12).
+
+### Durable work on the desktop (0.9)
+
+D-33 answers Q-14. A separate desktop setting, off by default, governs persistent background work; enabling memory does not enable task persistence. The planned local SQLite store keeps task metadata and replay-safe inputs/results for no more than 30 days, task-bound approvals as pending requests for at most 24 hours (requiring re-approval after a restart), unacknowledged control events for at most seven days, visitor-approved one-use handoff notes for 24 hours, and metadata-only policy audit rows for 30 days. No transcripts, audio, frames, page snapshots, desktop observations, typed values, files or arbitrary tool arguments/results are stored. This is a decision contract only; #172–#176 remain implementation work.
 
 ## Troubleshooting
 
