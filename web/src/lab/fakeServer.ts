@@ -272,7 +272,16 @@ export class FakeVoiceServer {
       const text = (message.text ?? '').trim()
       const ask = /^(show me|where is) /i.exec(text)
       const remember = /^(?:please\s+)?remember(?:\s+that)?\s+(.{1,600})$/i.exec(text)
-      if (remember) {
+      const askingName = /\\bwhat(?:'s| is) my name\\b/i.test(text)
+      const savedName = this.savedMemories
+        .filter(item => item.kind === 'user_fact')
+        .map(item => /^my name is\\s+(.+)$/i.exec(item.content)?.[1])
+        .find((name): name is string => typeof name === 'string' && name.trim().length > 0)
+      if (askingName && this.memoryEnabled) {
+        this.later(() => this.reply(savedName
+          ? `Your name is ${savedName}.`
+          : "I don't have your name saved in memory."), 400)
+      } else if (remember) {
         const request_id = (++this.memoryRequestCounter).toString(16).padStart(32, '0')
         const pending = { request_id, content: remember[1].trim(), kind: 'user_fact' as const }
         this.pendingMemory = pending
