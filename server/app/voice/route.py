@@ -33,18 +33,20 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import logging
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
 from app.config import settings
 from app.voice.app_config import LANGUAGE_NAMES, PAGES
-from app.voice.continuity import ContinuityContext, from_headers
+from app.voice.continuity import ContinuityContext, NativeSessionTicketStore, from_headers
 from app.voice.privacy import redact_text
 from app.voice.runtime import is_runtime_id, runtime_title
 
 router = APIRouter(prefix="/api/v1/voice", tags=["voice"])
 logger = logging.getLogger(__name__)
+native_session_tickets = NativeSessionTicketStore()
 
 _active = 0
 
@@ -120,6 +122,37 @@ async def _run(ws: WebSocket, language: str, page: str, page_title: str, detail:
             await bridge.close()  # no task outlives its session
 
 
+@router.post("/native-session-ticket")
+async def issue_native_session_ticket(request: Request) -> dict[str, object]:
+    """Issue a 30-second ticket only to the native host on loopback.
+
+    Browser-originated requests are rejected even when they target localhost. The
+    stable identity is accepted only in this native HTTP request and is never echoed.
+    """
+    if request.headers.get("origin") is not None:
+        raise HTTPException(status_code=403, detail="Native desktop binding is loopback-only.")
+    peer = request.client.host if request.client is not None else ""
+    try:
+        is_loopback = ipaddress.ip_address(peer).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        raise HTTPException(status_code=403, detail="Native desktop binding is loopback-only.")
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid native session request.") from None
+    if not isinstance(payload, dict) or set(payload) != {"identity"}:
+        raise HTTPException(status_code=400, detail="Invalid native session request.")
+    identity = payload.get("identity")
+    try:
+        ticket = native_session_tickets.issue(settings.app_name, identity)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid native session request.") from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Native sessions are temporarily unavailable.") from None
+    return {"ticket": ticket, "expires_in_seconds": 30}
+
 @router.websocket("/live")
 async def voice_live(ws: WebSocket) -> None:
     global _active
@@ -128,7 +161,16 @@ async def voice_live(ws: WebSocket) -> None:
         logger.warning("voice refused origin %r; allowed: %s (set CORS_ORIGINS to add it)", origin, settings.cors_origins)
         await ws.close(code=1008)
         return
-    await ws.accept()
+    identity, selected_protocol, ticket_present = native_session_tickets.consume_subprotocols(
+        ws.scope.get("subprotocols", []), settings.app_name,
+    )
+    if ticket_present and identity is None:
+        await ws.close(code=1008)
+        return
+    if selected_protocol is not None:
+        await ws.accept(subprotocol=selected_protocol)
+    else:
+        await ws.accept()
 
     if not settings.gemini_api_key.get_secret_value():
         await _close(ws, {"type": "error", "code": "not_configured", "message": "The voice guide is not set up on this server."})
@@ -149,7 +191,7 @@ async def voice_live(ws: WebSocket) -> None:
     page = page if isinstance(page, str) and (page in PAGES or is_runtime_id(page)) else next(iter(PAGES))
     page_title = PAGES[page]["title"] if page in PAGES else runtime_title(page_title, page)
     detail = "detailed" if detail == "detailed" else "short"
-    continuity = from_headers(ws.headers, trusted_proxy=settings.continuity_trust_proxy, scope=settings.app_name)
+    continuity = identity or from_headers(ws.headers, trusted_proxy=settings.continuity_trust_proxy, scope=settings.app_name)
 
     _active += 1
     try:

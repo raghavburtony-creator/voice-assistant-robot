@@ -100,6 +100,18 @@ export function isDesktopRuntime(): boolean {
   return host() !== null
 }
 
+/** Ask the native host for a one-use local-server ticket. The stable owner identity never leaves Rust. */
+export async function getDesktopSessionTicket(apiBase: string): Promise<string | null> {
+  const runtime = host()
+  if (!runtime) return null
+  try {
+    return await runtime.core.invoke<string | null>('desktop_session_ticket', { apiBase })
+  } catch {
+    // A missing, remote or unavailable native identity must not break ordinary voice sessions.
+    return null
+  }
+}
+
 /** Returns null in ordinary browser mode. */
 export async function getDesktopStatus(): Promise<DesktopStatus | null> {
   const runtime = host()

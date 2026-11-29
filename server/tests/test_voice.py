@@ -21,6 +21,7 @@ from app.main import app
 from app.voice import bridge as bridge_module, route, tools
 from app.voice.app_config import COMMANDS, PAGE_IDS, system_instruction
 from app.voice.bridge import FRAME_GAP_SECONDS, JPEG_MAGIC, MAX_CONTEXT_BYTES, MAX_FRAME_BYTES, Bridge, context_bytes
+from app.voice.continuity import ContinuityContext, NativeSessionTicketStore
 from app.voice.runtime import RUNTIME_TITLE_CHARS, runtime_title
 from app.voice.sink import sink
 from app.voice.tool_registry import TOOL_FAMILIES, TOOL_METADATA, ToolRegistry
@@ -1262,3 +1263,131 @@ def test_desktop_awareness_revocation_before_native_dialog_cancels_pending_reque
     assert record["verification_status"] == "not_run"
     assert record["result_provenance"] == "browser_preflight_reported"
     assert state["tool_policy_pending"] == {}
+
+
+def test_native_session_ticket_is_single_use_scoped_and_expires():
+    store = NativeSessionTicketStore()
+    identity = "a" * 64
+    token = store.issue("otto-app", identity, now=100.0)
+
+    result = store.consume(token, "otto-app", now=100.0)
+    assert result == ContinuityContext("otto-app", identity, memory_opt_in=False)
+    assert store.consume(token, "otto-app", now=100.0) is None
+
+    wrong_scope = store.issue("otto-app", identity, now=200.0)
+    assert store.consume(wrong_scope, "another-app", now=200.0) is None
+    assert store.consume(wrong_scope, "otto-app", now=200.0) is None
+
+    expired = store.issue("otto-app", identity, now=300.0)
+    assert store.consume(expired, "otto-app", now=330.0) is None
+
+
+def test_native_session_ticket_rejects_invalid_identity_and_bounds_pending():
+    store = NativeSessionTicketStore(max_pending=1)
+    with pytest.raises(ValueError):
+        store.issue("otto-app", "not-an-identity", now=0.0)
+
+    store.issue("otto-app", "b" * 64, now=0.0)
+    with pytest.raises(RuntimeError):
+        store.issue("otto-app", "c" * 64, now=0.0)
+
+
+def test_native_session_ticket_subprotocol_is_only_and_one_use():
+    store = NativeSessionTicketStore()
+    token = store.issue("otto-app", "d" * 64)
+    protocol = "otto-session." + token
+
+    identity, selected, present = store.consume_subprotocols([protocol], "otto-app")
+    assert present is True
+    assert selected == protocol
+    assert identity is not None and identity.identity == "d" * 64
+    assert identity.memory_opt_in is False
+    assert store.consume_subprotocols([protocol], "otto-app") == (None, protocol, True)
+    mixed = store.issue("otto-app", "e" * 64)
+    assert store.consume_subprotocols(["other", "otto-session." + mixed], "otto-app") == (None, None, True)
+
+
+def test_native_ticket_endpoint_only_issues_to_loopback_without_browser_origin(monkeypatch):
+    store = NativeSessionTicketStore()
+    monkeypatch.setattr(route, "native_session_tickets", store)
+    identity = "f" * 64
+    client = TestClient(app, client=("127.0.0.1", 43120))
+
+    response = client.post("/api/v1/voice/native-session-ticket", json={"identity": identity})
+    assert response.status_code == 200
+    ticket = response.json()["ticket"]
+    assert len(ticket) >= 40
+    assert identity not in response.text
+    assert store.consume(ticket, settings.app_name) is not None
+
+    browser = client.post(
+        "/api/v1/voice/native-session-ticket",
+        json={"identity": identity},
+        headers={"origin": "https://example.invalid"},
+    )
+    assert browser.status_code == 403
+
+    remote_client = TestClient(app, client=("192.0.2.25", 43120))
+    remote = remote_client.post("/api/v1/voice/native-session-ticket", json={"identity": identity})
+    assert remote.status_code == 403
+
+
+def test_native_websocket_ticket_keeps_owner_identity_server_side_and_memory_off(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", SecretStr("test-key"))
+    store = NativeSessionTicketStore()
+    monkeypatch.setattr(route, "native_session_tickets", store)
+    made: list[FakeLive] = []
+
+    @asynccontextmanager
+    async def fake_connect(language, page, page_title, detail):
+        live = FakeLive()
+        made.append(live)
+        try:
+            yield live
+        finally:
+            live.close()
+
+    monkeypatch.setattr(route, "connect_adk", fake_connect)
+    identity = "9" * 64
+    protocol = "otto-session." + store.issue(settings.app_name, identity)
+
+    with TestClient(app, client=("127.0.0.1", 43121)).websocket_connect(
+        "/api/v1/voice/live", subprotocols=[protocol],
+    ) as ws:
+        ws.send_json({"type": "start", "language": "en", "page": "home"})
+        assert ws.receive_json()["type"] == "ready"
+        _receive_until_ended(ws)
+
+    assert len(made) == 1
+    live = made[0]
+    assert live.continuity == ContinuityContext(settings.app_name, identity, memory_opt_in=False)
+    assert live.state["memory_enabled"] is False
+    assert live.state["memory_context"] == "[]"
+    assert identity not in repr(live.state)
+    assert identity not in repr(live.sent_text)
+
+
+
+def test_browser_voice_session_without_native_ticket_has_no_owner_memory(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", SecretStr("test-key"))
+    monkeypatch.setattr(settings, "continuity_trust_proxy", False)
+    made: list[FakeLive] = []
+
+    @asynccontextmanager
+    async def fake_connect(language, page, page_title, detail):
+        live = FakeLive()
+        made.append(live)
+        try:
+            yield live
+        finally:
+            live.close()
+
+    monkeypatch.setattr(route, "connect_adk", fake_connect)
+    with TestClient(app, client=("127.0.0.1", 43123)).websocket_connect("/api/v1/voice/live") as ws:
+        ws.send_json({"type": "start", "language": "en", "page": "home"})
+        assert ws.receive_json()["type"] == "ready"
+        _receive_until_ended(ws)
+
+    assert made[0].continuity is None
+    assert made[0].state["memory_enabled"] is False
+    assert made[0].state["memory_context"] == "[]"
