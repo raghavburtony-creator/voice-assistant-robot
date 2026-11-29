@@ -351,8 +351,7 @@ def _memory_owner(tool_context: ToolContext) -> tuple[str, str] | None:
 
 
 def _memory_store():
-    # Lazy import avoids a tools <-> bridge import cycle while sharing the bridge's store.
-    from app.voice.bridge import memory_service
+    from app.voice.memory_runtime import memory_service
     return memory_service
 
 
