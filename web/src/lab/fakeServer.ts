@@ -177,7 +177,11 @@ export class FakeVoiceServer {
       } else if (message.all === true) {
         const count = this.savedMemories.length
         this.savedMemories.splice(0)
+        this.memoryEnabled = false
+        this.continuitySaved = null
+        try { localStorage.removeItem('otto-lab:continuity-task') } catch { /* ignored */ }
         this.send({ type: 'memory_manage_result', operation: 'forget_all', status: 'forgotten', count })
+        this.send({ type: 'memory_state', available: false, enabled: false })
       } else if (typeof message.record_id === 'string') {
         const index = this.savedMemories.findIndex(item => item.id === message.record_id)
         if (index >= 0) this.savedMemories.splice(index, 1)
