@@ -212,6 +212,21 @@ def test_only_the_bridge_discovers_and_registers_extensions():
 
 
 
+def test_stdio_mcp_transport_is_wired_only_by_the_bridge():
+    tree = _modules()["mcp_stdio"]
+    imports = _imports(tree)
+    assert any(item.startswith("google.adk.tools.mcp_tool") for item in imports)
+    assert not any(item.startswith((
+        "app.voice.tools", "app.voice.policy", "app.voice.route",
+        "app.voice.bridge", "app.voice.tool_registry",
+    )) for item in imports)
+    importers = [
+        name for name, other in _modules().items()
+        if any(item.startswith("app.voice.mcp_stdio") for item in _imports(other))
+    ]
+    assert importers == ["bridge"]
+
+
 def test_project_knowledge_provider_is_a_read_only_adapter_below_research_service():
     tree = _modules()["project_knowledge"]
     assert _voice_deps(tree) == {"research"}
