@@ -57,6 +57,8 @@ const messageSchema = z.discriminatedUnion('type', [
 
 export type ServerMessage = z.infer<typeof messageSchema>
 export type MemoryProposal = Extract<ServerMessage, { type: 'memory_proposal' }>
+export type MemoryItem = Extract<ServerMessage, { type: 'memory_items' }>['items'][number]
+export type MemoryManageResult = Extract<ServerMessage, { type: 'memory_manage_result' }>
 export type MemoryProposalStatus = 'pending' | 'saving' | 'discarding' | 'saved' | 'discarded' | 'expired' | 'unavailable' | 'failed'
 
 /** The message in a text frame, or null for invalid JSON, an unknown type or a shape that does not fit. */
