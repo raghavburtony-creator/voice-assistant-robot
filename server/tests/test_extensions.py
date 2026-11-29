@@ -236,7 +236,7 @@ def test_extension_models_cannot_hide_open_nested_object_schemas():
     assert manager._register_tools("demo", (unsafe,)) == []
 
 
-def test_mcp_adapter_exposes_only_explicitly_read_only_non_destructive_tools():
+def test_mcp_adapter_classifies_read_only_and_mutating_tools_by_risk():
     class Client:
         def __init__(self):
             self.calls = []
@@ -278,12 +278,19 @@ def test_mcp_adapter_exposes_only_explicitly_read_only_non_destructive_tools():
     adapter = MCPServerExtension(ExtensionManifest("demo", "MCP Demo", "1"), client)
     tools = run(adapter.start(ExtensionContext("Otto", "session")))
 
-    assert [tool.name for tool in tools] == ["read_item"]
+    assert [tool.name for tool in tools] == ["read_item", "write_item", "dangerous_read"]
+    assert [tool.risk_level for tool in tools] == ["low", "high", "high"]
+    assert [tool.read_only for tool in tools] == [True, False, False]
     assert tools[0].input_model.model_validate({"query": "hello"}).query == "hello"
     with pytest.raises(ValidationError):
         tools[0].input_model.model_validate({"query": "x" * 21})
     with pytest.raises(ValidationError):
         tools[0].input_model.model_validate({"query": "ok", "extra": True})
+    # The adapter itself refuses high-risk invocation even when called outside the gateway.
+    with pytest.raises(extensions.ExtensionError):
+        run(tools[1].invoke({}))
+    with pytest.raises(extensions.ExtensionError):
+        run(tools[2].invoke({}))
 
     result = run(tools[0].invoke({"query": "hello"}))
     assert result["item"] == "value"
