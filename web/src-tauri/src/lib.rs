@@ -216,15 +216,18 @@ struct NativeSessionTicketResponse { ticket: String, expires_in_seconds: u64 }
 /// server. The one-use ticket, not the identity, is returned to the WebView.
 #[tauri::command]
 async fn desktop_session_ticket(app: AppHandle, api_base: String) -> Option<String> {
-    let endpoint = local_api_url(&api_base)?;
     let identity = owner_identity(&app).ok()?;
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().ok()?;
+    let endpoint = local_api_url(&api_base)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
+        .build().ok()?;
     let response = client.post(endpoint)
         .json(&serde_json::json!({ "identity": identity }))
         .send().await.ok()?;
     if !response.status().is_success() { return None; }
     let ticket: NativeSessionTicketResponse = response.json().await.ok()?;
-    let _ = ticket.expires_in_seconds; // lifetime is enforced by the server, not trusted from this response
+    if ticket.expires_in_seconds != 30 { return None; }
     if (40..=80).contains(&ticket.ticket.len())
         && ticket.ticket.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
     { Some(ticket.ticket) } else { None }
