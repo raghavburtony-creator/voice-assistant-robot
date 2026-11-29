@@ -305,7 +305,7 @@ def test_forget_identity_clears_both_stores_and_leaves_others(tmp_path):
         forget_identity(memory, store, "demo", "a")
     assert len(memory.recall("demo", "a", now=12)) == 2  # refused call changed nothing
 
-    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 2, "continuity_records": 1}
+    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 2, "never_relearn_markers": 0, "continuity_records": 1}
     assert memory.recall("demo", "a", now=12) == [] and store.load("demo", "a", now=NOW + 1) is None
     assert len(memory.recall("demo", "b", now=12)) == 2 and store.load("demo", "b", now=NOW + 1) is not None
     assert len(memory.recall("other-app", "a", now=12)) == 1
@@ -334,9 +334,9 @@ def test_forget_identity_reports_a_partial_failure(tmp_path):
 
     with pytest.raises(ForgetIncomplete) as info:
         forget_identity(memory, Broken(tmp_path / "c.sqlite3"), "demo", "a", explicit=True)
-    assert info.value.failed == ("continuity_records",) and info.value.done == {"memory_records": 1}
+    assert info.value.failed == ("continuity_records",) and info.value.done == {"memory_records": 1, "never_relearn_markers": 0}
     assert "disk I/O" not in str(info.value) and memory.recall("demo", "a", include_sensitive=True, now=1) == []
-    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 0, "continuity_records": 0}
+    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 0, "never_relearn_markers": 0, "continuity_records": 0}
 
 
 def test_forget_identity_strips_the_scope_like_the_session_does(tmp_path):
