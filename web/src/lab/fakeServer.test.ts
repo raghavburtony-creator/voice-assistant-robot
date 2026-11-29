@@ -77,4 +77,58 @@ describe('FakeVoiceServer memory panel protocol', () => {
 
     server.dispose()
   })
+
+  it('keeps the saved profile across a fake-server restart but resets session consent', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('crypto', { randomUUID: () => 'memory-record-000000000000000002' })
+
+    const firstServer = new FakeVoiceServer()
+    const firstSocket = firstServer.createSocket('ws://localhost/api/v1/voice/live')
+    const firstMessages: Record<string, unknown>[] = []
+    firstSocket.onmessage = event => {
+      if (typeof event.data === 'string') firstMessages.push(JSON.parse(event.data) as Record<string, unknown>)
+    }
+    await vi.advanceTimersByTimeAsync(300)
+    firstSocket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    firstSocket.send(JSON.stringify({ type: 'memory_settings', enabled: true }))
+    firstSocket.send(JSON.stringify({ type: 'text', text: 'remember that My name is Raghav' }))
+    await vi.advanceTimersByTimeAsync(400)
+    const proposal = firstMessages.find(message => message.type === 'memory_proposal')
+    expect(proposal).toBeDefined()
+    firstSocket.send(JSON.stringify({
+      type: 'memory_consent', request_id: proposal?.request_id, accepted: true,
+    }))
+    expect(JSON.parse(localStorage.getItem('otto-lab:memory-profile') || '[]')).toHaveLength(1)
+    firstServer.dispose()
+
+    // A new fake server represents a process restart. Saved data is reloaded, while
+    // the visitor must independently turn memory on for this new session.
+    const restartedServer = new FakeVoiceServer()
+    const restartedSocket = restartedServer.createSocket('ws://localhost/api/v1/voice/live')
+    const restartedMessages: Record<string, unknown>[] = []
+    restartedSocket.onmessage = event => {
+      if (typeof event.data === 'string') restartedMessages.push(JSON.parse(event.data) as Record<string, unknown>)
+    }
+    await vi.advanceTimersByTimeAsync(300)
+    restartedSocket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+
+    restartedSocket.send(JSON.stringify({ type: 'memory_list' }))
+    expect(restartedMessages.at(-2)).toMatchObject({
+      type: 'memory_state', available: true, enabled: false,
+    })
+    expect(restartedMessages.at(-1)).toEqual({ type: 'memory_items', items: [] })
+
+    restartedSocket.send(JSON.stringify({ type: 'memory_settings', enabled: true }))
+    const afterRestart = restartedMessages.at(-1) as {
+      type: string; items: Array<{ content: string; kind: string }>
+    }
+    expect(afterRestart.type).toBe('memory_items')
+    expect(afterRestart.items).toHaveLength(1)
+    expect(afterRestart.items[0]).toMatchObject({
+      content: 'My name is Raghav', kind: 'user_fact',
+    })
+    restartedServer.dispose()
+  })
 })
