@@ -497,7 +497,7 @@ class SQLiteMemoryService:
             self._purge_expired(db, timestamp)
             records = db.execute("DELETE FROM memories WHERE identity_key = ?", (key,)).rowcount
             markers = db.execute("DELETE FROM memory_never_relearn WHERE identity_key = ?", (key,)).rowcount
-            self._audit(db, key, "*", "forget_identity", f"count={records}", timestamp)
+            self._audit(db, key, "*", "forget_all", f"count={records}", timestamp)
         return records, markers
 
     def audit_events(self, scope: str, identity: str, *, limit: int = 100) -> list[dict]:
