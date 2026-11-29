@@ -154,8 +154,10 @@ fn local_api_url(api_base: &str) -> Option<reqwest::Url> {
         return None;
     }
     let host = url.host_str()?;
+    // Url::host_str() retains brackets around IPv6 literals.
+    let ip_host = host.strip_prefix('[').and_then(|value| value.strip_suffix(']')).unwrap_or(host);
     let loopback = host.eq_ignore_ascii_case("localhost")
-        || host.parse::<IpAddr>().map(|address| address.is_loopback()).unwrap_or(false);
+        || ip_host.parse::<IpAddr>().map(|address| address.is_loopback()).unwrap_or(false);
     if !loopback { return None; }
     url.set_path("/api/v1/voice/native-session-ticket");
     url.set_query(None);
