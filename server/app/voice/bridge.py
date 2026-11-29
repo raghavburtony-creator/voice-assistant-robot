@@ -29,9 +29,8 @@ from app.voice.runtime import is_runtime_id, runtime_title
 from app.voice.sink import sink
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, TaskEngine, TaskEvent, background_task_status
 from app.voice.task_workers import PROJECT_RESEARCH_TIMEOUT, PROJECT_RESEARCH_TITLE, has_summary, project_research_worker
-from app.voice.memory_service import (
-    SQLiteMemoryService, bind_memory_session, unbind_memory_session,
-)
+from app.voice.memory_service import bind_memory_session, unbind_memory_session
+from app.voice.memory_runtime import memory_service
 from app.voice.memory_consent import consume_memory_proposal, pending_memory_proposal
 from app.voice.perception import JPEG_MAGIC, PerceptionGateway, PerceptionRejected, decode_frame
 from app.voice.policy import POLICY_ENGINE
@@ -64,8 +63,6 @@ TASK_UPDATE_GAP_SECONDS = 4.0
 TASK_UPDATE_LINES = 5
 
 continuity_store: ContinuityStore = SQLiteContinuityStore(settings.continuity_store_path)
-memory_service = SQLiteMemoryService(settings.memory_store_path)
-
 
 def context_bytes(data: object) -> int:
     """The UTF-8 length of `data` as compact JSON, as `contextBytes` in web/src/otto/contextBudget.ts measures it.
