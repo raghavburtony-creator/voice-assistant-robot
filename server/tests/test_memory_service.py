@@ -111,16 +111,16 @@ def test_session_context_expires_but_semantic_memory_remains(memory):
         provenance="explicit request", explicit=True, now=100,
     )
     found = memory.recall("demo", "opaque-a", now=100 + 24 * 60 * 60 + 1)
-    assert [item.kind for item in found] == ["semantic"]
+    assert [item.kind for item in found] == ["user_fact"]
 
 
 def test_expired_working_memory_is_deleted_from_sqlite_after_the_retention_boundary(memory):
     working = memory.remember(
-        "demo", "opaque-a", "Temporary in-progress work", kind="working",
+        "demo", "opaque-a", "Temporary in-progress work", kind="session",
         provenance="session context", explicit=True, now=100,
     )
     semantic = memory.remember(
-        "demo", "opaque-a", "Prefers concise answers", kind="semantic",
+        "demo", "opaque-a", "Prefers concise answers", kind="user_fact",
         provenance="explicit request", explicit=True, now=100,
     )
 
@@ -129,7 +129,7 @@ def test_expired_working_memory_is_deleted_from_sqlite_after_the_retention_bound
     assert {item.id for item in at_boundary} == {working.id, semantic.id}
 
     after_boundary = memory.recall(
-        "demo", "opaque-a", now=100 + WORKING_RETENTION_SECONDS + 1,
+        "demo", "opaque-a", now=100 + SESSION_RETENTION_SECONDS + 1,
     )
     assert [item.id for item in after_boundary] == [semantic.id]
 
@@ -137,18 +137,18 @@ def test_expired_working_memory_is_deleted_from_sqlite_after_the_retention_bound
         stored = db.execute(
             "SELECT id, kind FROM memories ORDER BY updated_at DESC"
         ).fetchall()
-    assert stored == [(semantic.id, "semantic")]
+    assert stored == [(semantic.id, "user_fact")]
 
 
 def test_expired_working_memory_cannot_be_refreshed_by_update(memory):
     working = memory.remember(
-        "demo", "opaque-a", "Temporary in-progress work", kind="working",
+        "demo", "opaque-a", "Temporary in-progress work", kind="session",
         provenance="session context", explicit=True, now=100,
     )
 
     updated = memory.update(
         "demo", "opaque-a", working.id, content="Stale work revived",
-        explicit=True, now=100 + WORKING_RETENTION_SECONDS + 1,
+        explicit=True, now=100 + SESSION_RETENTION_SECONDS + 1,
     )
 
     assert updated is None
@@ -158,11 +158,11 @@ def test_expired_working_memory_cannot_be_refreshed_by_update(memory):
 
 def test_service_startup_purges_working_memory_that_has_already_expired(memory):
     working = memory.remember(
-        "demo", "opaque-a", "Old temporary context", kind="working",
+        "demo", "opaque-a", "Old temporary context", kind="session",
         provenance="session context", explicit=True, now=100,
     )
     semantic = memory.remember(
-        "demo", "opaque-a", "Durable preference", kind="semantic",
+        "demo", "opaque-a", "Durable preference", kind="user_fact",
         provenance="explicit request", explicit=True, now=100,
     )
 
