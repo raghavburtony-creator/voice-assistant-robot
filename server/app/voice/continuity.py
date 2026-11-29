@@ -21,7 +21,7 @@ MAX_CONTINUITY_IDENTITY_CHARS = 256
 NATIVE_SESSION_SUBPROTOCOL_PREFIX = "otto-session."
 NATIVE_SESSION_TICKET_TTL_SECONDS = 30
 MAX_PENDING_NATIVE_SESSION_TICKETS = 256
-_NATIVE_IDENTITY = re.compile(r"[0-9a-f]{64}\\Z")
+_NATIVE_IDENTITY = re.compile(r"[0-9a-f]{64}\Z")
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,9 @@ class ContinuityContext:
 
     scope: str
     identity: str
+    # Native desktop identity establishes owner scope only; memory needs separate consent.
+    memory_opt_in: bool = True
+
 
 class NativeSessionTicketStore:
     """In-memory, single-use tickets for binding a local Tauri WebSocket to its owner.
