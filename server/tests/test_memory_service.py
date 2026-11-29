@@ -371,3 +371,70 @@ def test_legacy_semantic_and_working_kinds_migrate_to_user_fact_and_session(tmp_
     with closing(sqlite3.connect(path)) as db:
         count = db.execute("SELECT COUNT(*) FROM memories_fts").fetchone()[0]
     assert count == 2
+
+
+def test_bridge_applies_only_the_matching_visitor_approved_memory_change(memory, monkeypatch):
+    import asyncio
+    from app.voice.memory_consent import stage_memory_proposal
+    from app.voice import bridge as voice_bridge
+
+    monkeypatch.setattr(voice_bridge, "memory_service", memory)
+    record = memory.remember(
+        "otto-demo", "opaque-owner", "Prefers concise answers",
+        kind="preference", provenance="visitor approval", explicit=True, now=100,
+    )
+    state = {"memory_enabled": True, "screens": {}}
+    proposal = stage_memory_proposal(
+        state, "Prefers detailed answers", "preference",
+        operation="update", record_id=record.id, now=101,
+    )
+    bridge = voice_bridge.Bridge.__new__(voice_bridge.Bridge)
+    bridge.live = SimpleNamespace(
+        continuity=ContinuityContext(scope="otto-demo", identity="opaque-owner"),
+        state=state,
+    )
+    result = asyncio.run(bridge.resolve_memory_consent({
+        "request_id": proposal["request_id"], "accepted": True,
+    }))
+    assert result["status"] == "saved"
+    updated = memory.get_record("otto-demo", "opaque-owner", record.id)
+    assert updated is not None and updated.content == "Prefers detailed answers"
+    assert memory.recall("otto-demo", "opaque-owner", query="concise", now=102) == []
+
+    forget = stage_memory_proposal(
+        state, updated.content, updated.kind, operation="forget",
+        record_id=updated.id, now=103,
+    )
+    forgotten = asyncio.run(bridge.resolve_memory_consent({
+        "request_id": forget["request_id"], "accepted": True,
+    }))
+    assert forgotten["status"] == "saved"
+    assert memory.get_record("otto-demo", "opaque-owner", record.id) is None
+    assert memory.is_never_relearned("otto-demo", "opaque-owner", "Prefers detailed answers")
+
+
+def test_native_owner_identity_alone_does_not_bind_or_enable_model_memory(memory, monkeypatch):
+    from app.voice import bridge as voice_bridge
+    from app.voice.continuity import ContinuityContext
+    monkeypatch.setattr(voice_bridge, "memory_service", memory)
+    memory.remember(
+        "otto-demo", "native-owner", "Prefers clear explanations",
+        kind="preference", provenance="visitor approval", explicit=True,
+    )
+    class ContinuityStub:
+        def enable(self, scope, identity):
+            pass
+        def load(self, scope, identity):
+            return None
+    live = SimpleNamespace(
+        session_id="native-memory-off",
+        continuity=ContinuityContext("otto-demo", "native-owner", memory_opt_in=False),
+        state={"screens": {}},
+    )
+    bridge = voice_bridge.Bridge(object(), live, store=ContinuityStub())
+    assert live.state["memory_enabled"] is False
+    assert live.state["memory_context"] == "[]"
+    from app.voice.memory_service import memory_owner_for_session, unbind_memory_session
+    # Owner is available only to the server-side registry; policy still denies tools.
+    assert memory_owner_for_session("native-memory-off") == ("otto-demo", "native-owner")
+    unbind_memory_session("native-memory-off")
