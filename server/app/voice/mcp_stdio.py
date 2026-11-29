@@ -10,8 +10,7 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from google.adk.tools.mcp_tool import McpToolset
-from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
+from google.adk.tools.mcp_tool import McpToolset, StdioConnectionParams
 from mcp import StdioServerParameters
 
 
@@ -81,15 +80,17 @@ class ADKStdioMCPClient:
 
     async def list_tools(self) -> object:
         tools = await self._toolset.get_tools()
-        self._tools = {
-            tool.name: tool
-            for tool in tools
-            if isinstance(getattr(tool, "name", None), str)
-            and getattr(tool, "_mcp_tool", None) is not None
-        }
-        # ADK owns the MCP transport and tool execution; expose only its protocol
-        # declarations to the extension adapter for bounded schema/risk checks.
-        return {"tools": [tool._mcp_tool for tool in self._tools.values()]}
+        self._tools = {}
+        remote_tools = []
+        for tool in tools:
+            name = getattr(tool, "name", None)
+            raw_tool = getattr(tool, "raw_mcp_tool", None)
+            if isinstance(name, str) and raw_tool is not None:
+                self._tools[name] = tool
+                remote_tools.append(raw_tool)
+        # ADK owns the MCP transport and tool execution; expose its public raw-tool
+        # accessor to the extension adapter for bounded schema/risk checks.
+        return {"tools": remote_tools}
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> object:
         tool = self._tools.get(name)
