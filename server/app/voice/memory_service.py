@@ -30,6 +30,8 @@ MAX_CONTEXT_CHARS = 1_200
 DEFAULT_LIMIT = 20
 EPISODIC_RETENTION_SECONDS = 30 * 24 * 60 * 60
 SESSION_RETENTION_SECONDS = 24 * 60 * 60
+# Compatibility name for older imports; the record kind is now `session`.
+WORKING_RETENTION_SECONDS = SESSION_RETENTION_SECONDS
 TEMPORARY_RETENTION_SECONDS = 60 * 60
 _PERMANENT_KINDS = frozenset({"user_fact", "preference", "instruction"})
 _KIND_PRIORITY = {
@@ -480,6 +482,23 @@ class SQLiteMemoryService:
             count = db.execute("DELETE FROM memories WHERE identity_key = ?", (key,)).rowcount
             self._audit(db, key, "*", "forget_all", f"count={count}", timestamp)
         return count
+
+    def forget_identity_data(self, scope: str, identity: str, *, explicit: bool = False,
+                             now: int | None = None) -> tuple[int, int]:
+        """Remove records and hash-only never-relearn markers when the owner identity is withdrawn.
+
+        Metadata-only memory audit rows deliberately survive. This is distinct from forget_all(),
+        which retains the one-way exclusion hashes so a forgotten fact is not silently re-added.
+        """
+        self._explicit(explicit)
+        key = _identity_key(scope, identity)
+        timestamp = int(time.time()) if now is None else now
+        with self._connection() as db:
+            self._purge_expired(db, timestamp)
+            records = db.execute("DELETE FROM memories WHERE identity_key = ?", (key,)).rowcount
+            markers = db.execute("DELETE FROM memory_never_relearn WHERE identity_key = ?", (key,)).rowcount
+            self._audit(db, key, "*", "forget_identity", f"count={records}", timestamp)
+        return records, markers
 
     def audit_events(self, scope: str, identity: str, *, limit: int = 100) -> list[dict]:
         key = _identity_key(scope, identity)
