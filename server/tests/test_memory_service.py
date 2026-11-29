@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from contextlib import closing
 from types import SimpleNamespace
 
@@ -358,8 +359,8 @@ def test_legacy_semantic_and_working_kinds_migrate_to_user_fact_and_session(tmp_
         db.executemany(
             "INSERT INTO memories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                ("a" * 36, "owner-key", "semantic", "A fact", "old", "normal", 100, 100, "[]"),
-                ("b" * 36, "owner-key", "working", "A session note", "old", "normal", 100, 100, "[]"),
+                ("a" * 36, "owner-key", "semantic", "A fact", "old", "normal", int(time.time()), int(time.time()), "[]"),
+                ("b" * 36, "owner-key", "working", "A session note", "old", "normal", int(time.time()), int(time.time()), "[]"),
             ],
         )
         db.commit()
