@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ASSISTANT_NAME } from '../otto.config'
 import { isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
 import type { AnswerLength } from './consent'
-import type { AssistantCard, MemoryItem, MemoryProposalStatus } from './messages'
+import type { AssistantCard, MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry } from './useVoiceAssistant'
 import ScreenShare, { canShare } from './ScreenShare'
 import SignInput from './sign/SignInput'
@@ -315,7 +315,7 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
               {memoryItems.length > 0 && !confirmForgetAll && <Button variant="text" onClick={() => setConfirmForgetAll(true)}>Forget all</Button>}
             </div>
             {confirmForgetAll && <div className="voice-assistant__memory-confirm" role="group" aria-label="Confirm forgetting all memories">
-              <p>Forget all {memoryItems.length} saved memories? This cannot be undone.</p>
+              <p>Forget all {memoryItems.length} saved memories and remove saved task continuity for this app identity? This cannot be undone.</p>
               <div className="voice-assistant__consent-actions">
                 <Button variant="tonal" onClick={() => {
                   forgetAllMemories()
