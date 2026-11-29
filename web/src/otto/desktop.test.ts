@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { executeDesktopAction, getDesktopContext, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
+import { executeDesktopAction, getDesktopContext, getDesktopSessionTicket, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
 import { toAssistantAction } from './messages'
 
 describe('desktop bridge in browser mode', () => {
@@ -10,6 +10,25 @@ describe('desktop bridge in browser mode', () => {
 
   it('returns no native status when Tauri is unavailable', async () => {
     await expect(getDesktopStatus()).resolves.toBeNull()
+  })
+
+  it('does not request an owner ticket in ordinary browser mode', async () => {
+    await expect(getDesktopSessionTicket('http://127.0.0.1:8000')).resolves.toBeNull()
+  })
+
+  it('asks the native host for a one-use ticket without returning the stable identity', async () => {
+    const invoke = vi.fn().mockResolvedValue('a'.repeat(43))
+    window.__TAURI__ = { core: { invoke }, event: { listen: vi.fn() } } as never
+    await expect(getDesktopSessionTicket('http://127.0.0.1:8000')).resolves.toBe('a'.repeat(43))
+    expect(invoke).toHaveBeenCalledWith('desktop_session_ticket', { apiBase: 'http://127.0.0.1:8000' })
+    delete window.__TAURI__
+  })
+
+  it('falls back to an anonymous session when the native ticket service is unavailable', async () => {
+    const invoke = vi.fn().mockRejectedValue(new Error('offline'))
+    window.__TAURI__ = { core: { invoke }, event: { listen: vi.fn() } } as never
+    await expect(getDesktopSessionTicket('https://voice.example.com')).resolves.toBeNull()
+    delete window.__TAURI__
   })
 
   it('makes lifecycle and error subscriptions safe no-ops in browser mode', async () => {
