@@ -212,7 +212,13 @@ class PolicyEngine:
 
         permission_decision, reason = self.permissions.evaluate(permission, context)
         decision = self.consent.decision(permission_decision)
-        if risk == "high" and decision != "confirmation_required":
+        if getattr(metadata, "family", None) == "extension" and risk == "high":
+            # No native confirmation flow is currently defined for third-party tools.
+            # A server's MCP annotations never create an approval grant.
+            decision = "deny"
+            if permission_decision == "allow":
+                reason = "High-risk MCP tools are disabled until an explicit host-approval flow exists."
+        elif risk == "high" and decision != "confirmation_required":
             decision = "deny"
             reason = "High-risk tools must use the explicit host approval boundary."
         return PolicyDecision(
