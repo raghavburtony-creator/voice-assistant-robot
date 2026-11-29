@@ -252,7 +252,8 @@ The richer evidence/provenance contract in #57 may extend the basic registry res
 | Tool arguments | no | sensitive | Not stored; the session audit keeps decision and outcome | not stored |
 | Tool results | no | normal | Not stored beyond the session | not stored |
 | Memory record | yes | normal, or sensitive when redacted | user_fact/preference/instruction until deleted; episodic 30 days from creation; session 24 h and temporary 1 h after last update; maximum 500 per identity (new writes refused at cap) | applied before write |
-| Memory never-relearn hash | yes | sensitive | SHA-256 of normalized, redacted content only; retained for single-item/clear-all forget, removed on full owner withdrawal | No free text |\n| Memory audit | yes | sensitive | Metadata only; latest 1,000 events per hashed identity; older rows pruned on the next audit write; rows survive memory deletion | Provenance redacted before write |
+| Memory never-relearn hash | yes | sensitive | SHA-256 of normalized, redacted content only; retained for single-item/clear-all forget, removed on full owner withdrawal | No free text |
+| Memory audit | yes | sensitive | Metadata only; latest 1,000 events per hashed identity; older rows pruned on the next audit write; rows survive memory deletion | Provenance redacted before write |
 | Continuity record | yes | normal | 7 days; removed on completion, cancel or withdrawal (D-26) | n/a (ids and time only) |
 | Continuity withdrawal marker | yes | sensitive | Hashed scope/identity key only; retained until the host explicitly re-enables continuity; no expiry (D-26) | n/a (no free text) |
 
