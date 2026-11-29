@@ -31,9 +31,9 @@ def test_unknown_or_malformed_class_fails_closed():
         assert persist_allowed(value) is False
 
 
-def test_only_the_four_declared_store_classes_may_persist():
+def test_only_the_five_declared_store_classes_may_persist():
     assert {n for n, p in DATA_CLASSES.items() if p.may_persist} == {
-        "memory_record", "memory_audit", "continuity_record", "continuity_withdrawal",
+        "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
@@ -42,14 +42,21 @@ def test_only_the_four_declared_store_classes_may_persist():
 
 
 def test_retention_text_states_the_existing_rules():
-    assert str(WORKING_RETENTION_SECONDS // 3600) + " hours" in DATA_CLASSES["memory_record"].retention
+    assert "24 hours" in DATA_CLASSES["memory_record"].retention
+    assert "30 days" in DATA_CLASSES["memory_record"].retention
+    assert "1 hour" in DATA_CLASSES["memory_record"].retention
     assert f"{RETENTION_SECONDS // 86400} days" in DATA_CLASSES["continuity_record"].retention
     assert "deleted from SQLite" in DATA_CLASSES["memory_record"].retention
+    assert "refused at the cap" in DATA_CLASSES["memory_record"].retention
     assert DATA_CLASSES["memory_record"].redaction == REDACTION_APPLIED
     audit = DATA_CLASSES["memory_audit"]
     assert str(MAX_AUDIT_EVENTS_PER_IDENTITY) in audit.retention
     assert "survive memory deletion" in audit.retention
     assert audit.sensitivity == "sensitive" and audit.redaction == REDACTION_APPLIED
+    never_relearn = DATA_CLASSES["memory_never_relearn"]
+    assert "SHA-256 hash" in never_relearn.retention
+    assert "no original text" in never_relearn.retention
+    assert never_relearn.sensitivity == "sensitive" and "no free text" in never_relearn.redaction
     withdrawal = DATA_CLASSES["continuity_withdrawal"]
     assert "until the host explicitly re-enables" in withdrawal.retention
     assert "No expiry" in withdrawal.retention
