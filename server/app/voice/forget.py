@@ -43,7 +43,9 @@ def forget_identity(
     except Exception:
         had_continuity = False
     try:
-        done["memory_records"] = memory.forget_all(scope, identity, explicit=True)
+        records, markers = memory.forget_identity_data(scope, identity, explicit=True)
+        done["memory_records"] = records
+        done["never_relearn_markers"] = markers
     except ValueError:
         raise  # invalid scope or identity: nothing has been touched yet
     except Exception:
