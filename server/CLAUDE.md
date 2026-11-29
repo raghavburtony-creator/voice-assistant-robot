@@ -32,7 +32,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `voice/memory_service.py`, `memory_consent.py` | Identity-scoped memory, and visitor-confirmed memory proposals (D-26) |
 | `voice/privacy.py`, `forget.py` | What may be stored, redaction, forgetting one visitor (D-17) |
 | `voice/continuity.py`, `continuity_store.py` | Host-supplied identity and the SQLite guided-task record (D-20) |
-| `voice/extensions.py` | Opt-in, read-only skills, plugins and MCP adapters (`OTTO_ENABLED_EXTENSIONS`) |
+| `voice/extensions.py`, `voice/mcp_stdio.py` | Allow-listed skills/plugins and stdio MCP adapters; bounded schemas, risk tiers and secret-filtered subprocesses (`OTTO_ENABLED_EXTENSIONS`, `OTTO_MCP_SERVERS`) |
 | `voice/research.py` | Provider-neutral retrieval, ranking and provenance |
 | `voice/model.py` | The Gemini model with the server's key. The only place the key is used |
 
