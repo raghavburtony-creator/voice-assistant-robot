@@ -509,7 +509,7 @@ class Bridge:
             self.live.state["memory_context"] = "[]"
         return await self.memory_panel_state()
 
-    async def forget_panel_memory(self, event: object) -> tuple[dict[str, Any], dict[str, Any]]:
+    async def forget_panel_memory(self, event: object) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
         """Forget one or all records only from the visitor's explicit panel action."""
         identity = self.live.continuity
         operation = "forget_all" if isinstance(event, dict) and event.get("all") is True else "forget_one"
@@ -553,15 +553,15 @@ class Bridge:
             except Exception as exc:
                 logger.warning("Memory panel forget-one failed: %s", type(exc).__name__)
                 result = {"type": "memory_manage_result", "operation": operation, "status": "failed", "record_id": record_id}
-        if result["status"] == "forgotten" and identity is not None:
+        if result["status"] == "forgotten" and identity is not None and operation != "forget_all":
             try:
                 self.live.state["memory_context"] = await asyncio.to_thread(
                     memory_service.get_context, identity.scope, identity.identity,
                 )
             except Exception as exc:
                 logger.warning("Memory panel context refresh failed: %s", type(exc).__name__)
-        _, items = await self.memory_panel_state()
-        return result, items
+        state, items = await self.memory_panel_state()
+        return result, state, items
 
     async def send_frame(self, data: Any) -> None:
         """D-21's limits, again on this side: a share is on, the data is a JPEG within the cap, and not too soon."""
@@ -654,8 +654,9 @@ class Bridge:
                 self.out.control(state)
                 self.out.control(items)
             elif kind == "memory_forget":
-                result, items = await self.forget_panel_memory(event)
+                result, state, items = await self.forget_panel_memory(event)
                 self.out.control(result)
+                self.out.control(state)
                 self.out.control(items)
             elif kind == "desktop_result":
                 if POLICY_ENGINE.record_host_result(self.live.state, event):
