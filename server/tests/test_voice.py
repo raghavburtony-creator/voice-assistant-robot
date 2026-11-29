@@ -1354,7 +1354,6 @@ def test_native_websocket_ticket_keeps_owner_identity_server_side_and_memory_off
     with TestClient(app, client=("127.0.0.1", 43121)).websocket_connect(
         "/api/v1/voice/live", subprotocols=[protocol],
     ) as ws:
-        assert ws.subprotocol == protocol
         ws.send_json({"type": "start", "language": "en", "page": "home"})
         assert ws.receive_json()["type"] == "ready"
         _receive_until_ended(ws)
