@@ -38,7 +38,7 @@ _KIND_PRIORITY = {
 }
 _KIND_VALUES = frozenset((*_PERMANENT_KINDS, "episodic", "session", "temporary"))
 _SENSITIVITY_VALUES = frozenset({"normal", "sensitive"})
-_SEARCH_TOKEN = re.compile(r"[\\w'-]+", re.UNICODE)
+_SEARCH_TOKEN = re.compile(r"[\w'-]+", re.UNICODE)
 
 # A process-local mapping keeps the stable identity out of ADK/browser/model state.
 # Tool functions resolve it by the trusted session id injected by ADK.
@@ -258,7 +258,7 @@ class SQLiteMemoryService:
 
     def is_never_relearned(self, scope: str, identity: str, content: str) -> bool:
         key = _identity_key(scope, identity)
-        clean = _clean_text(content, MAX_CONTENT_CHARS)
+        clean, _ = _clean_redacted(content, MAX_CONTENT_CHARS)
         with self._connection() as db:
             return self._remembered_before(db, key, clean)
 
