@@ -102,8 +102,9 @@ class ToolRegistry:
             raise ValueError(f"Tool registry mismatch; missing metadata={missing}, missing functions={stale}")
 
         # The built-in function/metadata parity remains exact. Runtime extensions are
-        # appended only by the bridge and are individually constrained to low-risk,
-        # read-only, async tools with a namespaced host allow-list permission.
+        # appended only by the bridge, with a namespaced host allow-list permission.
+        # Low-risk entries must be read-only. High-risk MCP entries carry one explicit
+        # side-effect marker and are denied by PolicyEngine until host approval exists.
         for metadata, function in additional_tools:
             if not isinstance(metadata, ToolMetadata) or not callable(function):
                 raise ValueError("Additional tools need valid metadata and a callable")
@@ -112,21 +113,27 @@ class ToolRegistry:
                 raise ValueError("Additional tool names must be unique and match their function")
             if (
                 metadata.family != "extension"
-                or metadata.risk_level != "low"
+                or metadata.risk_level not in {"low", "high"}
                 or not re.fullmatch(r"extension:[a-z][a-z0-9_-]{0,23}", metadata.required_permission)
                 or not re.fullmatch(r"ext_[a-z][a-z0-9_]{0,23}_[a-z][a-z0-9_]{0,31}", name)
                 or not name.startswith(
                     "ext_" + metadata.required_permission.removeprefix("extension:").replace("-", "_") + "_"
                 )
-                or metadata.side_effects
-                or metadata.verification_required
+                or (
+                    metadata.risk_level == "low"
+                    and (metadata.side_effects or metadata.verification_required)
+                )
+                or (
+                    metadata.risk_level == "high"
+                    and (metadata.side_effects != ("mcp_external_action",) or metadata.verification_required)
+                )
                 or not metadata.supports_async
                 or not inspect.iscoroutinefunction(function)
                 or isinstance(metadata.timeout_seconds, bool)
                 or not isinstance(metadata.timeout_seconds, int)
                 or not 1 <= metadata.timeout_seconds <= 10
             ):
-                raise ValueError("Extensions may register only bounded, read-only async tools")
+                raise ValueError("Extensions may register only bounded async tools with reviewed risk metadata")
             by_name[name] = function
             metadata_by_name[name] = metadata
 
