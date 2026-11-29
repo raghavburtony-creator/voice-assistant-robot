@@ -537,6 +537,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![desktop_status, desktop_context, desktop_action, desktop_session_ticket])
         .setup(|app| {
+            // Create the installation identity on first launch, not on first utterance.
+            // Failure is non-fatal: the desktop can still run anonymously if local storage
+            // is unavailable, and the voice session will simply receive no owner ticket.
+            let _ = owner_identity(app.handle());
             // Informational lifecycle event only; it grants no desktop action.
             app.emit("otto://desktop-ready", DesktopStatus::current())?;
             Ok(())
