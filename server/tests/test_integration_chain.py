@@ -4,7 +4,7 @@ Each module already has unit tests. These start where a real call starts (an ADK
 and follow it through the registry, the policy engine, the sink, the bridge and the stores, so a change that disconnects two
 parts fails here even when both parts still pass their own tests. They are deterministic: no sleeps, no network, no model.
 
-What this file does not cover: an orchestrator (D-22 keeps a chain), a worker adapter, a task-start tool or delivery of worker results to the visitor. The first read-only extension/MCP slice is covered by test_extensions.py and test_architecture.py; mutating extension capabilities remain out of scope.
+What this file does not cover: an orchestrator (D-22 keeps a chain), a worker adapter, a task-start tool or delivery of worker results to the visitor. Extension/MCP contracts are covered by test_extensions.py and test_architecture.py; the stdio transport, secret filtering and denied high-risk MCP calls are covered by test_mcp_stdio.py. Mutating MCP operations remain non-executable until a host-approval flow exists.
 """
 from __future__ import annotations
 
