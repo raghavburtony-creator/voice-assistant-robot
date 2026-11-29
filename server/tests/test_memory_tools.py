@@ -88,18 +88,25 @@ def test_update_and_forget_tools_only_stage_visitor_confirmed_proposals(tmp_path
         assert update["data"]["awaiting_confirmation"] is True
         assert store.get_record("app", "stable-owner-secret", record.id).content == "Likes concise replies"
 
-        # Clear the staged update from this test context, then stage a forget proposal.
-        context.state.clear()
-        context.state["memory_enabled"] = True
-        from app.voice.memory_consent import pending_memory_proposal, consume_memory_proposal
-        first_id = update["data"].get("request_id")
-        # The request id is intentionally held by session state; the gateway response does not expose private state.
+        # The proposal is in ephemeral session state, not persistent storage.
+        from app.voice.memory_consent import discard_memory_proposal, pending_memory_proposal
         pending = context.state.get("memory_pending", {})
-        assert pending == {}
+        assert len(pending) == 1
+        update_id = next(iter(pending))
+        update_proposal = pending_memory_proposal(context.state, update_id)
+        assert update_proposal["operation"] == "update"
+        assert update_proposal["record_id"] == record.id
+        discard_memory_proposal(context.state, update_id)
+
         forgotten = _gateway("propose_memory_forget")(
             record_id=record.id, tool_context=context,
         )
         assert forgotten["status"] == "success"
+        pending = context.state.get("memory_pending", {})
+        forget_id = next(iter(pending))
+        forget_proposal = pending_memory_proposal(context.state, forget_id)
+        assert forget_proposal["operation"] == "forget"
+        assert forget_proposal["record_id"] == record.id
         assert store.get_record("app", "stable-owner-secret", record.id) is not None
     finally:
         unbind_memory_session(session_id)
