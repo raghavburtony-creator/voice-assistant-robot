@@ -21,13 +21,35 @@ const messageSchema = z.discriminatedUnion('type', [
     content: z.string().max(600)
       .transform(value => value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim())
       .pipe(z.string().min(1)),
-    kind: z.enum(['episodic', 'semantic']),
+    kind: z.enum(['user_fact', 'preference', 'instruction', 'episodic', 'session', 'temporary']),
+    operation: z.enum(['add', 'update', 'forget']).optional(),
+    record_id: z.string().regex(/^[0-9a-f-]{36}$/).optional(),
     redacted: z.boolean(),
   }),
   z.object({
     type: z.literal('memory_result'),
     request_id: z.string().regex(/^[0-9a-f]{32}$/),
     status: z.enum(['saved', 'discarded', 'expired', 'unavailable', 'failed']),
+  }),
+  z.object({ type: z.literal('memory_state'), available: z.boolean(), enabled: z.boolean() }),
+  z.object({
+    type: z.literal('memory_items'),
+    items: z.array(z.object({
+      id: z.string().regex(/^[0-9a-f-]{36}$/),
+      kind: z.enum(['user_fact', 'preference', 'instruction', 'episodic', 'session', 'temporary']),
+      content: z.string().max(2000),
+      sensitivity: z.enum(['normal', 'sensitive']),
+      created_at: z.number().int().nonnegative(),
+      updated_at: z.number().int().nonnegative(),
+      owner_locked: z.boolean(),
+    })).max(500),
+  }),
+  z.object({
+    type: z.literal('memory_manage_result'),
+    operation: z.enum(['forget_one', 'forget_all']),
+    status: z.enum(['forgotten', 'not_found', 'unavailable', 'failed']),
+    record_id: z.string().regex(/^[0-9a-f-]{36}$/).optional(),
+    count: z.number().int().nonnegative().optional(),
   }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
   z.object({ type: z.literal('ended'), reason: z.string() }),
