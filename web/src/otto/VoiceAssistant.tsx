@@ -294,20 +294,22 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
       />)}
     </section>}
 
-    {active && memoryAvailable && <section className="voice-assistant__memory-panel" aria-labelledby="voice-memory-title">
+    {active && (memoryAvailable || (memoryManageResult?.operation === 'forget_all' && memoryManageResult.status === 'forgotten')) && <section className="voice-assistant__memory-panel" aria-labelledby="voice-memory-title">
       <div className="voice-assistant__memory-heading">
         <div>
           <h3 id="voice-memory-title">Memory</h3>
           <p className="voice-assistant__why">Saved facts stay on this app profile. Memory is off until you turn it on.</p>
         </div>
         <label className="ui-choice">
-          <input type="checkbox" checked={memoryEnabled} onChange={event => {
+          <input type="checkbox" checked={memoryEnabled} disabled={!memoryAvailable} onChange={event => {
             setConfirmForgetAll(false)
             setMemoryEnabled(event.target.checked)
           }} />
           <span>Use memory</span>
         </label>
       </div>
+      {!memoryAvailable && memoryManageResult?.operation === 'forget_all' && memoryManageResult.status === 'forgotten' &&
+        <p className="voice-assistant__memory-status" role="status">Memory and saved task continuity were cleared for this app identity. Start a new local desktop session before enabling memory again.</p>}
       {memoryEnabled
         ? <>
             <div className="voice-assistant__memory-actions">
