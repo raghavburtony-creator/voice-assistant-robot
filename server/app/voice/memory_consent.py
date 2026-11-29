@@ -15,7 +15,8 @@ MAX_RESOLVED_MEMORY = 16
 MAX_PENDING_MEMORY = 3
 MEMORY_PROPOSAL_TTL_SECONDS = 120
 MEMORY_PROPOSAL_MAX_CHARS = 600
-_MEMORY_KINDS = frozenset({"episodic", "semantic"})
+_MEMORY_KINDS = frozenset({"user_fact", "preference", "instruction", "episodic", "session", "temporary"})
+_MEMORY_OPERATIONS = frozenset({"add", "update", "forget"})
 
 
 def _valid_request_id(value: object) -> bool:
@@ -80,9 +81,13 @@ def stage_memory_proposal(state: object, content: object, kind: object, *, now: 
     pending[request_id] = {
         "content": cleaned, "kind": kind, "sensitive": bool(categories),
         "redacted_categories": list(categories), "created_at": timestamp,
+        "operation": operation, "record_id": record_id,
     }
     _write_pending(state, pending)
-    return {"request_id": request_id, "content": cleaned, "kind": kind, "redacted": bool(categories)}
+    result = {"request_id": request_id, "content": cleaned, "kind": kind, "redacted": bool(categories)}
+    if operation != "add":
+        result.update({"operation": operation, "record_id": record_id})
+    return result
 
 
 def pending_memory_proposal(state: object, request_id: object, *, now: float | None = None) -> dict[str, Any] | None:
@@ -95,10 +100,23 @@ def pending_memory_proposal(state: object, request_id: object, *, now: float | N
         pending.pop(request_id, None)
         _write_pending(state, pending)
         return None
-    return {
+    result = {
         "request_id": request_id, "content": item["content"], "kind": item["kind"],
         "redacted": item.get("sensitive") is True,
     }
+    operation = item.get("operation", "add")
+    if operation not in _MEMORY_OPERATIONS:
+        pending.pop(request_id, None)
+        _write_pending(state, pending)
+        return None
+    if operation != "add":
+        record_id = item.get("record_id")
+        if not isinstance(record_id, str) or len(record_id) != 36:
+            pending.pop(request_id, None)
+            _write_pending(state, pending)
+            return None
+        result.update({"operation": operation, "record_id": record_id})
+    return result
 
 
 def discard_memory_proposal(state: object, request_id: object, *, now: float | None = None) -> None:
@@ -141,8 +159,17 @@ def consume_memory_proposal(state: object, request_id: object, accepted: object,
     if not isinstance(categories, list):
         categories = []
     categories = tuple(sorted({value for value in categories if isinstance(value, str) and value in CATEGORIES}))
-    return "accepted", {
+    operation = item.get("operation", "add")
+    if operation not in _MEMORY_OPERATIONS:
+        return "expired", None
+    result = {
         "content": item["content"], "kind": item["kind"],
         "sensitive": item.get("sensitive") is True or bool(categories),
         "redacted_categories": categories,
     }
+    if operation != "add":
+        record_id = item.get("record_id")
+        if not isinstance(record_id, str) or len(record_id) != 36:
+            return "expired", None
+        result.update({"operation": operation, "record_id": record_id})
+    return "accepted", result
