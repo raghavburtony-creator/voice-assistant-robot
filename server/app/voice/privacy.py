@@ -58,9 +58,17 @@ _POLICIES = (
     ),
     DataClassPolicy(
         "memory_record", True, "normal",
-        "Kept until the host forgets it, at most 500 records per identity (oldest replaced). "
-        "Working memory is deleted from SQLite on startup and before memory operations once older than 24 hours (WORKING_RETENTION_SECONDS). "
-        "Text is redacted before it is written; a record that needed redaction is marked sensitive.", REDACTION_APPLIED,
+        "At most 500 records per identity; new writes are refused at the cap rather than evicting an existing record. "
+        "user_fact, preference and instruction remain until deleted; episodic expires 30 days after creation; "
+        "session expires 24 hours after last update; temporary expires 1 hour after last update. Expired records are "
+        "deleted from SQLite on startup and before memory operations. Text is redacted before write; redacted records are sensitive.",
+        REDACTION_APPLIED,
+    ),
+    DataClassPolicy(
+        "memory_never_relearn", True, "sensitive",
+        "A SHA-256 hash of normalized, redacted content only; no original text is retained. Single-item and clear-all "
+        "forget operations keep these exclusions; forgetting the entire owner identity deletes them.",
+        _NO_TEXT,
     ),
     DataClassPolicy(
         "continuity_record", True, "normal",
