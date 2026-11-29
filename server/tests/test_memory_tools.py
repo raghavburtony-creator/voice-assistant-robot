@@ -51,7 +51,7 @@ def test_recall_and_search_tools_use_server_bound_owner_and_policy(tmp_path, mon
 
 def test_memory_tools_are_denied_without_the_visitor_memory_opt_in(tmp_path, monkeypatch):
     store = SQLiteMemoryService(tmp_path / "memory.sqlite3")
-    monkeypatch.setattr(bridge_module, "memory_service", store)
+    monkeypatch.setattr(memory_runtime, "memory_service", store)
     session_id = "memory-disabled-session"
     bind_memory_session(session_id, "app", "stable-owner-secret")
     context = SimpleNamespace(
@@ -69,7 +69,7 @@ def test_memory_tools_are_denied_without_the_visitor_memory_opt_in(tmp_path, mon
 
 def test_update_and_forget_tools_only_stage_visitor_confirmed_proposals(tmp_path, monkeypatch):
     store = SQLiteMemoryService(tmp_path / "memory.sqlite3")
-    monkeypatch.setattr(bridge_module, "memory_service", store)
+    monkeypatch.setattr(memory_runtime, "memory_service", store)
     record = store.remember(
         "app", "stable-owner-secret", "Likes concise replies",
         kind="preference", provenance="visitor confirmation", explicit=True, now=100,
@@ -114,7 +114,7 @@ def test_update_and_forget_tools_only_stage_visitor_confirmed_proposals(tmp_path
 
 def test_owner_written_memory_is_not_offered_as_a_model_update(tmp_path, monkeypatch):
     store = SQLiteMemoryService(tmp_path / "memory.sqlite3")
-    monkeypatch.setattr(bridge_module, "memory_service", store)
+    monkeypatch.setattr(memory_runtime, "memory_service", store)
     record = store.remember(
         "app", "stable-owner-secret", "My chosen name is Raghav",
         kind="user_fact", provenance="owner-written panel entry", owner_written=True,
