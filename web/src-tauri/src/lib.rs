@@ -1,6 +1,13 @@
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::net::IpAddr;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -133,6 +140,96 @@ fn desktop_action_label(action: DesktopAction) -> &'static str {
 const MOVEMENT_MARGIN: i32 = 20;
 const MOVEMENT_STEPS: i32 = 24;
 const MOVEMENT_FRAME_MS: u64 = 16;
+
+/// Validate the configured server origin before sending the native owner identity.
+/// Only loopback HTTP(S) endpoints are eligible; remote servers and browser callers
+/// never receive a desktop identity.
+fn local_api_url(api_base: &str) -> Option<reqwest::Url> {
+    let mut url = reqwest::Url::parse(api_base.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    let host = url.host_str()?;
+    let loopback = host.eq_ignore_ascii_case("localhost")
+        || host.parse::<IpAddr>().map(|address| address.is_loopback()).unwrap_or(false);
+    if !loopback { return None; }
+    url.set_path("/api/v1/voice/native-session-ticket");
+    url.set_query(None);
+    Some(url)
+}
+
+fn valid_owner_identity(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+/// Read or create a stable random identity without returning it to the WebView.
+fn owner_identity(app: &AppHandle) -> Result<String, String> {
+    let directory = app.path().app_data_dir().map_err(|_| "The desktop owner store is unavailable.".to_string())?;
+    fs::create_dir_all(&directory).map_err(|_| "The desktop owner store could not be created.".to_string())?;
+    #[cfg(unix)]
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
+        .map_err(|_| "The desktop owner store permissions could not be secured.".to_string())?;
+
+    let path = directory.join("owner.identity");
+    if path.exists() {
+        #[cfg(unix)]
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+            .map_err(|_| "The desktop owner identity permissions could not be secured.".to_string())?;
+        let identity = fs::read_to_string(&path)
+            .map_err(|_| "The desktop owner identity could not be read.".to_string())?;
+        if valid_owner_identity(&identity) { return Ok(identity); }
+        return Err("The desktop owner identity file is invalid; it was not replaced.".to_string());
+    }
+
+    let mut random = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut random);
+    let identity = random.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    match options.open(&path) {
+        Ok(mut file) => {
+            file.write_all(identity.as_bytes()).map_err(|_| "The desktop owner identity could not be saved.".to_string())?;
+            file.sync_all().map_err(|_| "The desktop owner identity could not be flushed to disk.".to_string())?;
+            Ok(identity)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            // Another Otto process won the create race. Reuse its identity, never overwrite it.
+            let existing = fs::read_to_string(&path)
+                .map_err(|_| "The desktop owner identity could not be read.".to_string())?;
+            if valid_owner_identity(&existing) { Ok(existing) }
+            else { Err("The desktop owner identity file is invalid; it was not replaced.".to_string()) }
+        }
+        Err(_) => Err("The desktop owner identity could not be created.".to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct NativeSessionTicketResponse { ticket: String, expires_in_seconds: u64 }
+
+/// The stable owner identity stays in native memory and is sent only to a loopback
+/// server. The one-use ticket, not the identity, is returned to the WebView.
+#[tauri::command]
+async fn desktop_session_ticket(app: AppHandle, api_base: String) -> Option<String> {
+    let endpoint = local_api_url(&api_base)?;
+    let identity = owner_identity(&app).ok()?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().ok()?;
+    let response = client.post(endpoint)
+        .json(&serde_json::json!({ "identity": identity }))
+        .send().await.ok()?;
+    if !response.status().is_success() { return None; }
+    let ticket: NativeSessionTicketResponse = response.json().await.ok()?;
+    let _ = ticket.expires_in_seconds; // lifetime is enforced by the server, not trusted from this response
+    if (40..=80).contains(&ticket.ticket.len())
+        && ticket.ticket.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    { Some(ticket.ticket) } else { None }
+}
 
 /// Read-only runtime information. Desktop actions are intentionally narrow and
 /// intent-based; no raw coordinates or general window-management API is exposed.
@@ -436,7 +533,7 @@ fn active_window_context() -> Option<ActiveWindowContext> { None }
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![desktop_status, desktop_context, desktop_action])
+        .invoke_handler(tauri::generate_handler![desktop_status, desktop_context, desktop_action, desktop_session_ticket])
         .setup(|app| {
             // Informational lifecycle event only; it grants no desktop action.
             app.emit("otto://desktop-ready", DesktopStatus::current())?;
@@ -452,6 +549,26 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{consent_certificate, desktop_action_label, resolve_destination, DesktopAction};
+
+    #[test]
+    fn desktop_identity_is_never_accepted_for_remote_or_credentialed_endpoints() {
+        use super::local_api_url;
+        assert!(local_api_url("http://127.0.0.1:8000").is_some());
+        assert!(local_api_url("http://localhost:8000").is_some());
+        assert!(local_api_url("http://[::1]:8000").is_some());
+        assert!(local_api_url("https://api.example.com").is_none());
+        assert!(local_api_url("http://127.0.0.1.evil.example").is_none());
+        assert!(local_api_url("http://user@127.0.0.1:8000").is_none());
+    }
+
+    #[test]
+    fn owner_identity_validation_requires_256_bit_lowercase_hex() {
+        use super::valid_owner_identity;
+        assert!(valid_owner_identity(&"a1".repeat(32)));
+        assert!(!valid_owner_identity(&"a1".repeat(31)));
+        assert!(!valid_owner_identity(&"A1".repeat(32)));
+        assert!(!valid_owner_identity(&"g1".repeat(32)));
+    }
 
     #[test]
     fn native_consent_receipt_binds_the_request_action_and_decision() {
