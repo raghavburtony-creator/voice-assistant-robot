@@ -159,8 +159,9 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
     sink_opened = False
     session_id = uuid.uuid4().hex
     try:
-        # Only deployment-enabled entry points are loaded; each contributes only read-only
-        # capabilities, and the bridge adds them to the existing registry/policy chain.
+        # Only deployment-allow-listed packages, skills and MCP servers are loaded.
+        # Read-only MCP tools are low-risk; other tools are registered as high-risk
+        # and denied by PolicyEngine until a host approval flow exists.
         await extension_manager.start(ExtensionContext(settings.app_name, session_id))
         registry = ToolRegistry(
             TOOL_FUNCTIONS,
