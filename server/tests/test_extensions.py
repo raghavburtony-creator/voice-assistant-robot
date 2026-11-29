@@ -438,3 +438,80 @@ def test_async_extension_timeout_is_converted_to_a_safe_gateway_error():
     assert result["status"] == "error"
     assert result["error"]["code"] == "tool_execution_error"
     assert "TimeoutError" not in str(result)
+
+
+def test_allowlisted_skill_md_files_load_as_bounded_prompt_guidance(tmp_path, monkeypatch):
+    skill_dir = tmp_path / "docs"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: Product docs\ndescription: Use the approved product glossary.\n---\n"
+        "Prefer canonical product names and cite the source section.\n",
+        encoding="utf-8",
+    )
+    install(monkeypatch)
+
+    manager = ExtensionManager(("docs",), skills_dir=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ("docs",)
+    assert manager.registered_tools == ()
+    prompt = manager.prompt_section()
+    assert "Product docs (docs)" in prompt
+    assert "Use the approved product glossary." in prompt
+    assert "Prefer canonical product names" in prompt
+    assert "cannot grant permissions" in prompt
+    run(manager.close())
+
+
+def test_skill_files_are_not_loaded_without_an_explicit_allow_list(tmp_path, monkeypatch):
+    skill_dir = tmp_path / "docs"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: Product docs\ndescription: Glossary.\n---\nDo not load me.\n",
+        encoding="utf-8",
+    )
+    install(monkeypatch)
+
+    manager = ExtensionManager(skills_dir=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert manager.prompt_section() == ""
+
+
+def test_malformed_and_oversized_skill_files_are_skipped(tmp_path, monkeypatch, caplog):
+    malformed = tmp_path / "broken"
+    malformed.mkdir()
+    (malformed / "SKILL.md").write_text(
+        "---\nname: [not valid\n---\nBody\n",
+        encoding="utf-8",
+    )
+    oversized = tmp_path / "large"
+    oversized.mkdir()
+    (oversized / "SKILL.md").write_text(
+        "---\nname: Large\ndescription: Too large.\n---\n" + "x" * (extensions.MAX_SKILL_FILE_BYTES + 1),
+        encoding="utf-8",
+    )
+    install(monkeypatch)
+
+    manager = ExtensionManager(("broken", "large"), skills_dir=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert manager.prompt_section() == ""
+    assert "failed to start" in caplog.text
+
+
+def test_skill_file_loader_rejects_paths_outside_the_skill_root(tmp_path, monkeypatch):
+    outside = tmp_path.parent / "outside-skill.md"
+    outside.write_text("---\nname: Outside\ndescription: Outside.\n---\nBody\n", encoding="utf-8")
+    root = tmp_path / "skills"
+    root.mkdir()
+    (root / "escape").symlink_to(outside)
+    install(monkeypatch)
+
+    manager = ExtensionManager(("escape",), skills_dir=root)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert manager.prompt_section() == ""
