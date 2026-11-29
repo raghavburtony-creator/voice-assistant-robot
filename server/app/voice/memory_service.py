@@ -90,13 +90,13 @@ class MemoryRecord:
 def _identity_key(scope: str, identity: str) -> str:
     if not isinstance(scope, str) or not scope.strip() or not isinstance(identity, str) or not identity:
         raise ValueError("A trusted scope and identity are required")
-    return hashlib.sha256((scope.strip() + "\\0" + identity).encode("utf-8")).hexdigest()
+    return hashlib.sha256((scope.strip() + "\0" + identity).encode("utf-8")).hexdigest()
 
 
 def _clean_text(value: object, cap: int, *, required: bool = True) -> str:
     if not isinstance(value, str):
         raise ValueError("Memory text must be a string")
-    cleaned = "".join(" " if ord(ch) < 0x20 and ch not in "\\n\\t" else ch for ch in value).strip()
+    cleaned = "".join(" " if ord(ch) < 0x20 and ch not in "\n\t" else ch for ch in value).strip()
     if required and not cleaned:
         raise ValueError("Memory text cannot be empty")
     if len(cleaned) > cap:
