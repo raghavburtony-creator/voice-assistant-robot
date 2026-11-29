@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FakeVoiceServer } from './fakeServer'
+
+describe('FakeVoiceServer memory panel protocol', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('supports opt-in, proposal save, list, single forget and owner-wide forget', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('crypto', { randomUUID: () => 'memory-record-000000000000000001' })
+    localStorage.setItem('otto-lab:continuity-task', JSON.stringify({
+      task: 'guided-tour', step: 'welcome', savedAt: Date.now(),
+    }))
+
+    const server = new FakeVoiceServer()
+    const socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    const messages: Record<string, unknown>[] = []
+    socket.onmessage = event => {
+      if (typeof event.data === 'string') messages.push(JSON.parse(event.data) as Record<string, unknown>)
+    }
+
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(messages.some(message => message.type === 'ready')).toBe(true)
+
+    socket.send(JSON.stringify({ type: 'memory_list' }))
+    expect(messages.at(-2)).toMatchObject({ type: 'memory_state', available: true, enabled: false })
+    expect(messages.at(-1)).toEqual({ type: 'memory_items', items: [] })
+
+    socket.send(JSON.stringify({ type: 'memory_settings', enabled: true }))
+    expect(messages.at(-2)).toMatchObject({ type: 'memory_state', available: true, enabled: true })
+    expect(messages.at(-1)).toEqual({ type: 'memory_items', items: [] })
+
+    socket.send(JSON.stringify({ type: 'text', text: 'remember that I prefer concise answers' }))
+    await vi.advanceTimersByTimeAsync(400)
+    const proposal = messages.find(message => message.type === 'memory_proposal')
+    expect(proposal).toBeDefined()
+    const requestId = proposal?.request_id
+    expect(typeof requestId).toBe('string')
+
+    socket.send(JSON.stringify({ type: 'memory_consent', request_id: requestId, accepted: true }))
+    expect(messages.at(-1)).toMatchObject({ type: 'memory_result', request_id: requestId, status: 'saved' })
+
+    socket.send(JSON.stringify({ type: 'memory_list' }))
+    const listed = messages.at(-1) as { type: string; items: Array<{ id: string; content: string; kind: string }> }
+    expect(listed.type).toBe('memory_items')
+    expect(listed.items).toHaveLength(1)
+    expect(listed.items[0]).toMatchObject({ content: 'I prefer concise answers', kind: 'user_fact' })
+
+    socket.send(JSON.stringify({ type: 'memory_forget', record_id: listed.items[0].id }))
+    expect(messages.at(-2)).toMatchObject({
+      type: 'memory_manage_result', operation: 'forget_one', status: 'forgotten',
+      record_id: listed.items[0].id,
+    })
+    expect(messages.at(-1)).toEqual({ type: 'memory_items', items: [] })
+
+    // Save a second item so clear-all exercises a non-empty owner profile.
+    socket.send(JSON.stringify({ type: 'text', text: 'remember that I work with Python' }))
+    await vi.advanceTimersByTimeAsync(400)
+    const secondProposal = messages.filter(message => message.type === 'memory_proposal').at(-1)
+    socket.send(JSON.stringify({ type: 'memory_consent', request_id: secondProposal?.request_id, accepted: true }))
+    socket.send(JSON.stringify({ type: 'memory_list' }))
+    const beforeClear = messages.at(-1) as { items: Array<{ id: string }> }
+    expect(beforeClear.items).toHaveLength(1)
+
+    socket.send(JSON.stringify({ type: 'memory_forget', all: true }))
+    expect(messages.at(-3)).toMatchObject({
+      type: 'memory_manage_result', operation: 'forget_all', status: 'forgotten', count: 1,
+    })
+    expect(messages.at(-2)).toEqual({ type: 'memory_state', available: false, enabled: false })
+    expect(messages.at(-1)).toEqual({ type: 'memory_items', items: [] })
+    expect(localStorage.getItem('otto-lab:continuity-task')).toBeNull()
+
+    server.dispose()
+  })
+})
