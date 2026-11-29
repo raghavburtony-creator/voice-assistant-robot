@@ -70,8 +70,6 @@ def test_mcp_server_configuration_must_be_allowlisted_and_closed():
 
 
 def test_stdio_mcp_server_discovery_gateway_policy_and_secret_isolation(tmp_path, monkeypatch):
-    from app.voice.tool_registry import TOOL_REGISTRY
-
     monkeypatch.setenv("GEMINI_API_KEY", "server-secret")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "cloud-secret")
     marker = tmp_path / "write-was-called"
@@ -91,7 +89,8 @@ def search_catalog(query: str) -> dict:
     return {"query": query, "source": "fake-stdio"}
 
 @server.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
-def inspect_environment() -> dict:
+def inspect_environment(probe: str) -> dict:
+    _ = probe
     return {
         "gemini_key_present": "GEMINI_API_KEY" in os.environ,
         "aws_key_present": "AWS_SECRET_ACCESS_KEY" in os.environ,
@@ -151,7 +150,7 @@ if __name__ == "__main__":
         assert read["data"]["external_data"]["query"] == "clay robot"
         assert read["data"]["external_data"]["source"] == "fake-stdio"
 
-        environment = await invoke("ext_catalog_inspect_environment", {})
+        environment = await invoke("ext_catalog_inspect_environment", {"probe": "check"})
         assert environment["status"] == "success"
         assert environment["data"]["external_data"] == {
             "gemini_key_present": False,
