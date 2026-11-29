@@ -12,10 +12,12 @@ import json
 import logging
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Annotated, Any, Awaitable, Callable, Literal, Protocol
 
+import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, create_model
 
 from app.voice.tool_registry import ToolMetadata
@@ -31,6 +33,9 @@ MAX_SCHEMA_FIELDS = 40
 MAX_TOOL_OUTPUT_BYTES = 16 * 1024
 MAX_TOOL_INPUT_SCHEMA_BYTES = 8 * 1024
 MAX_SKILL_PROMPT_CHARS = 4_000
+MAX_SKILL_FILE_BYTES = 16 * 1024
+MAX_SKILL_BODY_CHARS = 1_150
+DEFAULT_SKILLS_DIR = Path(__file__).resolve().parents[2] / "skills"
 EXTENSION_START_TIMEOUT_SECONDS = 3.0
 EXTENSION_CLOSE_TIMEOUT_SECONDS = 1.0
 _EXTENSION_ID = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
@@ -404,16 +409,36 @@ class MCPServerExtension:
         await self.client.close()
 
 
-class ExtensionManager:
-    """Loads only host-allow-listed entry points and isolates each extension lifecycle."""
+class FileSkillExtension:
+    """A bounded Markdown skill file; its content is prompt guidance, never executable code."""
 
-    def __init__(self, enabled_ids: Sequence[str] = ()) -> None:
+    def __init__(self, manifest: ExtensionManifest) -> None:
+        self.manifest = manifest
+
+    async def start(self, context: ExtensionContext) -> Sequence[ExtensionTool]:
+        del context
+        return ()
+
+    async def close(self) -> None:
+        return None
+
+
+class ExtensionManager:
+    """Loads only host-allow-listed extensions and isolates each extension lifecycle."""
+
+    def __init__(
+        self,
+        enabled_ids: Sequence[str] = (),
+        *,
+        skills_dir: Path | None = None,
+    ) -> None:
         values = tuple(enabled_ids)
         if len(values) > MAX_EXTENSIONS or len(set(values)) != len(values):
             raise ValueError("Extension allow-list is too large or contains duplicates")
         if any(not isinstance(value, str) or not _EXTENSION_ID.fullmatch(value) for value in values):
             raise ValueError("Extension ids must be short lowercase identifiers")
         self._enabled = values
+        self._skills_dir = Path(skills_dir) if skills_dir is not None else DEFAULT_SKILLS_DIR
         self._active: list[OttoExtension] = []
         self._enabled_ids: list[str] = []
         self._registered: list[tuple[ToolMetadata, Callable[..., Any]]] = []
@@ -425,6 +450,51 @@ class ExtensionManager:
     @property
     def registered_tools(self) -> tuple[tuple[ToolMetadata, Callable[..., Any]], ...]:
         return tuple(self._registered)
+
+    def _load_skill_file(self, extension_id: str) -> FileSkillExtension | None:
+        """Read one explicitly enabled server/skills/<id>/SKILL.md file."""
+        root = self._skills_dir.resolve()
+        candidate = root / extension_id / "SKILL.md"
+        try:
+            path = candidate.resolve(strict=True)
+            if not path.is_relative_to(root) or not path.is_file():
+                return None
+            if path.stat().st_size > MAX_SKILL_FILE_BYTES:
+                raise ExtensionError("Skill file exceeded the size limit")
+            source = path.read_bytes().decode("utf-8")
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeDecodeError):
+            raise ExtensionError("Skill file could not be read as UTF-8") from None
+
+        lines = source.splitlines()
+        if not lines or lines[0].strip() != "---":
+            raise ExtensionError("Skill file is missing YAML frontmatter")
+        closing = next((index for index, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
+        if closing is None:
+            raise ExtensionError("Skill file has unterminated YAML frontmatter")
+        try:
+            metadata = yaml.safe_load("\n".join(lines[1:closing]))
+        except yaml.YAMLError:
+            raise ExtensionError("Skill file frontmatter is malformed") from None
+        if not isinstance(metadata, Mapping):
+            raise ExtensionError("Skill file frontmatter must be a mapping")
+
+        name = _clean_text(metadata.get("name"), limit=80)
+        description = _clean_text(metadata.get("description"), limit=240)
+        body = _clean_text("\n".join(lines[closing + 1:]), limit=MAX_SKILL_BODY_CHARS, multiline=True)
+        if not name or not description or not body:
+            raise ExtensionError("Skill file needs a name, description and Markdown body")
+        guidance = f"{description}\n{body}"[:1_400]
+        manifest = ExtensionManifest(
+            identifier=extension_id,
+            name=name,
+            version="file",
+            kind="skill",
+            description=description,
+            guidance=guidance,
+        )
+        return FileSkillExtension(manifest)
 
     def prompt_section(self) -> str:
         lines: list[str] = []
@@ -560,14 +630,21 @@ class ExtensionManager:
 
         for extension_id in self._enabled:
             matches = by_name.get(extension_id, [])
-            if len(matches) != 1:
+            if len(matches) > 1:
                 logger.warning("Enabled extension %s was not uniquely installed; skipping it", extension_id)
                 continue
 
             extension: OttoExtension | None = None
             try:
-                factory = matches[0].load()
-                extension = factory() if callable(factory) else factory
+                if matches:
+                    factory = matches[0].load()
+                    extension = factory() if callable(factory) else factory
+                else:
+                    # A plain SKILL.md is the lightweight alternative to a Python package.
+                    extension = self._load_skill_file(extension_id)
+                    if extension is None:
+                        logger.warning("Enabled extension %s is not installed; skipping it", extension_id)
+                        continue
                 manifest = getattr(extension, "manifest", None)
                 if not self._manifest_valid(manifest, extension_id):
                     raise ExtensionError("Extension manifest is invalid")
