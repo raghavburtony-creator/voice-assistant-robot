@@ -43,12 +43,13 @@ D-01 to D-12 record choices the kit already made before this log existed. Each o
 | D-23 | What the page may report at runtime, and what the deployment must register | contracts | current |
 | D-24 | Desktop context is opt-in, metadata-only and limited to the active conversation | privacy | current |
 | D-25 | Desktop actions require per-action approval and a closed native allow-list | security | current |
-| D-26 | Continuity identity is supplied by the host; cross-session task state is opt-in and bounded | continuity, privacy | current |
+| D-26 | Continuity identity is supplied by the host; cross-session task state is opt-in and bounded | continuity, privacy | amended by D-32 |
 | D-27 | The server voice layer is not a pure core/shell architecture | layers | current |
 | D-28 | Defer spatial/AR renderer selection until a target is specified | robot, architecture | current |
 | D-29 | Sign recognition uses a dedicated temporal adapter and text-only handoff | accessibility, privacy | current |
 | D-30 | Environmental observations propose bounded checked awareness events | awareness, privacy | current |
 | D-31 | Local hand control is independently consented and stays on the device | privacy, accessibility | current |
+| D-32 | Desktop memory uses a Tauri-owned identity and visitor-approved records | memory, privacy | current |
 
 | Q-01 | Is the Gemini Live wire format right? | voice | open |
 | Q-02 | Where does task state live, and for how long? | tasks | answered by D-20 |
@@ -61,7 +62,7 @@ D-01 to D-12 record choices the kit already made before this log existed. Each o
 | Q-09 | Which sign language and community-validated task should the first sign-input pilot support? | accessibility, language | dropped |
 | Q-10 | Environmental observations may propose bounded checked awareness events | awareness, privacy | answered by D-30 |
 | Q-11 | May Otto read and arrange other applications' windows on the desktop? | desktop, privacy, security | open |
-| Q-12 | How does the desktop owner get persistent personal memory? | memory, privacy | open |
+| Q-12 | How does the desktop owner get persistent personal memory? | memory, privacy | answered by D-32 |
 | Q-13 | May hand control drive the desktop pointer and drag windows? | desktop, accessibility, privacy | open |
 | Q-14 | What assistant state may Otto keep on disk, and for how long? | persistence, privacy | open |
 
@@ -430,3 +431,25 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 | Q-12 | How does the desktop owner get persistent personal memory? Memory today needs a host identity from a trusted proxy (D-26, `CONTINUITY_TRUST_PROXY`), so the desktop companion remembers nothing, and the model can only propose a write the visitor saves. Proposed answer (amends D-26): the Tauri host generates one opaque owner identity in its app data directory and supplies it to a server on the same machine; records have kinds (user fact, preference, instruction, episodic, session, temporary) with a retention per kind; the model gets read tools (recall, search) and may propose writes, updates and forgets, each saved only by the visitor in the panel; the panel lists what Otto remembers and can forget one item or everything. Nothing is stored for a web visitor without a host identity, as today. | Milestone 0.6 personal memory | project owner | open |
 | Q-13 | May hand control drive the desktop pointer and drag windows? D-31 limits hand control to swipes between host-listed destinations and forbids window operations. Proposed answer (amends D-31): in the desktop companion only, with its own consent and still local-only, the index finger may move an on-screen pointer and a pinch may select or drag a window; every resulting window change goes through the same checked desktop actions and verification as voice (Q-11), never raw input injection. | Milestone 0.8 hand pointer | project owner | open |
 | Q-14 | What assistant state may Otto keep on disk, and for how long? Today the task engine lives per voice session in memory (`tasks.py`), ADK sessions are in memory (`bridge.py`), the policy audit is the last 50 records in session state (`policy.py`), and only memory and continuity records are on disk (architecture.md, "Privacy and lifecycle invariants"). The AnyModelBot brief (`upgrade.md`, E7) needs background work, approvals and Otto's replies to survive a restart. Proposed answer: under the desktop owner's identity (Q-12) Otto may keep, in SQLite on the same machine: task records (id, kind, state, closed fields, progress, the result text already shown on a card) for 30 days; approval rows until decided or expired; outbox events (control messages only, never audio) until delivered or 7 days; context handoff notes with the retention Q-12 gives session context; and the policy audit (tool name, decision, time, no arguments) for 30 days. Nothing D-17 or D-21 forbids (page snapshots, frames, typed values, transcripts) is kept. Forgetting the owner (`forget.py`) deletes all of it. | Milestone 0.9 durable tasks, approvals and delivery | project owner | open |
+
+
+## D-32 Desktop memory uses a Tauri-owned identity and visitor-approved records
+
+This amends D-26 for desktop-owner memory. D-26's existing seven-day, id-only task-continuity contract remains unchanged.
+
+**Decision:**
+- **Desktop identity.** On first run, the Tauri host creates a random 256-bit identity using the operating system's cryptographic random source and stores it in the Otto app-data directory. The file is readable only by the current OS user (0600 on Unix; a user-only ACL on Windows). It is installation-scoped: it is not derived from a username, email, device fingerprint, voice or browser data, and is not synced to other devices.
+- **Trusted delivery to the local server.** The Tauri native host binds a desktop voice session to that identity through a host-authenticated local channel. The server issues a random, single-use session ticket (30-second lifetime) for the matching WebSocket upgrade; the WebView may present that ticket in the WebSocket subprotocol, but never receives the stable identity. The ticket is consumed once, is not stored or logged, and cannot be used to bind a second session. The server associates the owner identity with the voice session on the server side. This path is local-only and does not use `CONTINUITY_TRUST_PROXY`; that setting remains for deployments that explicitly trust a reverse proxy. If the local native handshake is absent, or the configured voice server is remote, memory is unavailable. A normal browser visitor receives no ticket and no memory.
+- **Separate visitor choice.** Having a desktop identity does not itself authorize memory use. Memory starts off. The visitor must enable memory in the panel, and must separately save each proposed record. No transcript mining, automatic extraction, background writes or silent promotion between kinds is allowed. Disabling memory stops memory reads and writes for that session; it does not silently erase existing records.
+- **Kinds and retention.**
+  - `user_fact`, `preference` and `instruction`: retained until the visitor deletes them or forgets the desktop owner.
+  - `episodic`: expires 30 days after creation.
+  - `session`: expires 24 hours after its last update.
+  - `temporary`: expires 1 hour after its last update.
+  Expired content is removed from the store and search index, not merely hidden from recall. The existing per-owner record cap remains a hard bound; when it is reached, Otto asks the visitor to manage existing records rather than silently evicting one.
+- **Model access and changes.** The model may use bounded, read-only `recall_memory` and `search_memory` tools, scoped to the active owner and session. Redacted/sensitive records are excluded by default. The model may stage an add, update or forget proposal, but each change requires the visitor to save it in the panel. A model cannot directly overwrite or delete a saved record; an update is a replacement proposal. The panel lists saved records by kind and can forget one record or all memory for the owner.
+- **Storage and exclusions.** Memory is stored locally in SQLite under the desktop owner's app-data boundary; the database stores a hash of the owner identity and app scope, not the raw identity. No cloud sync is part of this decision. Raw voice transcripts, page snapshots, screenshots, camera frames, typed values, files, tool arguments and tool results are never memory records. Best-effort redaction still applies before a visitor-approved text record is written, and redacted records remain sensitive and hidden from default model recall. Metadata-only audit and withdrawal markers keep the existing D-17/D-26 treatment.
+
+**Why:** A desktop install needs a stable way to recognise its owner without making the browser, model or a remote service the source of identity. A native one-use session ticket separates the stable identity from the WebSocket page. Visitor-approved writes and finite retention for episodic/session/temporary kinds keep memory from becoming passive surveillance or an unbounded transcript store. A web visitor without the native host remains anonymous to memory.
+
+**Where:** The native identity and ticket boundary is implemented by #164 (`web/src-tauri/src/lib.rs` and the local server session adapter); the kinds and read/proposal path by #165 (`server/app/voice/memory_service.py`, `memory_consent.py`, `tools.py`); and the panel and forgetting controls by #166 (`VoiceAssistant.tsx`, `forget.py`). Tests must prove that the stable identity never enters the WebView, model context, WebSocket messages or logs, that browser/remote sessions receive no memory, and that kind-specific expiry deletes both records and search entries.
