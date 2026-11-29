@@ -16,7 +16,7 @@ VOICE = APP / "voice"
 #: The only modules allowed to sit at the top of the chain. Everything else in app/voice is a service below them.
 ENTRY = {"bridge", "route"}
 #: Modules that may talk to the ADK/Gemini SDKs. A service has no reason to.
-SDK_USERS = {"bridge", "model", "tool_registry", "tools"}
+SDK_USERS = {"bridge", "model", "tool_registry", "tools", "mcp_stdio"}
 SDK_PREFIXES = ("google.adk", "google.genai")
 
 
@@ -116,7 +116,10 @@ def test_only_the_bridge_builds_or_runs_an_agent_and_nothing_hands_off_to_anothe
             if isinstance(node, ast.Call):
                 func = node.func
                 called = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
-                if called in forbidden_calls and path.stem != "bridge":
+                # The dedicated MCP transport adapter may invoke an ADK MCP Tool.
+                # It may not build/run an Agent or a Runner; those stay bridge-only.
+                mcp_tool_invocation = path.stem == "mcp_stdio" and called == "run_async"
+                if called in forbidden_calls and path.stem != "bridge" and not mcp_tool_invocation:
                     offenders.append(f"{path.name} calls {called}")
                 for keyword in node.keywords:
                     if keyword.arg in forbidden_keywords:
