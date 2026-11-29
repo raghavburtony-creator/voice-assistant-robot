@@ -321,6 +321,24 @@ def test_forget_identity_clears_both_stores_and_leaves_others(tmp_path):
     assert forgot["provenance"] == "count=2" and forgot["redacted"] == []
 
 
+def test_forget_identity_deletes_never_relearn_hashes_but_keeps_metadata_audit(tmp_path):
+    memory = SQLiteMemoryService(tmp_path / "m.sqlite3")
+    store = SQLiteContinuityStore(tmp_path / "c.sqlite3")
+    saved = memory.remember(
+        "demo", "a", "Prefers short replies", kind="preference",
+        provenance="visitor approval", explicit=True, now=1,
+    )
+    assert memory.forget("demo", "a", saved.id, explicit=True, now=2)
+    assert memory.is_never_relearned("demo", "a", saved.content)
+
+    result = forget_identity(memory, store, "demo", "a", explicit=True)
+    assert result["never_relearn_markers"] == 1
+    assert not memory.is_never_relearned("demo", "a", saved.content)
+    with sqlite3.connect(memory.path) as db:
+        assert db.execute("SELECT COUNT(*) FROM memory_never_relearn").fetchone()[0] == 0
+    assert any(event["action"] == "forget_all" for event in memory.audit_events("demo", "a"))
+
+
 def test_forget_identity_reports_a_partial_failure(tmp_path):
     from app.voice.forget import ForgetIncomplete
 
