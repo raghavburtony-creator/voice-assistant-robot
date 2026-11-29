@@ -31,25 +31,32 @@ def test_unknown_or_malformed_class_fails_closed():
         assert persist_allowed(value) is False
 
 
-def test_only_the_four_declared_store_classes_may_persist():
+def test_only_the_five_declared_store_classes_may_persist():
     assert {n for n, p in DATA_CLASSES.items() if p.may_persist} == {
-        "memory_record", "memory_audit", "continuity_record", "continuity_withdrawal",
+        "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
-        "memory_record", "memory_audit", "continuity_record", "continuity_withdrawal",
+        "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
     }
 
 
 def test_retention_text_states_the_existing_rules():
-    assert str(WORKING_RETENTION_SECONDS // 3600) + " hours" in DATA_CLASSES["memory_record"].retention
+    assert "24 hours" in DATA_CLASSES["memory_record"].retention
+    assert "30 days" in DATA_CLASSES["memory_record"].retention
+    assert "1 hour" in DATA_CLASSES["memory_record"].retention
     assert f"{RETENTION_SECONDS // 86400} days" in DATA_CLASSES["continuity_record"].retention
     assert "deleted from SQLite" in DATA_CLASSES["memory_record"].retention
+    assert "refused at the cap" in DATA_CLASSES["memory_record"].retention
     assert DATA_CLASSES["memory_record"].redaction == REDACTION_APPLIED
     audit = DATA_CLASSES["memory_audit"]
     assert str(MAX_AUDIT_EVENTS_PER_IDENTITY) in audit.retention
     assert "survive memory deletion" in audit.retention
     assert audit.sensitivity == "sensitive" and audit.redaction == REDACTION_APPLIED
+    never_relearn = DATA_CLASSES["memory_never_relearn"]
+    assert "SHA-256 hash" in never_relearn.retention
+    assert "no original text" in never_relearn.retention
+    assert never_relearn.sensitivity == "sensitive" and "no free text" in never_relearn.redaction
     withdrawal = DATA_CLASSES["continuity_withdrawal"]
     assert "until the host explicitly re-enables" in withdrawal.retention
     assert "No expiry" in withdrawal.retention
@@ -298,7 +305,7 @@ def test_forget_identity_clears_both_stores_and_leaves_others(tmp_path):
         forget_identity(memory, store, "demo", "a")
     assert len(memory.recall("demo", "a", now=12)) == 2  # refused call changed nothing
 
-    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 2, "continuity_records": 1}
+    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 2, "never_relearn_markers": 0, "continuity_records": 1}
     assert memory.recall("demo", "a", now=12) == [] and store.load("demo", "a", now=NOW + 1) is None
     assert len(memory.recall("demo", "b", now=12)) == 2 and store.load("demo", "b", now=NOW + 1) is not None
     assert len(memory.recall("other-app", "a", now=12)) == 1
@@ -314,6 +321,24 @@ def test_forget_identity_clears_both_stores_and_leaves_others(tmp_path):
     assert forgot["provenance"] == "count=2" and forgot["redacted"] == []
 
 
+def test_forget_identity_deletes_never_relearn_hashes_but_keeps_metadata_audit(tmp_path):
+    memory = SQLiteMemoryService(tmp_path / "m.sqlite3")
+    store = SQLiteContinuityStore(tmp_path / "c.sqlite3")
+    saved = memory.remember(
+        "demo", "a", "Prefers short replies", kind="preference",
+        provenance="visitor approval", explicit=True, now=1,
+    )
+    assert memory.forget("demo", "a", saved.id, explicit=True, now=2)
+    assert memory.is_never_relearned("demo", "a", saved.content)
+
+    result = forget_identity(memory, store, "demo", "a", explicit=True)
+    assert result["never_relearn_markers"] == 1
+    assert not memory.is_never_relearned("demo", "a", saved.content)
+    with sqlite3.connect(memory.path) as db:
+        assert db.execute("SELECT COUNT(*) FROM memory_never_relearn").fetchone()[0] == 0
+    assert any(event["action"] == "forget_all" for event in memory.audit_events("demo", "a"))
+
+
 def test_forget_identity_reports_a_partial_failure(tmp_path):
     from app.voice.forget import ForgetIncomplete
 
@@ -327,9 +352,9 @@ def test_forget_identity_reports_a_partial_failure(tmp_path):
 
     with pytest.raises(ForgetIncomplete) as info:
         forget_identity(memory, Broken(tmp_path / "c.sqlite3"), "demo", "a", explicit=True)
-    assert info.value.failed == ("continuity_records",) and info.value.done == {"memory_records": 1}
+    assert info.value.failed == ("continuity_records",) and info.value.done == {"memory_records": 1, "never_relearn_markers": 0}
     assert "disk I/O" not in str(info.value) and memory.recall("demo", "a", include_sensitive=True, now=1) == []
-    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 0, "continuity_records": 0}
+    assert forget_identity(memory, store, "demo", "a", explicit=True) == {"memory_records": 0, "never_relearn_markers": 0, "continuity_records": 0}
 
 
 def test_forget_identity_strips_the_scope_like_the_session_does(tmp_path):
