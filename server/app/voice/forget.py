@@ -1,8 +1,8 @@
 """Forget one visitor everywhere the server keeps something about them (D-17, D-26).
 
-A host calls this when its visitor asks to be forgotten. It is a plain function: no tool, message or route
-reaches it, so the model can never trigger it. Layering: it sits above the two stores and imports both;
-neither store imports it.
+A visitor can invoke this only through an explicit owner-level panel action (Forget all); no model tool
+or model-generated message reaches it. It is a plain function called by the Bridge's visitor-action handler.
+Layering: it sits above the two stores and imports both; neither store imports it.
 """
 from __future__ import annotations
 
