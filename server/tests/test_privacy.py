@@ -37,7 +37,7 @@ def test_only_the_five_declared_store_classes_may_persist():
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
-        "memory_record", "memory_audit", "continuity_record", "continuity_withdrawal",
+        "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
     }
 
 
