@@ -102,23 +102,43 @@ class ToolRegistry:
             raise ValueError(f"Tool registry mismatch; missing metadata={missing}, missing functions={stale}")
 
         # The built-in function/metadata parity remains exact. Runtime extensions are
-        # appended only by the bridge and are individually constrained to low-risk,
-        # read-only, async tools with a namespaced host allow-list permission.
+        # appended only by the bridge. Read-only tools are low-risk; high-risk MCP tools
+        # may be registered only with the dedicated extension_write permission, which
+        # PermissionPolicy categorically denies before the callback can run.
         for metadata, function in additional_tools:
             if not isinstance(metadata, ToolMetadata) or not callable(function):
                 raise ValueError("Additional tools need valid metadata and a callable")
             name = metadata.name
             if name != getattr(function, "__name__", None) or name in by_name:
                 raise ValueError("Additional tool names must be unique and match their function")
+
+            permission = metadata.required_permission
+            permission_match = (
+                re.fullmatch(r"(extension|extension_write):([a-z][a-z0-9_-]{0,23})", permission)
+                if isinstance(permission, str) else None
+            )
+            if permission_match is None:
+                raise ValueError("Additional tools need a namespaced extension permission")
+            permission_kind, extension_id = permission_match.groups()
+            expected_prefix = "ext_" + extension_id.replace("-", "_") + "_"
+            namespaced = (
+                name.startswith(expected_prefix)
+                and re.fullmatch(r"ext_[a-z][a-z0-9_]{0,23}_[a-z][a-z0-9_]{0,31}", name)
+            )
+            readonly_metadata = (
+                permission_kind == "extension"
+                and metadata.risk_level == "low"
+                and metadata.side_effects == ()
+            )
+            denied_write_metadata = (
+                permission_kind == "extension_write"
+                and metadata.risk_level == "high"
+                and metadata.side_effects == ("external_mutation",)
+            )
             if (
                 metadata.family != "extension"
-                or metadata.risk_level != "low"
-                or not re.fullmatch(r"extension:[a-z][a-z0-9_-]{0,23}", metadata.required_permission)
-                or not re.fullmatch(r"ext_[a-z][a-z0-9_]{0,23}_[a-z][a-z0-9_]{0,31}", name)
-                or not name.startswith(
-                    "ext_" + metadata.required_permission.removeprefix("extension:").replace("-", "_") + "_"
-                )
-                or metadata.side_effects
+                or not namespaced
+                or not (readonly_metadata or denied_write_metadata)
                 or metadata.verification_required
                 or not metadata.supports_async
                 or not inspect.iscoroutinefunction(function)
@@ -126,7 +146,7 @@ class ToolRegistry:
                 or not isinstance(metadata.timeout_seconds, int)
                 or not 1 <= metadata.timeout_seconds <= 10
             ):
-                raise ValueError("Extensions may register only bounded, read-only async tools")
+                raise ValueError("Extensions may register only bounded, policy-gated async tools")
             by_name[name] = function
             metadata_by_name[name] = metadata
 

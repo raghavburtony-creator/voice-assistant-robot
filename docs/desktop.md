@@ -48,11 +48,11 @@ Desktop awareness is separate from microphone consent. When enabled during a con
 
 ## Planned: Otto as a desktop personal assistant (E7)
 
-Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11, Q-12 and Q-13 in [decisions.md](decisions.md). Until those are answered, D-24 and D-25 above still bind.
+Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11, Q-12 and Q-13 in [decisions.md](decisions.md). Until those are answered, D-24 and D-25 above still bind.
 
 ### What is wrong today
 
-- **Window behaviour.** `tauri.conf.json` makes one 420×640 window with `alwaysOnTop: true` and `decorations: false`, and nothing in the app draws a title bar, a drag region or minimise, maximise and close buttons. Otto floats over every application instead of behaving like one.
+- **Window behaviour.** SHELL-01 now gives the main 420×640 window native OS decorations, a normal taskbar entry and window-manager stacking; it is resizable and not always on top. Compact mode and saved window geometry remain planned in SHELL-02.
 - **No view of other windows.** The host can act only on Otto's own window, and reads the foreground window on Windows only. On Linux, desktop awareness reports the monitor, Otto's window and the cursor.
 - **Wayland position.** GNOME Wayland does not give a client its own window position, so `otto.x`/`otto.y` are null and move verification in `desktop.ts` cannot pass there.
 
@@ -60,10 +60,10 @@ Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); t
 
 | Mode | Behaviour |
 |---|---|
-| Full | A normal decorated application window: taskbar entry, focus, minimise, maximise, restore, close, stacked by the window manager like any other app. Never on top unless the visitor asks. |
+| Full (SHELL-01) | A normal OS-decorated application window with a taskbar entry and standard minimise, maximise, restore and close controls. It follows normal window-manager stacking and is not always on top. |
 | Compact | A small second window with Otto and the voice controls. The visitor may pin it on top; the model can't. |
 
-Size, position and mode are saved by the host between runs.
+The native title bar and its controls are owned by the operating system, so the webview is not granted `core:window` permissions. Size, position and mode persistence is still planned.
 
 ### App lifecycle (0.4, SHELL-04)
 
