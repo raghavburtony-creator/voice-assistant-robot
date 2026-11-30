@@ -48,6 +48,46 @@ MAX_TEXT_CHARS = 2000
 MAX_CONTEXT_BYTES = 16 * 1024
 MAX_CONTEXT_KEYS = 8
 CONTEXT_KEY_CHARS = 40
+
+class ADKStdioMCPClient:
+    """ADK-owned stdio process/session adapter used behind the extension policy gateway."""
+
+    def __init__(self, command: str, args: list[str]) -> None:
+        # ADK 2.13.0 and MCP 1.28.1 are pinned in server/requirements.txt.
+        from google.adk.tools.mcp_tool import McpToolset, StdioConnectionParams
+        from mcp import StdioServerParameters
+
+        from app.voice.extensions import safe_mcp_child_environment
+
+        parameters = StdioServerParameters(
+            command=command,
+            args=list(args),
+            env=safe_mcp_child_environment(),
+        )
+        self._toolset = McpToolset(
+            connection_params=StdioConnectionParams(server_params=parameters, timeout=5.0),
+        )
+
+    async def list_tools(self) -> object:
+        # Keep the raw MCP result so annotations and the input schema are checked by
+        # MCPServerExtension before a tool can reach the registry.
+        return await self._toolset._execute_with_session(
+            lambda session: session.list_tools(),
+            "Failed to discover tools from stdio MCP server",
+            headers={},
+        )
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> object:
+        return await self._toolset._execute_with_session(
+            lambda session: session.call_tool(name, arguments=arguments),
+            "Failed to call stdio MCP tool",
+            headers={},
+        )
+
+    async def close(self) -> None:
+        await self._toolset.close()
+
+
 #: At least this long between two unprompted event prompts, so a busy page cannot make Otto talk non-stop.
 ANNOUNCE_GAP_SECONDS = 4.0
 #: A shared camera or screen frame (D-21): a JPEG still, at most this big, at most one per second. The browser sends one
@@ -146,9 +186,14 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
     from app.voice.tool_registry import ToolRegistry
     from app.voice.tools import TOOL_FUNCTIONS
 
+    mcp_clients = {
+        server.id: ADKStdioMCPClient(server.command, server.args)
+        for server in settings.otto_mcp_servers
+        if server.id in settings.enabled_extension_ids
+    }
     extension_manager = ExtensionManager(
         settings.enabled_extension_ids,
-        mcp_servers=settings.otto_mcp_servers,
+        mcp_clients=mcp_clients,
     )
     service = InMemorySessionService()
     session = None
