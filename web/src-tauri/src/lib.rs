@@ -53,7 +53,7 @@ fn is_gnome_desktop(desktop: &str) -> bool {
 
 /// NameHasOwner is a read-only query against the session bus. It confirms only
 /// that Otto's extension owns its well-known name, not that window tools are ready.
-fn gnome_extension_name_owned() -> bool {
+fn gnome_extension_name_owned() -> Option<bool> {
     let output = Command::new("gdbus")
         .args([
             "call",
@@ -70,16 +70,23 @@ fn gnome_extension_name_owned() -> bool {
         .output();
 
     match output {
-        Ok(output) => dbus_name_owner_reply_is_true(
+        Ok(output) => dbus_name_owner_reply(
             output.status.success(),
             &String::from_utf8_lossy(&output.stdout),
         ),
-        Err(_) => false,
+        Err(_) => None,
     }
 }
 
-fn dbus_name_owner_reply_is_true(command_succeeded: bool, stdout: &str) -> bool {
-    command_succeeded && stdout.trim() == "(true,)"
+fn dbus_name_owner_reply(command_succeeded: bool, stdout: &str) -> Option<bool> {
+    if !command_succeeded {
+        return None;
+    }
+    match stdout.trim() {
+        "(true,)" => Some(true),
+        "(false,)" => Some(false),
+        _ => None,
+    }
 }
 
 fn gnome_extension_status(platform: &str, desktop: Option<&str>) -> Option<bool> {
@@ -519,7 +526,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        consent_certificate, dbus_name_owner_reply_is_true, desktop_action_label,
+        consent_certificate, dbus_name_owner_reply, desktop_action_label,
         gnome_extension_status, is_gnome_desktop, resolve_destination, DesktopAction,
     };
 
@@ -534,10 +541,10 @@ mod tests {
 
     #[test]
     fn extension_probe_requires_a_successful_true_dbus_reply() {
-        assert!(dbus_name_owner_reply_is_true(true, "(true,)\\n"));
-        assert!(!dbus_name_owner_reply_is_true(true, "(false,)"));
-        assert!(!dbus_name_owner_reply_is_true(false, "(true,)"));
-        assert!(!dbus_name_owner_reply_is_true(true, "not a D-Bus reply"));
+        assert_eq!(dbus_name_owner_reply(true, "(true,)\\n"), Some(true));
+        assert_eq!(dbus_name_owner_reply(true, "(false,)"), Some(false));
+        assert_eq!(dbus_name_owner_reply(false, "(true,)"), None);
+        assert_eq!(dbus_name_owner_reply(true, "not a D-Bus reply"), None);
     }
 
     #[test]
