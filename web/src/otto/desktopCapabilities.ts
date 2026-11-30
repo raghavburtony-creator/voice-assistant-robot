@@ -20,7 +20,7 @@ export function describeDesktopCapabilities(status: DesktopStatus): string[] {
   }
 
   const isGnome = status.desktop
-    .split(/[:;+-_]/)
+    .split(/[:;+_-]/)
     .some(part => part.toLowerCase() === 'gnome')
   if (!isGnome) {
     lines.push('Window control: unavailable; install and use a GNOME session for Otto’s desktop window integration.')
