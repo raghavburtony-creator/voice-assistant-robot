@@ -10,6 +10,12 @@ export type DesktopStatus = {
   runtime: 'tauri'
   platform: string
   version: string
+  /** XDG_SESSION_TYPE, or null when the host does not report it. */
+  sessionType: string | null
+  /** XDG_CURRENT_DESKTOP (with documented environment fallbacks), or null when unknown. */
+  desktop: string | null
+  /** True/false only on Linux GNOME; null on other platforms/desktops. */
+  gnomeExtensionAvailable: boolean | null
 }
 
 export const DESKTOP_DESTINATIONS = ['home', 'desktop-left', 'desktop-right', 'top', 'bottom'] as const
