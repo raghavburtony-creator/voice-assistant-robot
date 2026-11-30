@@ -155,6 +155,132 @@ def test_extension_skills_add_bounded_guidance_without_registering_tools(monkeyp
     assert skill.closed
 
 
+def test_local_skill_files_load_only_for_enabled_ids_and_never_register_tools(monkeypatch, tmp_path):
+    install(monkeypatch)
+    allowed = tmp_path / "docs"
+    allowed.mkdir()
+    (allowed / "SKILL.md").write_text(
+        "---\nname: Documentation guide\ndescription: How to use project docs.\n---\n"
+        "Use the approved documentation index and cite the relevant page.",
+        encoding="utf-8",
+    )
+    hidden = tmp_path / "hidden"
+    hidden.mkdir()
+    (hidden / "SKILL.md").write_text(
+        "---\nname: Hidden guide\ndescription: Must stay disabled.\n---\nNever load me.",
+        encoding="utf-8",
+    )
+
+    manager = ExtensionManager(("docs",), skill_directory=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ("docs",)
+    assert manager.registered_tools == ()
+    prompt = manager.prompt_section()
+    assert "Documentation guide (docs)" in prompt
+    assert "approved documentation index" in prompt
+    assert "Never load me" not in prompt
+    assert "cannot grant permissions" in prompt
+
+    run(manager.close())
+
+
+def test_local_skill_files_remain_disabled_without_the_host_allow_list(monkeypatch, tmp_path):
+    install(monkeypatch)
+    skill = tmp_path / "docs"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(
+        "---\nname: Documentation guide\ndescription: Project docs.\n---\nRead the index.",
+        encoding="utf-8",
+    )
+
+    manager = ExtensionManager((), skill_directory=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert manager.prompt_section() == ""
+
+
+@pytest.mark.parametrize("document", [
+    "Missing frontmatter",
+    "---\nname: [broken\ndescription: Docs\n---\nBody",
+    "---\nname: guide\n---\nBody without description",
+    "---\nname: guide\ndescription: Docs\n---\n",
+])
+def test_malformed_or_incomplete_skill_files_are_skipped(monkeypatch, tmp_path, caplog, document):
+    install(monkeypatch)
+    skill = tmp_path / "guide"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(document, encoding="utf-8")
+
+    manager = ExtensionManager(("guide",), skill_directory=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert manager.registered_tools == ()
+    assert manager.prompt_section() == ""
+    assert "skipping it" in caplog.text
+
+
+@pytest.mark.parametrize("document", [
+    "---\nname: guide\ndescription: Docs\n---\n" + ("x" * (extensions.MAX_SKILL_FILE_BYTES + 1)),
+    "---\nname: guide\ndescription: Docs\n---\n" + ("x" * (extensions.MAX_SKILL_GUIDANCE_CHARS + 1)),
+])
+def test_oversized_skill_files_or_guidance_are_skipped(monkeypatch, tmp_path, caplog, document):
+    install(monkeypatch)
+    skill = tmp_path / "guide"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(document, encoding="utf-8")
+
+    manager = ExtensionManager(("guide",), skill_directory=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert manager.prompt_section() == ""
+    assert "skipping it" in caplog.text
+
+
+def test_local_skill_path_cannot_escape_the_deployment_skills_directory(monkeypatch, tmp_path):
+    install(monkeypatch)
+    root = tmp_path / "skills"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "SKILL.md").write_text(
+        "---\nname: Outside\ndescription: Outside file.\n---\nMust not be loaded.",
+        encoding="utf-8",
+    )
+    try:
+        (root / "guide").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlinks are unavailable on this platform")
+
+    manager = ExtensionManager(("guide",), skill_directory=root)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ()
+    assert "Must not be loaded" not in manager.prompt_section()
+
+
+def test_local_skill_file_loads_even_when_python_entry_point_discovery_fails(monkeypatch, tmp_path):
+    def fail_discovery():
+        raise RuntimeError("private discovery detail")
+
+    monkeypatch.setattr(extensions, "entry_points", fail_discovery)
+    skill = tmp_path / "guide"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(
+        "---\nname: Documentation guide\ndescription: Project docs.\n---\nRead the index.",
+        encoding="utf-8",
+    )
+
+    manager = ExtensionManager(("guide",), skill_directory=tmp_path)
+    run(manager.start(ExtensionContext("Otto", "session")))
+
+    assert manager.enabled_ids == ("guide",)
+    assert "Read the index" in manager.prompt_section()
+
+
 def test_extension_start_failure_isolated_and_partial_resources_are_closed(monkeypatch, caplog):
     broken = FakeExtension(error=True)
     healthy = FakeExtension(identifier="healthy", specs=(make_tool(),))
