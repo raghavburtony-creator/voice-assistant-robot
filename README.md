@@ -174,6 +174,7 @@ sendFrame (a share) -> {"type":"frame"}    checked (JPEG, 256 KB, 1/s) -> LiveRe
 ```
 
 - The API key never reaches the browser. Sessions are limited in length (`MAX_SESSION_SECONDS`) and number (`MAX_SESSIONS`), because live audio is billed per minute.
+- Production voice uses Otto's own `/live` WebSocket and the server-owned Gemini adapter. The optional direct-to-Gemini transport in `otto-mascot/gemini` remains experimental: its pinned token/version assumptions need a real endpoint check, and it does not route tool calls through Otto's checked server policy chain (D-33).
 - Every action is checked twice: by the tool on the server, and by `toAssistantAction` in the browser. Most can be undone from the panel.
 - One context update is at most 16 KB (UTF-8, compact JSON; `MAX_CONTEXT_BYTES` in `bridge.py` and `contextBudget.ts`, kept equal by a test). The server refuses a bigger one and clears that key, so the model never keeps reading an old value (D-23).
 - Only tool calls make anything happen. Nothing Otto says is turned into an action. Some things only the visitor can do, and no tool does them: answering the mic consent, turning on "Hey Otto", starting a camera or screen share, and pressing a card's follow-up. The visitor's Stop, Not now and undo win over the model (D-22).
