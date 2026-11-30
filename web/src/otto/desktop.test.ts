@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { executeDesktopAction, getDesktopContext, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
+import { executeDesktopAction, getDesktopContext, getDesktopLifecycleSettings, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopLifecycleSettings, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
 import { toAssistantAction } from './messages'
 
 describe('desktop bridge in browser mode', () => {
@@ -10,6 +10,29 @@ describe('desktop bridge in browser mode', () => {
 
   it('returns no native status when Tauri is unavailable', async () => {
     await expect(getDesktopStatus()).resolves.toBeNull()
+  })
+
+  it('keeps lifecycle preferences unavailable in browser mode', async () => {
+    await expect(getDesktopLifecycleSettings()).resolves.toBeNull()
+    await expect(setDesktopLifecycleSettings({ closeToTray: true, startAtLogin: false }))
+      .rejects.toThrow('only available in the Otto desktop app')
+  })
+
+  it('reads and updates lifecycle preferences through the native host', async () => {
+    const current = { closeToTray: false, startAtLogin: false }
+    const next = { closeToTray: true, startAtLogin: true }
+    const invoke = vi.fn()
+      .mockResolvedValueOnce(current)
+      .mockResolvedValueOnce(next)
+    window.__TAURI__ = { core: { invoke }, event: { listen: vi.fn() } } as never
+
+    await expect(getDesktopLifecycleSettings()).resolves.toEqual(current)
+    await expect(setDesktopLifecycleSettings(next)).resolves.toEqual(next)
+    expect(invoke).toHaveBeenNthCalledWith(1, 'get_lifecycle_settings')
+    expect(invoke).toHaveBeenNthCalledWith(2, 'set_lifecycle_settings', {
+      closeToTray: true, startAtLogin: true,
+    })
+    delete window.__TAURI__
   })
 
   it('makes lifecycle and error subscriptions safe no-ops in browser mode', async () => {
