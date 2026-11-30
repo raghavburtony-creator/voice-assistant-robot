@@ -60,7 +60,7 @@ npm run desktop:build
 For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. In development, Vite continues to proxy `/api` to the local server. The main desktop window uses the operating system's normal decorations and taskbar entry, follows ordinary window-manager stacking, and is not always on top; it reuses the web app's React/robot implementation.
 
 The native/web boundary stays intent-based:
-- the webview may query read-only runtime information with `getDesktopStatus()`;
+- the webview may query read-only runtime information with `getDesktopStatus()`, including the session type, desktop environment and (on GNOME/Linux) whether the Otto extension owns its session D-Bus name;
 - the host announces `otto://desktop-ready` and `otto://desktop-page-loaded` lifecycle events;
 - `onDesktopError()` remains the reserved native error subscription;
 - `executeDesktopAction()` accepts only the closed native action set: minimize/restore Otto, move to one of five named positions, or launch Calculator/Text Editor;
