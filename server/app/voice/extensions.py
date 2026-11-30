@@ -427,7 +427,7 @@ class MCPServerExtension:
             annotations = _value(remote, "annotations", default={})
             read_only = (
                 _value(annotations, "readOnlyHint", "read_only_hint", default=False) is True
-                and _value(annotations, "destructiveHint", "destructive_hint", default=False) is not True
+                and _value(annotations, "destructiveHint", "destructive_hint", default=None) is False
             )
             # MCP annotations are hints, not proofs. Treat every unclassified or
             # potentially mutating tool as high-risk; PermissionPolicy denies it.
