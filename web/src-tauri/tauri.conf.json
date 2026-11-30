@@ -28,10 +28,14 @@
         "minHeight": 420,
         "center": true,
         "resizable": true,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "shadow": false
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": false,
+        "shadow": true,
+        "minimizable": true,
+        "maximizable": true,
+        "closable": true,
+        "skipTaskbar": false
       }
     ],
     "security": {
