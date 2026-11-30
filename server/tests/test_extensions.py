@@ -214,7 +214,7 @@ def test_configured_stdio_mcp_discovers_tools_and_routes_calls_through_policy(mo
     server_script = tmp_path / "fake_mcp_server.py"
     environment_report = tmp_path / "child-environment.txt"
     write_marker = tmp_path / "write-was-called.txt"
-    server_script.write_text(dedent("""
+    server_script.write_text(dedent('''
         import os
         import sys
         from pathlib import Path
@@ -240,7 +240,7 @@ def test_configured_stdio_mcp_discovers_tools_and_routes_calls_through_policy(mo
             encoding="utf-8",
         )
         server.run(transport="stdio")
-    """), encoding="utf-8")
+    '''), encoding="utf-8")
 
     config = MCPServerConfig(
         id="inventory",
