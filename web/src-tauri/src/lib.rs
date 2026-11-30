@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartManagerExt};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Clone, Serialize)]
@@ -20,6 +24,96 @@ impl DesktopStatus {
             version: env!("CARGO_PKG_VERSION"),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+struct DesktopLifecycleSettings {
+    close_to_tray: bool,
+    start_at_login: bool,
+}
+
+const HIDDEN_START_ARGUMENT: &str = "--hidden";
+const LIFECYCLE_SETTINGS_FILE: &str = "lifecycle-settings.json";
+
+fn should_start_hidden(arguments: &[String]) -> bool {
+    arguments.iter().any(|argument| argument == HIDDEN_START_ARGUMENT)
+}
+
+fn lifecycle_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|directory| directory.join(LIFECYCLE_SETTINGS_FILE))
+        .map_err(|error| format!("Could not locate Otto's app data directory: {error}"))
+}
+
+fn load_lifecycle_settings(app: &AppHandle) -> DesktopLifecycleSettings {
+    let Ok(path) = lifecycle_settings_path(app) else {
+        return DesktopLifecycleSettings::default();
+    };
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|contents| serde_json::from_str(&contents).ok())
+        .unwrap_or_default()
+}
+
+fn save_lifecycle_settings(
+    app: &AppHandle,
+    settings: &DesktopLifecycleSettings,
+) -> Result<(), String> {
+    let path = lifecycle_settings_path(app)?;
+    let directory = path
+        .parent()
+        .ok_or_else(|| "Otto's lifecycle settings path is invalid.".to_string())?;
+    std::fs::create_dir_all(directory)
+        .map_err(|error| format!("Could not create Otto's app data directory: {error}"))?;
+    let contents = serde_json::to_vec(settings)
+        .map_err(|error| format!("Could not encode Otto's lifecycle settings: {error}"))?;
+    std::fs::write(path, contents)
+        .map_err(|error| format!("Could not save Otto's lifecycle settings: {error}"))
+}
+
+fn apply_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result.map_err(|error| format!("Could not update Otto's login setting: {error}"))
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+fn get_lifecycle_settings(app: AppHandle) -> DesktopLifecycleSettings {
+    load_lifecycle_settings(&app)
+}
+
+#[tauri::command]
+fn set_lifecycle_settings(
+    app: AppHandle,
+    close_to_tray: bool,
+    start_at_login: bool,
+) -> Result<DesktopLifecycleSettings, String> {
+    let previous = load_lifecycle_settings(&app);
+    let next = DesktopLifecycleSettings {
+        close_to_tray,
+        start_at_login,
+    };
+
+    apply_autostart(&app, next.start_at_login)?;
+    if let Err(error) = save_lifecycle_settings(&app, &next) {
+        let _ = apply_autostart(&app, previous.start_at_login);
+        return Err(error);
+    }
+    Ok(next)
 }
 
 #[derive(Clone, Serialize)]
@@ -435,12 +529,69 @@ fn active_window_context() -> Option<ActiveWindowContext> { None }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // This must be the first plugin: a second launch brings the existing app forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _arguments, _working_directory| {
+            show_main_window(app);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN_START_ARGUMENT]),
+        ))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![desktop_status, desktop_context, desktop_action])
+        .invoke_handler(tauri::generate_handler![
+            desktop_status,
+            get_lifecycle_settings,
+            set_lifecycle_settings,
+            desktop_context,
+            desktop_action
+        ])
         .setup(|app| {
+            let show = MenuItem::with_id(app, "show", "Show Otto", true, None::<&str>)?;
+            let hide = MenuItem::with_id(app, "hide", "Hide Otto", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Otto", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
+
+            let tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_main_window(app),
+                    "hide" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.hide();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray.icon(icon.clone()).build(app)?;
+            } else {
+                tray.build(app)?;
+            }
+
+            let settings = load_lifecycle_settings(app.handle());
+            let _ = apply_autostart(app.handle(), settings.start_at_login);
+            let arguments = std::env::args().collect::<Vec<_>>();
+            if should_start_hidden(&arguments) {
+                if let Some(window) = app.get_webview_window("main") {
+                    window.hide()?;
+                }
+            }
+
             // Informational lifecycle event only; it grants no desktop action.
             app.emit("otto://desktop-ready", DesktopStatus::current())?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if load_lifecycle_settings(window.app_handle()).close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .on_page_load(|window, _payload| {
             let _ = window.emit("otto://desktop-page-loaded", ());
@@ -451,7 +602,37 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{consent_certificate, desktop_action_label, resolve_destination, DesktopAction};
+    use super::{
+        consent_certificate, desktop_action_label, resolve_destination, should_start_hidden,
+        DesktopAction, DesktopLifecycleSettings,
+    };
+
+    #[test]
+    fn lifecycle_settings_default_to_off() {
+        let settings = DesktopLifecycleSettings::default();
+        assert!(!settings.close_to_tray);
+        assert!(!settings.start_at_login);
+    }
+
+    #[test]
+    fn lifecycle_settings_parse_missing_values_as_off() {
+        let settings: DesktopLifecycleSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.close_to_tray);
+        assert!(!settings.start_at_login);
+
+        let settings: DesktopLifecycleSettings =
+            serde_json::from_str(r#"{"closeToTray":true}"#).unwrap();
+        assert!(settings.close_to_tray);
+        assert!(!settings.start_at_login);
+    }
+
+    #[test]
+    fn autostart_arguments_start_the_app_hidden_only_when_requested() {
+        let normal = vec!["otto".to_string(), "--verbose".to_string()];
+        let hidden = vec!["otto".to_string(), HIDDEN_START_ARGUMENT.to_string()];
+        assert!(!should_start_hidden(&normal));
+        assert!(should_start_hidden(&hidden));
+    }
 
     #[test]
     fn native_consent_receipt_binds_the_request_action_and_decision() {
