@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ASSISTANT_NAME } from '../otto.config'
-import { isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
+import { getDesktopLifecycleSettings, isDesktopRuntime, setDesktopLifecycleSettings, setDesktopPermissionEnabled, type DesktopLifecycleSettings } from './desktop'
 import type { AnswerLength } from './consent'
 import type { AssistantCard, MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry } from './useVoiceAssistant'
@@ -93,6 +93,9 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   } = assistant
   const [draft, setDraft] = useState('')
   const [wakeOn, setWakeOn] = useWakeSetting()
+  const [lifecycleSettings, setLifecycleSettingsState] = useState<DesktopLifecycleSettings | null>(null)
+  const [lifecycleSaving, setLifecycleSaving] = useState(false)
+  const [lifecycleError, setLifecycleError] = useState('')
   const canWake = recognitionCtor() !== null
   const log = useRef<HTMLOListElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -109,6 +112,16 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   const showMeter = status === 'listening' && micSending
 
   useEffect(() => { title.current?.focus() }, [])
+  useEffect(() => {
+    if (!isDesktopRuntime()) return
+    let cancelled = false
+    void getDesktopLifecycleSettings().then(settings => {
+      if (!cancelled) setLifecycleSettingsState(settings)
+    }).catch(error => {
+      if (!cancelled) setLifecycleError(error instanceof Error ? error.message : 'Could not read desktop lifecycle settings.')
+    })
+    return () => { cancelled = true }
+  }, [])
   // The card replaces the button that asked for it, so focus moves to the card's heading.
   useEffect(() => { if (showConsent) consentTitle.current?.focus() }, [showConsent])
   // The meter follows the mic level without re-rendering anything: the hook writes a ref, this reads it once a frame.
@@ -160,6 +173,20 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   function continueSession() {
     assistant.continueSession()
     title.current?.focus()
+  }
+
+  async function changeLifecycleSettings(patch: Partial<DesktopLifecycleSettings>) {
+    if (!lifecycleSettings || lifecycleSaving) return
+    setLifecycleSaving(true)
+    setLifecycleError('')
+    try {
+      const updated = await setDesktopLifecycleSettings({ ...lifecycleSettings, ...patch })
+      setLifecycleSettingsState(updated)
+    } catch (error) {
+      setLifecycleError(error instanceof Error ? error.message : 'Could not save desktop lifecycle settings.')
+    } finally {
+      setLifecycleSaving(false)
+    }
   }
 
   function submit(event: FormEvent) {
@@ -241,6 +268,26 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
 
     {/* Sign input (D-29): renders nothing unless the app plugs in a recognizer; the kit ships none. */}
     <SignInput open={connected} sendText={assistant.sendText} />
+
+    {isDesktopRuntime() && <fieldset className="voice-assistant__lengths">
+      <legend>App lifecycle</legend>
+      {lifecycleSettings
+        ? <>
+          <label className="ui-choice">
+            <input type="checkbox" checked={lifecycleSettings.closeToTray} disabled={lifecycleSaving}
+              onChange={event => void changeLifecycleSettings({ closeToTray: event.target.checked })} />
+            <span>Keep Otto in the tray when the window is closed</span>
+          </label>
+          <label className="ui-choice">
+            <input type="checkbox" checked={lifecycleSettings.startAtLogin} disabled={lifecycleSaving}
+              onChange={event => void changeLifecycleSettings({ startAtLogin: event.target.checked })} />
+            <span>Start Otto at login (hidden in the tray)</span>
+          </label>
+        </>
+        : <p className="voice-assistant__why">{lifecycleError || 'Loading desktop lifecycle settings…'}</p>}
+      {lifecycleError && lifecycleSettings && <Notice variant="warning">{lifecycleError}</Notice>}
+      <p className="voice-assistant__why">Both settings are off by default. When enabled, these preferences are saved on this device. Starting at login opens Otto hidden; use the tray menu to show him.</p>
+    </fieldset>}
 
     {active && isDesktopRuntime() && <fieldset className="voice-assistant__lengths">
       <legend>Desktop awareness</legend>
