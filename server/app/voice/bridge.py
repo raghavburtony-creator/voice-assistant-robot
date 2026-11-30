@@ -146,7 +146,10 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
     from app.voice.tool_registry import ToolRegistry
     from app.voice.tools import TOOL_FUNCTIONS
 
-    extension_manager = ExtensionManager(settings.enabled_extension_ids)
+    extension_manager = ExtensionManager(
+        settings.enabled_extension_ids,
+        mcp_servers=settings.otto_mcp_servers,
+    )
     service = InMemorySessionService()
     session = None
     live = None
@@ -154,8 +157,8 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
     sink_opened = False
     session_id = uuid.uuid4().hex
     try:
-        # Only deployment-enabled entry points are loaded; each contributes only read-only
-        # capabilities, and the bridge adds them to the existing registry/policy chain.
+        # Only host-allow-listed entry points and stdio MCP servers are started.
+        # Every contributed tool still passes through the one registry/policy chain.
         await extension_manager.start(ExtensionContext(settings.app_name, session_id))
         registry = ToolRegistry(
             TOOL_FUNCTIONS,

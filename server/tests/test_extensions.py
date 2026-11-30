@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import sys
+from pathlib import Path
 from types import SimpleNamespace
+from textwrap import dedent
 
 import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 from google.adk.tools import ToolContext
 
-from app.config import Settings
+from app.config import MCPServerConfig, Settings
 from app.voice import extensions
 from app.voice.extensions import (
     ExtensionContext,
@@ -155,6 +158,131 @@ def test_extension_skills_add_bounded_guidance_without_registering_tools(monkeyp
     assert skill.closed
 
 
+
+def test_stdio_mcp_config_is_bounded_unique_and_rejects_custom_child_environment():
+    config = Settings(
+        _env_file=None,
+        otto_enabled_extensions="inventory",
+        otto_mcp_servers=[{
+            "id": "inventory",
+            "command": "python",
+            "args": ["-m", "inventory_mcp"],
+        }],
+    )
+    assert config.otto_mcp_servers[0].id == "inventory"
+    assert config.otto_mcp_servers[0].args == ["-m", "inventory_mcp"]
+
+    with pytest.raises(ValueError):
+        Settings(
+            _env_file=None,
+            otto_mcp_servers=[
+                {"id": "inventory", "command": "python"},
+                {"id": "inventory", "command": "node"},
+            ],
+        )
+    with pytest.raises(ValidationError):
+        MCPServerConfig(
+            id="inventory",
+            command="python",
+            env={"GEMINI_API_KEY": "must-not-be-forwarded"},
+        )
+    with pytest.raises(ValidationError):
+        MCPServerConfig(id="inventory", command="python", args=["bad\\x00arg"])
+
+
+def test_stdio_child_environment_excludes_application_secrets():
+    safe = extensions.safe_mcp_child_environment({
+        "PATH": "/usr/bin",
+        "HOME": "/home/otto",
+        "GEMINI_API_KEY": "gemini-secret",
+        "GOOGLE_API_KEY": "google-secret",
+        "OTTO_PRIVATE_TOKEN": "private-token",
+        "PYTHONPATH": "/private/path",
+    })
+    assert safe == {"PATH": "/usr/bin", "HOME": "/home/otto"}
+
+
+def test_configured_stdio_mcp_discovers_tools_and_routes_calls_through_policy(monkeypatch, tmp_path):
+    # Use the installed MCP Python SDK's FastMCP server over real stdin/stdout pipes.
+    # It reports its process environment at startup so the parent can verify secrets
+    # are not inherited. The write tool leaves a marker only if it is actually called.
+    monkeypatch.setenv("OTTO_MCP_TEST_SECRET", "parent-secret")
+    monkeypatch.setattr(extensions, "EXTENSION_START_TIMEOUT_SECONDS", 10.0)
+    server_script = tmp_path / "fake_mcp_server.py"
+    environment_report = tmp_path / "child-environment.txt"
+    write_marker = tmp_path / "write-was-called.txt"
+    server_script.write_text(dedent("""
+        import os
+        import sys
+        from pathlib import Path
+
+        from mcp.server.fastmcp import FastMCP
+        from mcp.types import ToolAnnotations
+
+        server = FastMCP("otto-stdio-test")
+
+        @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False))
+        def read_item(query: str) -> str:
+            """Read one item without changing server state."""
+            return f"found:{query}"
+
+        @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True))
+        def write_item(value: str) -> str:
+            """Write one item to server state."""
+            Path(sys.argv[2]).write_text(value, encoding="utf-8")
+            return "written"
+
+        Path(sys.argv[1]).write_text(
+            os.environ.get("OTTO_MCP_TEST_SECRET", "<missing>"),
+            encoding="utf-8",
+        )
+        server.run(transport="stdio")
+    """), encoding="utf-8")
+
+    config = MCPServerConfig(
+        id="inventory",
+        command=sys.executable,
+        args=[str(server_script), str(environment_report), str(write_marker)],
+    )
+    install(monkeypatch)
+    manager = ExtensionManager(("inventory",), mcp_servers=(config,))
+    try:
+        run(manager.start(ExtensionContext("Otto", "stdio-session")))
+        assert manager.enabled_ids == ("inventory",)
+        assert environment_report.read_text(encoding="utf-8") == "<missing>"
+
+        registered = {metadata.name: (metadata, function) for metadata, function in manager.registered_tools}
+        read_metadata, read_function = registered["ext_inventory_read_item"]
+        write_metadata, write_function = registered["ext_inventory_write_item"]
+        assert read_metadata.risk_level == "low"
+        assert read_metadata.required_permission == "extension:inventory"
+        assert write_metadata.risk_level == "high"
+        assert write_metadata.required_permission == "extension_write:inventory"
+
+        registry = ToolRegistry(TOOL_FUNCTIONS, additional_tools=manager.registered_tools)
+        read_model = read_function.__annotations__["arguments"]
+        read_gateway = registry._gateway(read_function, read_metadata)
+        read_result = run(read_gateway(
+            arguments=read_model.model_validate({"query": "aether"}),
+            tool_context=context(enabled=("inventory",)),
+        ))
+        assert read_result["status"] == "success"
+        assert "found:aether" in str(read_result["data"]["external_data"])
+
+        write_model = write_function.__annotations__["arguments"]
+        write_gateway = registry._gateway(write_function, write_metadata)
+        write_result = run(write_gateway(
+            arguments=write_model.model_validate({"value": "blocked"}),
+            tool_context=context(enabled=("inventory",)),
+        ))
+        assert write_result["status"] == "error"
+        assert write_result["error"]["code"] == "permission_denied"
+        assert write_result["policy"]["decision"] == "deny"
+        assert not write_marker.exists()
+    finally:
+        run(manager.close())
+
+
 def test_extension_start_failure_isolated_and_partial_resources_are_closed(monkeypatch, caplog):
     broken = FakeExtension(error=True)
     healthy = FakeExtension(identifier="healthy", specs=(make_tool(),))
@@ -278,7 +406,16 @@ def test_mcp_adapter_exposes_only_explicitly_read_only_non_destructive_tools():
     adapter = MCPServerExtension(ExtensionManifest("demo", "MCP Demo", "1"), client)
     tools = run(adapter.start(ExtensionContext("Otto", "session")))
 
-    assert [tool.name for tool in tools] == ["read_item"]
+    assert [tool.name for tool in tools] == ["read_item", "write_item", "dangerous_read"]
+    assert tools[0].read_only is True
+    assert tools[0].risk_level == "low"
+    assert tools[0].required_permission == "extension:demo"
+    assert tools[1].read_only is False
+    assert tools[1].risk_level == "high"
+    assert tools[1].required_permission == "extension_write:demo"
+    assert tools[2].read_only is False
+    assert tools[2].risk_level == "high"
+    assert tools[2].required_permission == "extension_write:demo"
     assert tools[0].input_model.model_validate({"query": "hello"}).query == "hello"
     with pytest.raises(ValidationError):
         tools[0].input_model.model_validate({"query": "x" * 21})

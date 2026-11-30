@@ -2,10 +2,34 @@ from pathlib import Path
 import re
 from urllib.parse import urlparse
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
+
+
+class MCPServerConfig(BaseModel):
+    """A deployment-owned local MCP process. No child environment may be configured."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,23}$", max_length=24)
+    command: str = Field(min_length=1, max_length=256)
+    args: list[str] = Field(default_factory=list, max_length=32)
+
+    @field_validator("command")
+    @classmethod
+    def _valid_command(cls, value: str) -> str:
+        if not value.strip() or "\x00" in value:
+            raise ValueError("MCP command must be a non-empty executable name or path")
+        return value
+
+    @field_validator("args")
+    @classmethod
+    def _valid_args(cls, value: list[str]) -> list[str]:
+        if any(not arg or len(arg) > 2_048 or "\x00" in arg for arg in value):
+            raise ValueError("MCP arguments must be non-empty strings of at most 2048 characters")
+        return value
 
 
 class Settings(BaseSettings):
@@ -33,8 +57,17 @@ class Settings(BaseSettings):
     continuity_store_path: str = str(SERVER_DIR / "data" / "continuity.sqlite3")
     # Explicitly opted-in, host-identity-scoped memory; no browser-supplied identity is trusted.
     memory_store_path: str = str(SERVER_DIR / "data" / "memory.sqlite3")
-    # Explicitly installed extension packages are enabled per deployment; empty means none.
+    # Explicitly installed extension packages and local MCP servers are enabled per deployment.
     otto_enabled_extensions: str = ""
+    otto_mcp_servers: list[MCPServerConfig] = Field(default_factory=list, max_length=8)
+
+    @field_validator("otto_mcp_servers")
+    @classmethod
+    def _unique_mcp_server_ids(cls, value: list[MCPServerConfig]) -> list[MCPServerConfig]:
+        identifiers = [server.id for server in value]
+        if len(identifiers) != len(set(identifiers)):
+            raise ValueError("OTTO_MCP_SERVERS cannot contain duplicate ids")
+        return value
 
     @field_validator("cors_origins")
     @classmethod
