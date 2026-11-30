@@ -10,16 +10,83 @@ struct DesktopStatus {
     runtime: &'static str,
     platform: &'static str,
     version: &'static str,
+    session_type: Option<String>,
+    desktop: Option<String>,
+    gnome_extension_available: Option<bool>,
 }
 
 impl DesktopStatus {
     fn current() -> Self {
+        let desktop = read_environment_value("XDG_CURRENT_DESKTOP")
+            .or_else(|| read_environment_value("XDG_SESSION_DESKTOP"))
+            .or_else(|| read_environment_value("DESKTOP_SESSION"));
+        let gnome_extension_available =
+            gnome_extension_status(std::env::consts::OS, desktop.as_deref());
+
         Self {
             runtime: "tauri",
             platform: std::env::consts::OS,
             version: env!("CARGO_PKG_VERSION"),
+            session_type: read_environment_value("XDG_SESSION_TYPE"),
+            desktop,
+            gnome_extension_available,
         }
     }
+}
+
+/// Read short, non-empty session facts from the host environment. They are
+/// displayed locally and are never added to the voice context.
+fn read_environment_value(name: &str) -> Option<String> {
+    let value = std::env::var(name).ok()?;
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    Some(value.chars().take(128).collect())
+}
+
+fn is_gnome_desktop(desktop: &str) -> bool {
+    desktop
+        .split(|character| matches!(character, ':' | ';' | '+' | '-' | '_'))
+        .any(|part| part.eq_ignore_ascii_case("gnome"))
+}
+
+/// NameHasOwner is a read-only query against the session bus. It confirms only
+/// that Otto's extension owns its well-known name, not that window tools are ready.
+fn gnome_extension_name_owned() -> bool {
+    let output = Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--timeout=1000",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.NameHasOwner",
+            "io.otto.Desktop",
+        ])
+        .output();
+
+    match output {
+        Ok(output) => dbus_name_owner_reply_is_true(
+            output.status.success(),
+            &String::from_utf8_lossy(&output.stdout),
+        ),
+        Err(_) => false,
+    }
+}
+
+fn dbus_name_owner_reply_is_true(command_succeeded: bool, stdout: &str) -> bool {
+    command_succeeded && stdout.trim() == "(true,)"
+}
+
+fn gnome_extension_status(platform: &str, desktop: Option<&str>) -> Option<bool> {
+    if platform != "linux" || !desktop.is_some_and(is_gnome_desktop) {
+        return None;
+    }
+    Some(gnome_extension_name_owned())
 }
 
 #[derive(Clone, Serialize)]
@@ -451,7 +518,35 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{consent_certificate, desktop_action_label, resolve_destination, DesktopAction};
+    use super::{
+        consent_certificate, dbus_name_owner_reply_is_true, desktop_action_label,
+        gnome_extension_status, is_gnome_desktop, resolve_destination, DesktopAction,
+    };
+
+    #[test]
+    fn recognises_gnome_in_composite_desktop_names() {
+        assert!(is_gnome_desktop("GNOME"));
+        assert!(is_gnome_desktop("ubuntu:GNOME"));
+        assert!(is_gnome_desktop("GNOME-Classic"));
+        assert!(!is_gnome_desktop("KDE"));
+        assert!(!is_gnome_desktop("sway"));
+    }
+
+    #[test]
+    fn extension_probe_requires_a_successful_true_dbus_reply() {
+        assert!(dbus_name_owner_reply_is_true(true, "(true,)\\n"));
+        assert!(!dbus_name_owner_reply_is_true(true, "(false,)"));
+        assert!(!dbus_name_owner_reply_is_true(false, "(true,)"));
+        assert!(!dbus_name_owner_reply_is_true(true, "not a D-Bus reply"));
+    }
+
+    #[test]
+    fn extension_status_is_only_probed_for_gnome_on_linux() {
+        assert_eq!(gnome_extension_status("windows", Some("GNOME")), None);
+        assert_eq!(gnome_extension_status("macos", Some("GNOME")), None);
+        assert_eq!(gnome_extension_status("linux", Some("KDE")), None);
+        assert_eq!(gnome_extension_status("linux", None), None);
+    }
 
     #[test]
     fn native_consent_receipt_binds_the_request_action_and_decision() {
