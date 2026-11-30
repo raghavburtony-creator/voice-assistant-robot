@@ -346,6 +346,29 @@ def _mcp_result(result: object) -> dict[str, Any]:
     return {"content": snippets}
 
 
+# These mirror the MCP Python SDK's default stdio environment allow-list. Explicitly
+# passing only these values prevents Gemini/API credentials and app-specific secrets
+# from leaking into deployment-configured child processes.
+_MCP_CHILD_ENV_POSIX = frozenset({"HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"})
+_MCP_CHILD_ENV_WINDOWS = frozenset({
+    "APPDATA", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "PATH", "PATHEXT",
+    "PROCESSOR_ARCHITECTURE", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERNAME", "USERPROFILE",
+})
+
+
+def safe_mcp_child_environment(
+    source: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Return only OS/runtime variables needed to launch stdio servers."""
+    environment = os.environ if source is None else source
+    allowed = _MCP_CHILD_ENV_WINDOWS if os.name == "nt" else _MCP_CHILD_ENV_POSIX
+    return {
+        key: value
+        for key, value in environment.items()
+        if key in allowed and isinstance(value, str) and "\x00" not in value
+    }
+
+
 class MCPServerExtension:
     """Adapts a configured MCP client; read-only tools pass policy, all others are denied."""
 
