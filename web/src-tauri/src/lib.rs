@@ -93,7 +93,7 @@ fn gnome_extension_status(platform: &str, desktop: Option<&str>) -> Option<bool>
     if platform != "linux" || !desktop.is_some_and(is_gnome_desktop) {
         return None;
     }
-    Some(gnome_extension_name_owned())
+    gnome_extension_name_owned()
 }
 
 #[derive(Clone, Serialize)]
