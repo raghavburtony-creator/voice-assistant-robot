@@ -12,6 +12,23 @@ describe('desktop bridge in browser mode', () => {
     await expect(getDesktopStatus()).resolves.toBeNull()
   })
 
+  it('returns the host session facts without enabling desktop awareness', async () => {
+    const status = {
+      runtime: 'tauri' as const,
+      platform: 'linux',
+      version: '0.1.0',
+      sessionType: 'wayland',
+      desktop: 'ubuntu:GNOME',
+      gnomeExtensionAvailable: false,
+    }
+    const invoke = vi.fn().mockResolvedValue(status)
+    window.__TAURI__ = { core: { invoke }, event: { listen: vi.fn() } } as never
+
+    await expect(getDesktopStatus()).resolves.toEqual(status)
+    expect(invoke).toHaveBeenCalledWith('desktop_status')
+    delete window.__TAURI__
+  })
+
   it('makes lifecycle and error subscriptions safe no-ops in browser mode', async () => {
     const ready = await onDesktopReady(() => {
       throw new Error('browser mode must not emit desktop lifecycle events')
