@@ -507,4 +507,34 @@ mod tests {
     fn unknown_destination_is_rejected() {
         assert!(resolve_destination("somewhere", 0, 0, 1000, 800, 420, 640, 20).is_err());
     }
+
+    #[test]
+    fn main_window_uses_native_window_manager_chrome() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let window = &config["app"]["windows"][0];
+
+        assert_eq!(window["label"], "main");
+        assert_eq!(window["decorations"], true);
+        assert_eq!(window["transparent"], false);
+        assert_eq!(window["alwaysOnTop"], false);
+        assert_eq!(window["minimizable"], true);
+        assert_eq!(window["maximizable"], true);
+        assert_eq!(window["closable"], true);
+        assert_eq!(window["skipTaskbar"], false);
+    }
+
+    #[test]
+    fn webview_has_no_window_management_permissions() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let permissions = capability["permissions"].as_array().unwrap();
+
+        assert_eq!(permissions.len(), 2);
+        assert!(permissions.iter().any(|permission| permission == "core:event:allow-listen"));
+        assert!(permissions.iter().any(|permission| permission == "core:event:allow-unlisten"));
+        assert!(permissions.iter().all(|permission| {
+            !permission.as_str().unwrap_or_default().starts_with("core:window:")
+        }));
+    }
 }
