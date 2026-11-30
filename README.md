@@ -57,10 +57,11 @@ cd web
 npm run desktop:build
 ```
 
-For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. In development, Vite continues to proxy `/api` to the local server. The main desktop window uses the operating system's normal decorations and taskbar entry, follows ordinary window-manager stacking, and is not always on top; it reuses the web app's React/robot implementation.
+For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. In development, Vite continues to proxy `/api` to the local server. The main desktop window uses the operating system's normal decorations and taskbar entry, follows ordinary window-manager stacking, and is not always on top; it reuses the web app's React/robot implementation. The shell runs a single instance and provides a tray menu to show, hide or quit Otto. Close-to-tray and start-at-login are local settings, both off by default; start-at-login launches Otto hidden so the tray can restore him.
 
 The native/web boundary stays intent-based:
 - the webview may query read-only runtime information with `getDesktopStatus()`;
+- `getDesktopLifecycleSettings()` and `setDesktopLifecycleSettings()` expose the visitor's close-to-tray and start-at-login preferences through native commands; they do not grant desktop-action permission;
 - the host announces `otto://desktop-ready` and `otto://desktop-page-loaded` lifecycle events;
 - `onDesktopError()` remains the reserved native error subscription;
 - `executeDesktopAction()` accepts only the closed native action set: minimize/restore Otto, move to one of five named positions, or launch Calculator/Text Editor;
