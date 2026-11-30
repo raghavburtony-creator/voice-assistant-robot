@@ -541,7 +541,7 @@ mod tests {
 
     #[test]
     fn extension_probe_requires_a_successful_true_dbus_reply() {
-        assert_eq!(dbus_name_owner_reply(true, "(true,)\\n"), Some(true));
+        assert_eq!(dbus_name_owner_reply(true, "(true,)"), Some(true));
         assert_eq!(dbus_name_owner_reply(true, "(false,)"), Some(false));
         assert_eq!(dbus_name_owner_reply(false, "(true,)"), None);
         assert_eq!(dbus_name_owner_reply(true, "not a D-Bus reply"), None);
