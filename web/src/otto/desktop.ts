@@ -12,6 +12,11 @@ export type DesktopStatus = {
   version: string
 }
 
+export type DesktopLifecycleSettings = {
+  closeToTray: boolean
+  startAtLogin: boolean
+}
+
 export const DESKTOP_DESTINATIONS = ['home', 'desktop-left', 'desktop-right', 'top', 'bottom'] as const
 export type DesktopDestination = typeof DESKTOP_DESTINATIONS[number]
 
@@ -105,6 +110,25 @@ export async function getDesktopStatus(): Promise<DesktopStatus | null> {
   const runtime = host()
   if (!runtime) return null
   return runtime.core.invoke<DesktopStatus>('desktop_status')
+}
+
+/** Read visitor-controlled shell lifecycle preferences; absent in browser mode. */
+export async function getDesktopLifecycleSettings(): Promise<DesktopLifecycleSettings | null> {
+  const runtime = host()
+  if (!runtime) return null
+  return runtime.core.invoke<DesktopLifecycleSettings>('get_lifecycle_settings')
+}
+
+/** Update shell lifecycle preferences through the native host. */
+export async function setDesktopLifecycleSettings(
+  settings: DesktopLifecycleSettings,
+): Promise<DesktopLifecycleSettings> {
+  const runtime = host()
+  if (!runtime) throw new Error('Desktop lifecycle settings are only available in the Otto desktop app.')
+  return runtime.core.invoke<DesktopLifecycleSettings>('set_lifecycle_settings', {
+    closeToTray: settings.closeToTray,
+    startAtLogin: settings.startAtLogin,
+  })
 }
 
 /** Subscribe to native movement lifecycle events. */
