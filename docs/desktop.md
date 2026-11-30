@@ -48,7 +48,7 @@ Desktop awareness is separate from microphone consent. When enabled during a con
 
 ## Planned: Otto as a desktop personal assistant (E7)
 
-Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11, Q-12 and Q-13 in [decisions.md](decisions.md). Until those are answered, D-24 and D-25 above still bind.
+Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11, Q-12 and Q-13 in [decisions.md](decisions.md). Until those are answered, D-24 and D-25 above still bind.
 
 ### What is wrong today
 
