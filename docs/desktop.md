@@ -46,6 +46,16 @@ Movement uses the current monitor work area, including monitors with negative de
 
 Desktop awareness is separate from microphone consent. When enabled during a conversation it exposes only the bounded metadata already defined by the desktop contract; it does not capture screenshots, keystrokes, process ids or executable paths.
 
+## App lifecycle (0.4, SHELL-04)
+
+Implemented in the desktop shell:
+- **One instance.** `tauri-plugin-single-instance` focuses, restores and shows the existing main window when a second launch is attempted.
+- **Tray.** The native tray menu offers Show Otto, Hide Otto and Quit Otto.
+- **Close to tray.** The visitor-controlled setting is off by default. When off, closing the window quits; when on, the close request hides the window and keeps the tray process running.
+- **Start at login.** The visitor-controlled setting is off by default. `tauri-plugin-autostart` registers launch with `--hidden`, so Otto starts in the tray and can be shown from its menu.
+- **Persistence.** The two settings are stored in the app's local data directory. The panel reads the actual OS autostart registration when available; the settings are not shared with the voice model.
+- **Pending-item badge.** Not yet shown: a pending-task count will be connected when the TASK-03 notification source exists. The current tray menu is functional without it.
+
 ## Planned: Otto as a desktop personal assistant (E7)
 
 Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11, Q-12 and Q-13 in [decisions.md](decisions.md). Until those are answered, D-24 and D-25 above still bind.
@@ -64,16 +74,6 @@ Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](.
 | Compact | A small second window with Otto and the voice controls. The visitor may pin it on top; the model can't. |
 
 The native title bar and its controls are owned by the operating system, so the webview is not granted `core:window` permissions. Size, position and mode persistence is still planned.
-
-### App lifecycle (0.4, SHELL-04)
-
-Implemented in the desktop shell:
-- **One instance.** `tauri-plugin-single-instance` focuses, restores and shows the existing main window when a second launch is attempted.
-- **Tray.** The native tray menu offers Show Otto, Hide Otto and Quit Otto.
-- **Close to tray.** The visitor-controlled setting is off by default. When off, closing the window quits; when on, the close request hides the window and keeps the tray process running.
-- **Start at login.** The visitor-controlled setting is off by default. `tauri-plugin-autostart` registers launch with `--hidden`, so Otto starts in the tray and can be shown from its menu.
-- **Persistence.** The two settings are stored in the app's local data directory. The panel reads the actual OS autostart registration when available; the settings are not shared with the voice model.
-- **Pending-item badge.** Not yet shown: a pending-task count will be connected when the TASK-03 notification source exists. The current tray menu is functional without it.
 
 ### Which session works
 
