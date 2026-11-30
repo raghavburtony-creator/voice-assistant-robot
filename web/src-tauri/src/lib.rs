@@ -112,9 +112,14 @@ fn set_lifecycle_settings(
         start_at_login,
     };
 
-    apply_autostart(&app, next.start_at_login)?;
+    let autostart_changed = next.start_at_login != previous.start_at_login;
+    if autostart_changed {
+        apply_autostart(&app, next.start_at_login)?;
+    }
     if let Err(error) = save_lifecycle_settings(&app, &next) {
-        let _ = apply_autostart(&app, previous.start_at_login);
+        if autostart_changed {
+            let _ = apply_autostart(&app, previous.start_at_login);
+        }
         return Err(error);
     }
     Ok(next)
