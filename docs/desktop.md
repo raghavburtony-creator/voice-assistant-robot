@@ -67,11 +67,13 @@ The native title bar and its controls are owned by the operating system, so the 
 
 ### App lifecycle (0.4, SHELL-04)
 
-Taken as concepts from AnyModelBot's Electron shell and built with Tauri plugins:
-- **One instance.** A second launch focuses the running window (`tauri-plugin-single-instance`).
-- **Tray.** Show, hide and quit, with a badge counting pending items once 0.9 lands.
-- **Close to tray.** A setting, off by default. When off, closing the window quits Otto.
-- **Start at login.** A setting, off by default; it starts hidden in the tray (`tauri-plugin-autostart`, which supports Linux).
+Implemented in the desktop shell:
+- **One instance.** `tauri-plugin-single-instance` focuses, restores and shows the existing main window when a second launch is attempted.
+- **Tray.** The native tray menu offers Show Otto, Hide Otto and Quit Otto.
+- **Close to tray.** The visitor-controlled setting is off by default. When off, closing the window quits; when on, the close request hides the window and keeps the tray process running.
+- **Start at login.** The visitor-controlled setting is off by default. `tauri-plugin-autostart` registers launch with `--hidden`, so Otto starts in the tray and can be shown from its menu.
+- **Persistence.** The two settings are stored in the app's local data directory. The panel reads the actual OS autostart registration when available; the settings are not shared with the voice model.
+- **Pending-item badge.** Not yet shown: a pending-task count will be connected when the TASK-03 notification source exists. The current tray menu is functional without it.
 
 ### Which session works
 
