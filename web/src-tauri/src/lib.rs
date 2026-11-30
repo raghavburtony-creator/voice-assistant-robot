@@ -93,7 +93,11 @@ fn show_main_window(app: &AppHandle) {
 
 #[tauri::command]
 fn get_lifecycle_settings(app: AppHandle) -> DesktopLifecycleSettings {
-    load_lifecycle_settings(&app)
+    let mut settings = load_lifecycle_settings(&app);
+    if let Ok(enabled) = app.autolaunch().is_enabled() {
+        settings.start_at_login = enabled;
+    }
+    settings
 }
 
 #[tauri::command]
