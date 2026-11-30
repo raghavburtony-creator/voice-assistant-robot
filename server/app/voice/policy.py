@@ -79,6 +79,17 @@ class PermissionPolicy:
         if not supports_state(state):
             return "deny", "Session permission state is unavailable."
 
+        if permission.startswith("extension_write:"):
+            extension_id = permission.removeprefix("extension_write:")
+            enabled = state.get("enabled_extensions")
+            if (
+                extension_id
+                and isinstance(enabled, (list, tuple))
+                and extension_id in enabled
+            ):
+                return "deny", "Mutating or unclassified MCP tools are denied until a host approval path exists."
+            return "deny", "The extension is not enabled for this session."
+
         if permission.startswith("extension:"):
             extension_id = permission.removeprefix("extension:")
             enabled = state.get("enabled_extensions")
