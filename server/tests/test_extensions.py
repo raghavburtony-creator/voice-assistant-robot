@@ -253,41 +253,48 @@ def test_configured_stdio_mcp_discovers_tools_and_routes_calls_through_policy(mo
         ("inventory",),
         mcp_clients={"inventory": ADKStdioMCPClient(config.command, config.args)},
     )
-    try:
-        run(manager.start(ExtensionContext("Otto", "stdio-session")))
-        assert manager.enabled_ids == ("inventory",)
-        assert environment_report.read_text(encoding="utf-8") == "<missing>"
 
-        registered = {metadata.name: (metadata, function) for metadata, function in manager.registered_tools}
-        read_metadata, read_function = registered["ext_inventory_read_item"]
-        write_metadata, write_function = registered["ext_inventory_write_item"]
-        assert read_metadata.risk_level == "low"
-        assert read_metadata.required_permission == "extension:inventory"
-        assert write_metadata.risk_level == "high"
-        assert write_metadata.required_permission == "extension_write:inventory"
+    async def exercise():
+        try:
+            await manager.start(ExtensionContext("Otto", "stdio-session"))
+            assert manager.enabled_ids == ("inventory",)
+            assert environment_report.read_text(encoding="utf-8") == "<missing>"
 
-        registry = ToolRegistry(TOOL_FUNCTIONS, additional_tools=manager.registered_tools)
-        read_model = read_function.__annotations__["arguments"]
-        read_gateway = registry._gateway(read_function, read_metadata)
-        read_result = run(read_gateway(
-            arguments=read_model.model_validate({"query": "aether"}),
-            tool_context=context(enabled=("inventory",)),
-        ))
-        assert read_result["status"] == "success"
-        assert "found:aether" in str(read_result["data"]["external_data"])
+            registered = {
+                metadata.name: (metadata, function)
+                for metadata, function in manager.registered_tools
+            }
+            read_metadata, read_function = registered["ext_inventory_read_item"]
+            write_metadata, write_function = registered["ext_inventory_write_item"]
+            assert read_metadata.risk_level == "low"
+            assert read_metadata.required_permission == "extension:inventory"
+            assert write_metadata.risk_level == "high"
+            assert write_metadata.required_permission == "extension_write:inventory"
 
-        write_model = write_function.__annotations__["arguments"]
-        write_gateway = registry._gateway(write_function, write_metadata)
-        write_result = run(write_gateway(
-            arguments=write_model.model_validate({"value": "blocked"}),
-            tool_context=context(enabled=("inventory",)),
-        ))
-        assert write_result["status"] == "error"
-        assert write_result["error"]["code"] == "permission_denied"
-        assert write_result["policy"]["decision"] == "deny"
-        assert not write_marker.exists()
-    finally:
-        run(manager.close())
+            registry = ToolRegistry(TOOL_FUNCTIONS, additional_tools=manager.registered_tools)
+            read_model = read_function.__annotations__["arguments"]
+            read_gateway = registry._gateway(read_function, read_metadata)
+            read_result = await read_gateway(
+                arguments=read_model.model_validate({"query": "aether"}),
+                tool_context=context(enabled=("inventory",)),
+            )
+            assert read_result["status"] == "success"
+            assert "found:aether" in str(read_result["data"]["external_data"])
+
+            write_model = write_function.__annotations__["arguments"]
+            write_gateway = registry._gateway(write_function, write_metadata)
+            write_result = await write_gateway(
+                arguments=write_model.model_validate({"value": "blocked"}),
+                tool_context=context(enabled=("inventory",)),
+            )
+            assert write_result["status"] == "error"
+            assert write_result["error"]["code"] == "permission_denied"
+            assert write_result["policy"]["decision"] == "deny"
+            assert not write_marker.exists()
+        finally:
+            await manager.close()
+
+    run(exercise())
 
 
 def test_extension_start_failure_isolated_and_partial_resources_are_closed(monkeypatch, caplog):
