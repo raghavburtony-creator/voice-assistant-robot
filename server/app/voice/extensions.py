@@ -346,68 +346,6 @@ def _mcp_result(result: object) -> dict[str, Any]:
     return {"content": snippets}
 
 
-# These mirror the MCP Python SDK's default stdio environment allow-list. Explicitly
-# passing only these values prevents Gemini/API credentials and app-specific secrets
-# from leaking into deployment-configured child processes.
-_MCP_CHILD_ENV_POSIX = frozenset({"HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"})
-_MCP_CHILD_ENV_WINDOWS = frozenset({
-    "APPDATA", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "PATH", "PATHEXT",
-    "PROCESSOR_ARCHITECTURE", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERNAME", "USERPROFILE",
-})
-
-
-def safe_mcp_child_environment(
-    source: Mapping[str, str] | None = None,
-) -> dict[str, str]:
-    """Return only OS/runtime variables needed to launch stdio servers."""
-    environment = os.environ if source is None else source
-    allowed = _MCP_CHILD_ENV_WINDOWS if os.name == "nt" else _MCP_CHILD_ENV_POSIX
-    return {
-        key: value
-        for key, value in environment.items()
-        if key in allowed and isinstance(value, str) and "\x00" not in value
-    }
-
-
-class ADKStdioMCPClient:
-    """Use the pinned ADK MCP toolset to own a local stdio process and its session."""
-
-    def __init__(self, command: str, args: Sequence[str]) -> None:
-        # google-adk is pinned to 2.13.0 and mcp to 1.28.1 in requirements.txt.
-        # The application needs to call MCP through its own ToolRegistry gateway,
-        # so it uses the toolset's session executor rather than registering raw ADK tools.
-        from google.adk.tools.mcp_tool import McpToolset, StdioConnectionParams
-        from mcp import StdioServerParameters
-
-        parameters = StdioServerParameters(
-            command=command,
-            args=list(args),
-            env=safe_mcp_child_environment(),
-        )
-        self._toolset = McpToolset(
-            connection_params=StdioConnectionParams(server_params=parameters, timeout=5.0),
-            tool_list_cache_ttl_seconds=0,
-        )
-
-    async def list_tools(self) -> object:
-        response = await self._toolset._execute_with_session(
-            lambda session: session.list_tools(),
-            "Failed to discover tools from stdio MCP server",
-            headers={},
-        )
-        return response
-
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> object:
-        return await self._toolset._execute_with_session(
-            lambda session: session.call_tool(name, arguments=arguments),
-            "Failed to call stdio MCP tool",
-            headers={},
-        )
-
-    async def close(self) -> None:
-        await self._toolset.close()
-
-
 class MCPServerExtension:
     """Adapts a configured MCP client; read-only tools pass policy, all others are denied."""
 
@@ -487,23 +425,24 @@ class ExtensionManager:
         self,
         enabled_ids: Sequence[str] = (),
         *,
-        mcp_servers: Sequence[object] = (),
+        mcp_clients: Mapping[str, MCPClient] | None = None,
     ) -> None:
         values = tuple(enabled_ids)
         if len(values) > MAX_EXTENSIONS or len(set(values)) != len(values):
             raise ValueError("Extension allow-list is too large or contains duplicates")
         if any(not isinstance(value, str) or not _EXTENSION_ID.fullmatch(value) for value in values):
             raise ValueError("Extension ids must be short lowercase identifiers")
-        configured: dict[str, object] = {}
-        for server in mcp_servers:
-            server_id = getattr(server, "id", None)
+        configured: dict[str, MCPClient] = {}
+        for server_id, client in (mcp_clients or {}).items():
             if not isinstance(server_id, str) or not _EXTENSION_ID.fullmatch(server_id):
                 raise ValueError("MCP server ids must be short lowercase identifiers")
             if server_id in configured:
                 raise ValueError("MCP server ids must be unique")
-            configured[server_id] = server
+            if not all(callable(getattr(client, method, None)) for method in ("list_tools", "call_tool", "close")):
+                raise ValueError("MCP clients must implement the client contract")
+            configured[server_id] = client
         self._enabled = values
-        self._mcp_servers = configured
+        self._mcp_clients = configured
         self._active: list[OttoExtension] = []
         self._enabled_ids: list[str] = []
         self._registered: list[tuple[ToolMetadata, Callable[..., Any]]] = []
@@ -682,8 +621,7 @@ class ExtensionManager:
                 if matches:
                     factory = matches[0].load()
                     extension = factory() if callable(factory) else factory
-                elif extension_id in self._mcp_servers:
-                    server = self._mcp_servers[extension_id]
+                elif extension_id in self._mcp_clients:
                     extension = MCPServerExtension(
                         ExtensionManifest(
                             identifier=extension_id,
@@ -692,10 +630,7 @@ class ExtensionManager:
                             kind="mcp",
                             description="Deployment-configured stdio MCP server.",
                         ),
-                        ADKStdioMCPClient(
-                            getattr(server, "command"),
-                            getattr(server, "args", ()),
-                        ),
+                        self._mcp_clients[extension_id],
                     )
                 else:
                     logger.warning("Enabled extension %s is not installed; skipping it", extension_id)
