@@ -46,6 +46,14 @@ Movement uses the current monitor work area, including monitors with negative de
 
 Desktop awareness is separate from microphone consent. When enabled during a conversation it exposes only the bounded metadata already defined by the desktop contract; it does not capture screenshots, keystrokes, process ids or executable paths.
 
+## Desktop session diagnostics (SHELL-03)
+
+The voice panel reads the host's session type and desktop name for local display. On Linux GNOME it also asks the session D-Bus whether the well-known name `io.otto.Desktop` has an owner. This is a read-only presence check: it does not enumerate windows, invoke window methods, or grant desktop-control permission. The browser receives only the bounded session strings and a nullable presence result; it does not receive raw environment variables or D-Bus output.
+
+A connected extension means only that the D-Bus name is owned. It does not claim that the window-management tools are installed or available; those require the later, separately checked E7 slices. The panel explains when the session is not GNOME or when the extension is missing. Roaming remains unavailable until its separate opt-in implementation exists. On non-Linux desktops, GNOME-specific checks are not attempted.
+
+Desktop awareness remains a separate, explicit per-conversation permission. Reading these local diagnostics does not enable it and does not send the session facts to the voice model.
+
 ## Planned: Otto as a desktop personal assistant (E7)
 
 Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the open decisions are Q-11, Q-12 and Q-13 in [decisions.md](decisions.md). Until those are answered, D-24 and D-25 above still bind.
