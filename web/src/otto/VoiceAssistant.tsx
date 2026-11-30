@@ -3,7 +3,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ASSISTANT_NAME } from '../otto.config'
-import { isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
+import { getDesktopStatus, isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
+import { describeDesktopCapabilities } from './desktopCapabilities'
 import type { AnswerLength } from './consent'
 import type { AssistantCard, MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry } from './useVoiceAssistant'
@@ -93,6 +94,7 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   } = assistant
   const [draft, setDraft] = useState('')
   const [wakeOn, setWakeOn] = useWakeSetting()
+  const [desktopStatusLines, setDesktopStatusLines] = useState<string[]>(['Reading desktop session details…'])
   const canWake = recognitionCtor() !== null
   const log = useRef<HTMLOListElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -109,6 +111,20 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   const showMeter = status === 'listening' && micSending
 
   useEffect(() => { title.current?.focus() }, [])
+  // This is a local diagnostic only. It neither enables desktop awareness nor authorises actions.
+  useEffect(() => {
+    if (!isDesktopRuntime()) return
+    let cancelled = false
+    void getDesktopStatus().then(status => {
+      if (cancelled) return
+      setDesktopStatusLines(status
+        ? describeDesktopCapabilities(status)
+        : ['Desktop session details are unavailable.'])
+    }).catch(() => {
+      if (!cancelled) setDesktopStatusLines(['Desktop session details could not be read from the native host.'])
+    })
+    return () => { cancelled = true }
+  }, [])
   // The card replaces the button that asked for it, so focus moves to the card's heading.
   useEffect(() => { if (showConsent) consentTitle.current?.focus() }, [showConsent])
   // The meter follows the mic level without re-rendering anything: the hook writes a ref, this reads it once a frame.
@@ -241,6 +257,14 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
 
     {/* Sign input (D-29): renders nothing unless the app plugs in a recognizer; the kit ships none. */}
     <SignInput open={connected} sendText={assistant.sendText} />
+
+    {isDesktopRuntime() && <fieldset className="voice-assistant__lengths">
+      <legend>Desktop session</legend>
+      <ul aria-label="Desktop session capabilities">
+        {desktopStatusLines.map((line, index) => <li key={index}>{line}</li>)}
+      </ul>
+      <p className="voice-assistant__why">These session details stay in this panel. They do not share desktop context with Otto or enable window control.</p>
+    </fieldset>}
 
     {active && isDesktopRuntime() && <fieldset className="voice-assistant__lengths">
       <legend>Desktop awareness</legend>
