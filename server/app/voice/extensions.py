@@ -15,8 +15,10 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import Annotated, Any, Awaitable, Callable, Literal, Protocol
 
+import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, create_model
 
 from app.voice.tool_registry import ToolMetadata
@@ -31,6 +33,8 @@ MAX_SCHEMA_DEPTH = 5
 MAX_SCHEMA_FIELDS = 40
 MAX_TOOL_OUTPUT_BYTES = 16 * 1024
 MAX_TOOL_INPUT_SCHEMA_BYTES = 8 * 1024
+MAX_SKILL_FILE_BYTES = 16 * 1024
+MAX_SKILL_GUIDANCE_CHARS = 1_400
 MAX_SKILL_PROMPT_CHARS = 4_000
 EXTENSION_START_TIMEOUT_SECONDS = 3.0
 EXTENSION_CLOSE_TIMEOUT_SECONDS = 1.0
@@ -94,6 +98,20 @@ class MCPClient(Protocol):
 
 class ExtensionError(ValueError):
     """A safe extension contract error; detail is never sent to the model."""
+
+
+@dataclass
+class _MarkdownSkillExtension:
+    """A local SKILL.md file, treated only as bounded prompt guidance (never executable)."""
+
+    manifest: ExtensionManifest
+
+    async def start(self, context: ExtensionContext) -> Sequence[ExtensionTool]:
+        del context
+        return ()
+
+    async def close(self) -> None:
+        return None
 
 
 def _value(item: object, *names: str, default: Any = None) -> Any:
@@ -448,6 +466,7 @@ class ExtensionManager:
         self,
         enabled_ids: Sequence[str] = (),
         *,
+        skill_directory: Path | str | None = None,
         mcp_clients: Mapping[str, MCPClient] | None = None,
     ) -> None:
         values = tuple(enabled_ids)
@@ -465,10 +484,84 @@ class ExtensionManager:
                 raise ValueError("MCP clients must implement the client contract")
             configured[server_id] = client
         self._enabled = values
+        self._skill_directory = (
+            Path(skill_directory)
+            if skill_directory is not None
+            else Path(__file__).resolve().parents[2] / "skills"
+        )
         self._mcp_clients = configured
         self._active: list[OttoExtension] = []
         self._enabled_ids: list[str] = []
         self._registered: list[tuple[ToolMetadata, Callable[..., Any]]] = []
+
+    def _load_skill_file(self, extension_id: str) -> _MarkdownSkillExtension | None:
+        """Load an allow-listed server/skills/<id>/SKILL.md without executing its contents."""
+        root_path = self._skill_directory
+        if root_path.is_symlink() or not root_path.is_dir():
+            return None
+
+        try:
+            root = root_path.resolve(strict=True)
+            skill_directory = root_path / extension_id
+            skill_file = skill_directory / "SKILL.md"
+            # Do not follow a skill directory or file symlink outside the deployment tree.
+            if skill_directory.is_symlink() or skill_file.is_symlink():
+                raise ExtensionError("Local skill paths cannot be symbolic links")
+            resolved = skill_file.resolve(strict=True)
+            if not resolved.is_relative_to(root) or not resolved.is_file():
+                raise ExtensionError("Local skill file is outside the skills directory")
+
+            # Read at most one byte over the limit so a mistakenly huge file cannot be
+            # loaded into memory before its size is rejected.
+            with resolved.open("rb") as source:
+                raw = source.read(MAX_SKILL_FILE_BYTES + 1)
+            if len(raw) > MAX_SKILL_FILE_BYTES:
+                raise ExtensionError("Local skill file exceeded the size limit")
+            document = raw.decode("utf-8")
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeError) as exc:
+            raise ExtensionError(f"Local skill file could not be read ({type(exc).__name__})") from None
+
+        lines = document.splitlines()
+        if not lines or lines[0].strip() != "---":
+            raise ExtensionError("SKILL.md must start with YAML frontmatter")
+        try:
+            closing = next(index for index in range(1, len(lines)) if lines[index].strip() == "---")
+        except StopIteration:
+            raise ExtensionError("SKILL.md frontmatter is not closed") from None
+        try:
+            metadata = yaml.safe_load("\n".join(lines[1:closing]))
+        except yaml.YAMLError:
+            raise ExtensionError("SKILL.md frontmatter is invalid YAML") from None
+        if not isinstance(metadata, Mapping):
+            raise ExtensionError("SKILL.md frontmatter must be a mapping")
+
+        name = metadata.get("name")
+        description = metadata.get("description")
+        version = metadata.get("version", "file")
+        if (
+            not isinstance(name, str) or not name.strip() or len(name) > 80
+            or not isinstance(description, str) or not description.strip() or len(description) > 300
+            or not isinstance(version, str) or not version.strip() or len(version) > 40
+        ):
+            raise ExtensionError("SKILL.md requires bounded name and description frontmatter")
+
+        guidance = "\n".join(lines[closing + 1:]).strip()
+        if not guidance or len(guidance) > MAX_SKILL_GUIDANCE_CHARS:
+            raise ExtensionError("SKILL.md body is empty or exceeds the guidance limit")
+        guidance = _clean_text(guidance, limit=MAX_SKILL_GUIDANCE_CHARS, multiline=True)
+        if not guidance:
+            raise ExtensionError("SKILL.md body contains no usable guidance")
+
+        return _MarkdownSkillExtension(ExtensionManifest(
+            identifier=extension_id,
+            name=_clean_text(name, limit=80),
+            version=_clean_text(version, limit=40),
+            kind="skill",
+            description=_clean_text(description, limit=300),
+            guidance=guidance,
+        ))
 
     @property
     def enabled_ids(self) -> tuple[str, ...]:
@@ -624,7 +717,7 @@ class ExtensionManager:
             else:
                 candidates = [item for item in discovered if getattr(item, "group", None) == ENTRY_POINT_GROUP]
         except Exception as exc:
-            logger.warning("Extension discovery failed (%s); checking configured MCP servers only", type(exc).__name__)
+            logger.warning("Extension discovery failed (%s); checking configured MCP servers and local skills only", type(exc).__name__)
             candidates = []
 
         by_name: dict[str, list[object]] = {}
@@ -656,8 +749,10 @@ class ExtensionManager:
                         self._mcp_clients[extension_id],
                     )
                 else:
-                    logger.warning("Enabled extension %s is not installed; skipping it", extension_id)
-                    continue
+                    extension = self._load_skill_file(extension_id)
+                    if extension is None:
+                        logger.warning("Enabled extension %s is not installed; skipping it", extension_id)
+                        continue
                 manifest = getattr(extension, "manifest", None)
                 if not self._manifest_valid(manifest, extension_id):
                     raise ExtensionError("Extension manifest is invalid")
