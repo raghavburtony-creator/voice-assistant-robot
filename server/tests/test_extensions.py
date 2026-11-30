@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from google.adk.tools import ToolContext
 
 from app.config import MCPServerConfig, Settings
+from app.voice.bridge import ADKStdioMCPClient
 from app.voice import extensions
 from app.voice.extensions import (
     ExtensionContext,
@@ -248,7 +249,10 @@ def test_configured_stdio_mcp_discovers_tools_and_routes_calls_through_policy(mo
         args=[str(server_script), str(environment_report), str(write_marker)],
     )
     install(monkeypatch)
-    manager = ExtensionManager(("inventory",), mcp_servers=(config,))
+    manager = ExtensionManager(
+        ("inventory",),
+        mcp_clients={"inventory": ADKStdioMCPClient(config.command, config.args)},
+    )
     try:
         run(manager.start(ExtensionContext("Otto", "stdio-session")))
         assert manager.enabled_ids == ("inventory",)
