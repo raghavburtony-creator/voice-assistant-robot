@@ -187,7 +187,7 @@ def test_stdio_mcp_config_is_bounded_unique_and_rejects_custom_child_environment
             env={"GEMINI_API_KEY": "must-not-be-forwarded"},
         )
     with pytest.raises(ValidationError):
-        MCPServerConfig(id="inventory", command="python", args=["bad\\x00arg"])
+        MCPServerConfig(id="inventory", command="python", args=["bad\x00arg"])
 
 
 def test_stdio_child_environment_excludes_application_secrets():
@@ -199,7 +199,10 @@ def test_stdio_child_environment_excludes_application_secrets():
         "OTTO_PRIVATE_TOKEN": "private-token",
         "PYTHONPATH": "/private/path",
     })
-    assert safe == {"PATH": "/usr/bin", "HOME": "/home/otto"}
+    expected = {"PATH": "/usr/bin"}
+    if sys.platform != "win32":
+        expected["HOME"] = "/home/otto"
+    assert safe == expected
 
 
 def test_configured_stdio_mcp_discovers_tools_and_routes_calls_through_policy(monkeypatch, tmp_path):
