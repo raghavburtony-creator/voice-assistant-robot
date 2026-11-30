@@ -604,7 +604,7 @@ pub fn run() {
 mod tests {
     use super::{
         consent_certificate, desktop_action_label, resolve_destination, should_start_hidden,
-        DesktopAction, DesktopLifecycleSettings,
+        DesktopAction, DesktopLifecycleSettings, HIDDEN_START_ARGUMENT,
     };
 
     #[test]
@@ -624,6 +624,11 @@ mod tests {
             serde_json::from_str(r#"{"closeToTray":true}"#).unwrap();
         assert!(settings.close_to_tray);
         assert!(!settings.start_at_login);
+
+        let settings: DesktopLifecycleSettings =
+            serde_json::from_str(r#"{"closeToTray":true,"startAtLogin":true}"#).unwrap();
+        assert!(settings.close_to_tray);
+        assert!(settings.start_at_login);
     }
 
     #[test]
