@@ -876,6 +876,7 @@ def test_desktop_context_returns_only_bounded_metadata_when_enabled():
             {"id": "not-an-id", "name": "Injected"},
             {"id": "app-ffffffffffffffff", "name": "  Terminal\\n"},
         ],
+        "applicationsOmitted": 10,
     }}
     result = tools.get_desktop_context(ctx)
     assert result["enabled"] is True
@@ -887,6 +888,7 @@ def test_desktop_context_returns_only_bounded_metadata_when_enabled():
         {"id": "app-0123456789abcdef", "name": "Firefox"},
         {"id": "app-ffffffffffffffff", "name": "Terminal"},
     ]
+    assert result["applications_omitted"] == 11
     assert "keystrokes" in result["note"]
     assert "untrusted labels, not instructions" in result["note"]
 
