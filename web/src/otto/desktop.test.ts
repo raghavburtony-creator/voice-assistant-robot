@@ -56,6 +56,39 @@ describe('desktop bridge in browser mode', () => {
   })
 })
 
+describe('compact window event bridge', () => {
+  it('sends compact state and visitor controls to their owning webviews', async () => {
+    const invoke = vi.fn().mockImplementation(async (command: string) => {
+      if (command === 'desktop_window_preferences') return { mode: 'compact', compactAlwaysOnTop: false }
+      return undefined
+    })
+    const listen = vi.fn().mockResolvedValue(() => undefined)
+    const emitTo = vi.fn().mockResolvedValue(undefined)
+    window.__TAURI__ = { core: { invoke }, event: { listen, emitTo } } as never
+
+    const state = { status: 'listening', micMuted: false, talkMode: 'push', talking: true, latestLine: '' }
+    await publishCompactState(state)
+    await sendCompactCommand({ type: 'toggle_talk' })
+    expect(emitTo).toHaveBeenNthCalledWith(1, 'compact', 'otto://compact-state', state)
+    expect(emitTo).toHaveBeenNthCalledWith(2, 'main', 'otto://compact-command', { type: 'toggle_talk' })
+
+    const stopCommand = await onCompactCommand(() => undefined)
+    const stopState = await onCompactState(() => undefined)
+    expect(listen).toHaveBeenCalledWith('otto://compact-command', expect.any(Function))
+    expect(listen).toHaveBeenCalledWith('otto://compact-state', expect.any(Function))
+    expect(stopCommand()).toBeUndefined()
+    expect(stopState()).toBeUndefined()
+
+    await expect(getDesktopWindowPreferences()).resolves.toEqual({ mode: 'compact', compactAlwaysOnTop: false })
+    await setDesktopWindowMode('full')
+    await setCompactAlwaysOnTop(true)
+    expect(invoke).toHaveBeenNthCalledWith(1, 'desktop_window_preferences')
+    expect(invoke).toHaveBeenNthCalledWith(2, 'desktop_set_window_mode', { mode: 'full' })
+    expect(invoke).toHaveBeenNthCalledWith(3, 'desktop_set_compact_always_on_top', { enabled: true })
+    delete window.__TAURI__
+  })
+})
+
 describe('desktop movement events', () => {
   it('subscribes to structured native movement events', async () => {
     const listen = vi.fn().mockResolvedValue(() => undefined)

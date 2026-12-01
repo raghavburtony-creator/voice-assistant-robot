@@ -739,7 +739,11 @@ mod tests {
 
         let main = windows.iter().find(|window| window["label"] == "main").unwrap();
         assert_eq!(main["decorations"], true);
+        assert_eq!(main["transparent"], false);
         assert_eq!(main["alwaysOnTop"], false);
+        assert_eq!(main["minimizable"], true);
+        assert_eq!(main["maximizable"], true);
+        assert_eq!(main["closable"], true);
         assert_eq!(main["skipTaskbar"], false);
 
         let compact = windows.iter().find(|window| window["label"] == "compact").unwrap();
