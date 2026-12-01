@@ -14,6 +14,7 @@ import { currentContext, findDestination, subscribeContext, type ContextUpdate }
 import type { MouthSource } from './mouth'
 import { apiBase, ASSISTANT_NAME, BARGE_IN, COMMAND_LABELS, isPage, PAGES, VAD } from '../otto.config'
 import { BargeInGate, OpenMicGate, type DiagnosticSink, type OpenMicStep } from './speechGate'
+import { isMicTransmitting, micFrameRoute } from './micFramePolicy'
 import type { GuideTaskMove } from './guidance/task'
 import { findGuideTarget, findGuideTask } from './guidance/targets'
 import { parseAvatarEvent, type AvatarEvent } from './awareness/avatar'
@@ -326,9 +327,14 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     timer.current = undefined
   }
 
-  /** Frames go to the server only while the listener means to talk: Talk pressed, or an open mic that is not muted. */
-  const transmitting = useCallback(() => !!recorder.current && live.current
-    && (talkModeRef.current === 'open' ? !mutedRef.current : talkingRef.current), [])
+  /** Frames go upstream only while the visitor chose to talk: Talk pressed, or an unmuted open mic. */
+  const transmitting = useCallback(() => isMicTransmitting({
+    recorderReady: !!recorder.current,
+    live: live.current,
+    talkMode: talkModeRef.current,
+    muted: mutedRef.current,
+    talking: talkingRef.current,
+  }), [])
 
   const sendMicOff = () => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ type: 'mic_off' }))
@@ -438,17 +444,23 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     }
     audio.startRecorder(frame => {
       if (socket.current !== ws || !live.current) return
+      // Decide the route before touching the frame. In particular, "barge-in" means hold it locally for
+      // BargeInGate, never send it just because Talk is pressed while Otto is audible.
+      const route = micFrameRoute({
+        transmitting: transmitting(),
+        assistantBusy: !!player.current?.busy,
+        assistantPlaying: !!player.current?.playing,
+        bargeInEnabled: BARGE_IN.enabled,
+      })
       // Frames that are not sent are not counted for the meter or the silence warning either.
-      if (!transmitting()) { levelRef.current = 0; held.length = 0; barge.reset(); turn.stop(); return }
-      // Browser echo cancellation misses Web Audio playback, so the guide would hear itself and cut itself off: while
-      // the guide is audible frames are held back, not sent. Only a voice clearly louder than Otto's echo and than the
-      // room, for a moment (BARGE_IN), cuts him off; then the held frames go first, so the start of what was said is
-      // not lost. While the guide is audible the listener is not "quiet", so the open mic's 60 seconds wait.
-      if (player.current?.busy) {
+      if (route === 'idle') { levelRef.current = 0; held.length = 0; barge.reset(); turn.stop(); return }
+      // Browser echo cancellation misses Web Audio playback. The echo tail is discarded; actual speech is held back
+      // until BargeInGate confirms sustained voice above both the echo line and the room's noise floor.
+      if (route === 'echo-tail' || route === 'barge-in') {
         levelRef.current = 0
         lastSound.current = Date.now()
         if (turn.isStreaming) upstream(turn.otto()); else turn.otto() // his turn begins: the visitor's is over
-        if (!BARGE_IN.enabled || !player.current.playing) { held.length = 0; barge.reset(); return }
+        if (route === 'echo-tail') { held.length = 0; barge.reset(); return }
         held.push(frame)
         if (held.length > BARGE_IN.keepFrames) held.shift()
         if (!barge.frame(audio.frameLevel(frame), FRAME_MS, true)) return
