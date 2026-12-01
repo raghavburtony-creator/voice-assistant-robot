@@ -631,7 +631,7 @@ pub fn run() {
                     // Closing compact returns to the full app instead of quitting its hidden session owner.
                     api.prevent_close();
                     let app = window.app_handle();
-                    let _ = desktop_set_window_mode(app, DesktopWindowMode::Full);
+                    let _ = desktop_set_window_mode(app.clone(), DesktopWindowMode::Full);
                 }
             }
         })
