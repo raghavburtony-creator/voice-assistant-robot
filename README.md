@@ -79,6 +79,9 @@ The desktop-awareness boundary is opt-in and metadata-only: no context is sent t
 
 The movement controller stays on the monitor Otto currently occupies; it uses that monitor's work area (including non-primary monitors with negative desktop origins) and does not silently jump Otto between displays. Browser mode remains unchanged: movement returns an explicit unavailable result when the Tauri runtime is absent.
 
+The accepted E7 window-management policy (D-35) is a decision contract, not shipped behaviour yet. Once implemented, the visitor must enable the session-only desktop permission during an open conversation. Otto may then read normal-window metadata only (app, title capped at 80 characters, bounds, workspace/monitor, focus and state) and may act only on opaque ids from the latest observation and closed operation/layout lists. Focus, move, resize, minimise, maximise, restore and workspace changes are allowed while that permission is on; closing a window and launching an installed app always require native confirmation. The installed-app list may be built from bounded system and per-user `.desktop` entries, but callers pass only host-issued ids. Every window change must be verified against a fresh observation. The GNOME Shell extension is part of the trusted host boundary. Otto may read window top-edge rectangles for roaming only under the separately visible opt-in lifecycle; those rectangles contain no titles or window contents. Screenshots, OCR, keystrokes, process ids, executable paths, free-form commands and arbitrary window inputs remain outside the permission.
+
+
 ## Using it in a new project
 
 The two files you edit every time are the two config files. Their static page and command lists must match (a server test checks it).
