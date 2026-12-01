@@ -56,12 +56,27 @@ struct ActiveWindowContext { application: String, title: String }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct DesktopApplication {
+    id: String,
+    name: String,
+}
+
+#[derive(Clone)]
+struct LaunchableApplication {
+    id: String,
+    name: String,
+    desktop_id: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct DesktopContext {
     platform: &'static str,
     monitor: DesktopRect,
     otto: DesktopWindowContext,
     cursor: DesktopPoint,
     active_window: Option<ActiveWindowContext>,
+    applications: Vec<DesktopApplication>,
 }
 
 /// A closed set of desktop actions. Values are deserialized by Tauri and unknown
@@ -78,6 +93,194 @@ enum DesktopAction {
     MoveBottom,
     LaunchCalculator,
     LaunchTextEditor,
+    OpenApp,
+}
+
+
+const MAX_LAUNCHABLE_APPLICATIONS: usize = 256;
+const MAX_DESKTOP_FILES_SCANNED: usize = 8192;
+
+/// Read a key only from the [Desktop Entry] section, not from action sections.
+fn desktop_entry_value<'a>(contents: &'a str, key: &str) -> Option<&'a str> {
+    let mut in_desktop_entry = false;
+    for line in contents.lines() {
+        let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_desktop_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if in_desktop_entry {
+            if let Some((field, value)) = line.split_once('=') {
+                if field == key {
+                    return Some(value.trim());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Only visible Application entries with a non-empty Exec and a usable display name.
+fn parse_launchable_desktop_entry(contents: &str) -> Option<String> {
+    if desktop_entry_value(contents, "Type")? != "Application" {
+        return None;
+    }
+    if desktop_entry_value(contents, "Exec").map_or(true, |value| value.trim().is_empty()) {
+        return None;
+    }
+    for field in ["Hidden", "NoDisplay"] {
+        if desktop_entry_value(contents, field).is_some_and(|value| value.eq_ignore_ascii_case("true")) {
+            return None;
+        }
+    }
+    let name = desktop_entry_value(contents, "Name")?;
+    let mut decoded_name = String::new();
+    let mut characters = name.chars();
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            match characters.next() {
+                Some('n' | 'r' | 't' | 's') => decoded_name.push(' '),
+                Some('\\') => decoded_name.push('\\'),
+                Some(other) => decoded_name.push(other),
+                None => decoded_name.push('\\'),
+            }
+        } else {
+            decoded_name.push(character);
+        }
+    }
+    let safe_name: String = decoded_name.chars()
+        .filter(|character| !character.is_control())
+        .take(64)
+        .collect::<String>()
+        .trim()
+        .to_string();
+    (!safe_name.is_empty()).then_some(safe_name)
+}
+
+/// Freedesktop desktop-file ids replace path separators with hyphens.
+fn desktop_file_id_from_relative_path(relative: &std::path::Path) -> Option<String> {
+    let mut components: Vec<String> = relative.components().filter_map(|component| {
+        match component {
+            std::path::Component::Normal(value) => value.to_str().map(str::to_string),
+            _ => None,
+        }
+    }).collect();
+    let filename = components.pop()?;
+    let stem = filename.strip_suffix(".desktop")?;
+    if stem.is_empty() {
+        return None;
+    }
+    components.push(stem.to_string());
+    let desktop_id = components.join("-");
+    if desktop_id.len() > 255 || !desktop_id.chars().all(|character| {
+        character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+    }) {
+        return None;
+    }
+    Some(desktop_id)
+}
+
+/// Stable opaque id; the underlying desktop-file id remains in native memory only.
+fn opaque_application_id(desktop_id: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in desktop_id.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("app-{hash:016x}")
+}
+
+#[cfg(target_os = "linux")]
+fn discover_installed_applications() -> Vec<LaunchableApplication> {
+    use std::collections::{BTreeMap, HashSet};
+    use std::fs;
+    use std::path::PathBuf;
+
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(data_home) = std::env::var_os("XDG_DATA_HOME") {
+        roots.push(PathBuf::from(data_home).join("applications"));
+    } else if let Some(home) = std::env::var_os("HOME") {
+        roots.push(PathBuf::from(home).join(".local/share/applications"));
+    }
+    roots.push(PathBuf::from("/usr/share/applications"));
+
+    // User desktop-file ids take precedence over system ids. A hidden user entry
+    // also masks the corresponding system entry, as required by the desktop spec.
+    let mut by_id: BTreeMap<String, LaunchableApplication> = BTreeMap::new();
+    let mut seen_desktop_ids = HashSet::new();
+    let mut scanned = 0usize;
+    for root in roots {
+        let Ok(canonical_root) = fs::canonicalize(&root) else { continue };
+        let mut pending = vec![(canonical_root.clone(), 0usize)];
+        while let Some((directory, depth)) = pending.pop() {
+            let Ok(entries) = fs::read_dir(&directory) else { continue };
+            let mut paths: Vec<PathBuf> = entries.filter_map(Result::ok).map(|entry| entry.path()).collect();
+            paths.sort();
+            for path in paths {
+                if scanned >= MAX_DESKTOP_FILES_SCANNED {
+                    break;
+                }
+                let Ok(metadata) = fs::symlink_metadata(&path) else { continue };
+                if metadata.file_type().is_symlink() {
+                    continue;
+                }
+                if metadata.is_dir() {
+                    if depth < 4 {
+                        pending.push((path, depth + 1));
+                    }
+                    continue;
+                }
+                if !metadata.is_file() || path.extension().and_then(|extension| extension.to_str()) != Some("desktop") {
+                    continue;
+                }
+                scanned += 1;
+                let Ok(canonical_file) = fs::canonicalize(&path) else { continue };
+                if !canonical_file.starts_with(&canonical_root) {
+                    continue;
+                }
+                let Some(relative) = canonical_file.strip_prefix(&canonical_root).ok() else { continue };
+                let Some(desktop_id) = desktop_file_id_from_relative_path(relative) else { continue };
+                if !seen_desktop_ids.insert(desktop_id.clone()) {
+                    continue;
+                }
+                let Ok(contents) = fs::read_to_string(&canonical_file) else { continue };
+                let Some(name) = parse_launchable_desktop_entry(&contents) else { continue };
+                let id = opaque_application_id(&desktop_id);
+                by_id.insert(desktop_id.clone(), LaunchableApplication { id, name, desktop_id });
+            }
+        }
+        if scanned >= MAX_DESKTOP_FILES_SCANNED {
+            break;
+        }
+    }
+
+    let mut applications: Vec<LaunchableApplication> = by_id.into_values().collect();
+    applications.sort_by(|left, right| {
+        left.name.to_lowercase().cmp(&right.name.to_lowercase()).then(left.id.cmp(&right.id))
+    });
+    applications.truncate(MAX_LAUNCHABLE_APPLICATIONS);
+    applications
+}
+
+#[cfg(not(target_os = "linux"))]
+fn discover_installed_applications() -> Vec<LaunchableApplication> {
+    Vec::new()
+}
+
+fn launch_installed_application(application: &LaunchableApplication) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("gtk-launch")
+            .arg(&application.desktop_id)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("{} could not be launched: {error}", application.name))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = application;
+        Err("Installed-application launching is supported only on Linux.".into())
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -127,6 +330,7 @@ fn desktop_action_label(action: DesktopAction) -> &'static str {
         DesktopAction::MoveBottom => "move Otto to the bottom of the desktop",
         DesktopAction::LaunchCalculator => "launch Calculator",
         DesktopAction::LaunchTextEditor => "launch Text Editor",
+        DesktopAction::OpenApp => "launch the selected installed application",
     }
 }
 
@@ -144,10 +348,24 @@ fn desktop_status() -> DesktopStatus {
 /// Execute one allow-listed desktop action after the web UI has obtained explicit
 /// approval for that exact request. The native enum is the final argument boundary.
 #[tauri::command]
-async fn desktop_action(app: AppHandle, action: DesktopAction, request_id: String) -> DesktopActionResult {
+async fn desktop_action(app: AppHandle, action: DesktopAction, request_id: String, app_id: Option<String>) -> DesktopActionResult {
     if request_id.len() != 32 || !request_id.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()) {
         return action_result(action, false, "failed", "unavailable", "The desktop request identifier is invalid.".into());
     }
+    let application = if matches!(action, DesktopAction::OpenApp) {
+        let Some(requested_id) = app_id.as_deref() else {
+            return action_result(action, false, "failed", "unavailable", "No installed-application id was supplied.".into());
+        };
+        match discover_installed_applications().into_iter().find(|candidate| candidate.id == requested_id) {
+            Some(application) => Some(application),
+            None => return action_result(action, false, "failed", "unavailable", "That installed application is no longer available. Refresh desktop context and choose a listed app.".into()),
+        }
+    } else {
+        if app_id.is_some() {
+            return action_result(action, false, "failed", "unavailable", "An application id is valid only for the open_app action.".into());
+        }
+        None
+    };
     let window = match app.get_webview_window("main") {
         Some(window) => window,
         None => return action_result(action, false, "failed", "unavailable", "Otto's desktop window is unavailable.".into()),
@@ -155,8 +373,11 @@ async fn desktop_action(app: AppHandle, action: DesktopAction, request_id: Strin
 
     // Approval is enforced inside the native command, so a direct webview invoke
     // cannot skip the visitor's decision by bypassing the React confirmation UI.
+    let action_description = application.as_ref()
+        .map(|application| format!("launch {}", application.name))
+        .unwrap_or_else(|| desktop_action_label(action).to_string());
     let approved = app.dialog()
-        .message(format!("Allow Otto to {}?", desktop_action_label(action)))
+        .message(format!("Allow Otto to {}?", action_description))
         .title("Otto desktop action")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Cancel".into()))
@@ -214,6 +435,13 @@ async fn desktop_action(app: AppHandle, action: DesktopAction, request_id: Strin
                 Err(error) => action_result(action, false, "failed", "unavailable", error),
             }
         }
+        DesktopAction::OpenApp => match application.as_ref() {
+            Some(application) => match launch_installed_application(application) {
+                Ok(()) => action_result(action, true, "started", "process_spawned", format!("{} was dispatched to the desktop launcher. Its window has not been checked.", application.name)),
+                Err(error) => action_result(action, false, "failed", "unavailable", error),
+            },
+            None => action_result(action, false, "failed", "unavailable", "The installed application could not be resolved.".into()),
+        },
     };
     result.consent_certificate = Some(approved_certificate);
     result
@@ -381,6 +609,9 @@ fn desktop_context(app: AppHandle) -> Result<DesktopContext, String> {
         otto: DesktopWindowContext { x: position.as_ref().map(|point| point.x), y: position.as_ref().map(|point| point.y), width: size.width, height: size.height, visible },
         cursor: DesktopPoint { x: cursor.x.round() as i32, y: cursor.y.round() as i32 },
         active_window: active_window_context(),
+        applications: discover_installed_applications().into_iter()
+            .map(|application| DesktopApplication { id: application.id, name: application.name })
+            .collect(),
     })
 }
 
@@ -451,7 +682,10 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{consent_certificate, desktop_action_label, resolve_destination, DesktopAction};
+    use super::{
+        consent_certificate, desktop_action_label, desktop_file_id_from_relative_path,
+        opaque_application_id, parse_launchable_desktop_entry, resolve_destination, DesktopAction,
+    };
 
     #[test]
     fn native_consent_receipt_binds_the_request_action_and_decision() {
@@ -480,6 +714,7 @@ mod tests {
             DesktopAction::MoveBottom,
             DesktopAction::LaunchCalculator,
             DesktopAction::LaunchTextEditor,
+            DesktopAction::OpenApp,
         ];
         for action in actions {
             assert!(!desktop_action_label(action).is_empty());
@@ -506,5 +741,40 @@ mod tests {
     #[test]
     fn unknown_destination_is_rejected() {
         assert!(resolve_destination("somewhere", 0, 0, 1000, 800, 420, 640, 20).is_err());
+    }
+
+    #[test]
+    fn desktop_file_ids_normalize_nested_application_directories() {
+        assert_eq!(
+            desktop_file_id_from_relative_path(std::path::Path::new("utilities/example.desktop")).as_deref(),
+            Some("utilities-example"),
+        );
+        assert!(desktop_file_id_from_relative_path(std::path::Path::new("../outside.desktop")).is_none());
+    }
+
+    #[test]
+    fn installed_application_ids_are_stable_and_do_not_expose_desktop_file_ids() {
+        let first = opaque_application_id("org.example.Editor");
+        assert_eq!(first, opaque_application_id("org.example.Editor"));
+        assert_ne!(first, "org.example.Editor");
+        assert!(first.starts_with("app-"));
+        assert_eq!(first.len(), 20);
+    }
+
+    #[test]
+    fn desktop_entry_parser_only_returns_visible_launchable_applications() {
+        let valid = "[Desktop Entry]\nType=Application\nName=Example Editor\nExec=example-editor %F\n";
+        assert_eq!(parse_launchable_desktop_entry(valid).as_deref(), Some("Example Editor"));
+        assert_eq!(
+            parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=Example\\sEditor\nExec=example\n").as_deref(),
+            Some("Example Editor"),
+        );
+        assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Link\nName=Website\nURL=https://example.test\n").is_none());
+        assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=Hidden\nExec=hidden\nHidden=true\n").is_none());
+        assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=No command\n").is_none());
+        assert_eq!(
+            parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=Visible\nExec=visible\nNoDisplay=true\n"),
+            None,
+        );
     }
 }

@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isPage, PAGES, SHORTCUT_LABEL, type PageId } from './otto.config'
 import { Otto, createOttoEvents, createOttoGuide, registerGuideTask, useAssistantContext, type AssistantAction, type GuideTaskHandle } from './otto'
-import { executeDesktopAction, type DesktopActionReport } from './otto/desktop'
+import { executeDesktopAction, type DesktopAction, type DesktopActionReport } from './otto/desktop'
+import { findDesktopApplication } from './otto/context'
 
 function pageFromHash(): PageId {
   const id = window.location.hash.slice(1)
@@ -62,15 +63,23 @@ export default function App() {
         move_bottom: 'move Otto to the bottom of the desktop',
         launch_calculator: 'launch Calculator',
         launch_text_editor: 'launch Text Editor',
-      } as const
-      const description = labels[action.desktop_action]
+      } satisfies Record<Exclude<DesktopAction, 'open_app'>, string>
+      let appId: string | undefined
+      let description: string
+      if (action.desktop_action === 'open_app') {
+        const application = findDesktopApplication(action.app_id)
+        appId = action.app_id
+        description = application ? `launch ${application.name}` : 'launch the selected installed application'
+      } else {
+        description = labels[action.desktop_action]
+      }
       const desktopTask = events.task(`desktop-action-${Date.now()}`, {
         importance: 'normal',
         topic: 'desktop-action',
         message: `Otto is requesting permission to ${description}.`,
         data: { action: action.desktop_action },
       })
-      void executeDesktopAction(action.desktop_action, action.request_id).then(result => {
+      void executeDesktopAction(action.desktop_action, action.request_id, appId).then(result => {
         reportDesktopResult({
           request_id: action.request_id,
           action: action.desktop_action,

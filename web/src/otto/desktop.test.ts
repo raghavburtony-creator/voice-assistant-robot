@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { executeDesktopAction, getDesktopContext, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
 import { toAssistantAction } from './messages'
+import { publishContext } from './context'
 
 describe('desktop bridge in browser mode', () => {
   it('does not mistake an ordinary browser for the native runtime', () => {
@@ -38,7 +39,10 @@ describe('desktop movement events', () => {
 
 describe('desktop action bridge', () => {
   beforeEach(() => setDesktopPermissionEnabled(true))
-  afterEach(() => setDesktopPermissionEnabled(false))
+  afterEach(() => {
+    setDesktopPermissionEnabled(false)
+    publishContext('desktop_context', null)
+  })
 
   it('requires explicit desktop permission before invoking the native gateway', async () => {
     setDesktopPermissionEnabled(false)
@@ -64,6 +68,16 @@ describe('desktop action bridge', () => {
     expect(toAssistantAction({ action: 'desktop_action', desktop_action: 'move_top', request_id: 'a'.repeat(32) })).toEqual({
       action: 'desktop_action', desktop_action: 'move_top', request_id: 'a'.repeat(32),
     })
+    const appId = 'app-0123456789abcdef'
+    expect(toAssistantAction({
+      action: 'desktop_action', desktop_action: 'open_app', app_id: appId, request_id: 'a'.repeat(32),
+    }, undefined, undefined, undefined, id => id === appId)).toEqual({
+      action: 'desktop_action', desktop_action: 'open_app', app_id: appId, request_id: 'a'.repeat(32),
+    })
+    expect(toAssistantAction({
+      action: 'desktop_action', desktop_action: 'open_app', app_id: 'app-ffffffffffffffff', request_id: 'a'.repeat(32),
+    }, undefined, undefined, undefined, () => false)).toBeNull()
+    expect(toAssistantAction({ action: 'desktop_action', desktop_action: 'move_top', app_id: appId, request_id: 'a'.repeat(32) })).toBeNull()
     expect(toAssistantAction({ action: 'desktop_action', desktop_action: 'move_top' })).toBeNull()
     expect(toAssistantAction({ action: 'desktop_action', desktop_action: 'run_shell' })).toBeNull()
     expect(toAssistantAction({ action: 'desktop_action', desktop_action: 12 })).toBeNull()
@@ -83,7 +97,30 @@ describe('desktop action bridge', () => {
       ok: true, status: 'started', verification: 'process_spawned',
       consentCertificate: { requestId: 'a'.repeat(32), decision: 'approved' },
     })
-    expect(invoke).toHaveBeenCalledWith('desktop_action', { action: 'launch_calculator', requestId: 'a'.repeat(32) })
+    expect(invoke).toHaveBeenCalledWith('desktop_action', { action: 'launch_calculator', requestId: 'a'.repeat(32), appId: null })
+    delete window.__TAURI__
+  })
+
+  it('requires an app id from the current desktop inventory before native dispatch', async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      action: 'open_app', ok: true, status: 'started', verification: 'process_spawned',
+      message: 'Firefox was dispatched.',
+    })
+    window.__TAURI__ = { core: { invoke }, event: { listen: vi.fn() } } as never
+    await expect(executeDesktopAction('open_app', 'b'.repeat(32), 'app-0123456789abcdef')).resolves.toMatchObject({
+      ok: false, status: 'failed', verification: 'unavailable',
+    })
+    expect(invoke).not.toHaveBeenCalled()
+    publishContext('desktop_context', {
+      enabled: true,
+      applications: [{ id: 'app-0123456789abcdef', name: 'Firefox' }],
+    })
+    await expect(executeDesktopAction('open_app', 'b'.repeat(32), 'app-0123456789abcdef')).resolves.toMatchObject({
+      ok: true, status: 'started', verification: 'process_spawned',
+    })
+    expect(invoke).toHaveBeenCalledWith('desktop_action', {
+      action: 'open_app', requestId: 'b'.repeat(32), appId: 'app-0123456789abcdef',
+    })
     delete window.__TAURI__
   })
 
@@ -150,7 +187,7 @@ describe('desktop action bridge', () => {
       ok: true, status: 'completed', verification: 'verified',
     })
     expect(invoke).toHaveBeenNthCalledWith(1, 'desktop_context')
-    expect(invoke).toHaveBeenNthCalledWith(2, 'desktop_action', { action: 'move_left', requestId: 'd'.repeat(32) })
+    expect(invoke).toHaveBeenNthCalledWith(2, 'desktop_action', { action: 'move_left', requestId: 'd'.repeat(32), appId: null })
     expect(invoke).toHaveBeenNthCalledWith(3, 'desktop_context')
     delete window.__TAURI__
   })

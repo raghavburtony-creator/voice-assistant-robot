@@ -1,3 +1,5 @@
+import { findDesktopApplication, type DesktopApplication } from './context'
+
 /**
  * Narrow bridge between the web UI and the Tauri host.
  *
@@ -18,7 +20,7 @@ export type DesktopDestination = typeof DESKTOP_DESTINATIONS[number]
 export const DESKTOP_ACTIONS = [
   'minimize_otto', 'restore_otto',
   'move_home', 'move_left', 'move_right', 'move_top', 'move_bottom',
-  'launch_calculator', 'launch_text_editor',
+  'launch_calculator', 'launch_text_editor', 'open_app',
 ] as const
 export type DesktopAction = typeof DESKTOP_ACTIONS[number]
 
@@ -140,6 +142,8 @@ export type DesktopContext = {
   otto: { x: number | null; y: number | null; width: number; height: number; visible: boolean }
   cursor: { x: number; y: number }
   activeWindow: { application: string; title: string } | null
+  applications?: DesktopApplication[]
+  applicationsOmitted?: number
 }
 
 /** Verify a completed movement against a fresh, read-only native observation. */
@@ -177,9 +181,12 @@ export function verifyDesktopMovement(action: DesktopAction, context: DesktopCon
 }
 
 /** Execute one allow-listed action through the native permission gateway. */
-export async function executeDesktopAction(action: DesktopAction, requestId: string): Promise<DesktopActionResult> {
-  if (!(DESKTOP_ACTIONS as readonly string[]).includes(action) || !/^[0-9a-f]{32}$/.test(requestId)) {
-    return { action, ok: false, status: 'failed', verification: 'unavailable', message: 'Unsupported desktop action.' }
+export async function executeDesktopAction(action: DesktopAction, requestId: string, appId?: string): Promise<DesktopActionResult> {
+  const application = action === 'open_app' && typeof appId === 'string' ? findDesktopApplication(appId) : null
+  if (!(DESKTOP_ACTIONS as readonly string[]).includes(action)
+    || !/^[0-9a-f]{32}$/.test(requestId)
+    || (action === 'open_app' ? application === null : appId !== undefined)) {
+    return { action, ok: false, status: 'failed', verification: 'unavailable', message: 'Unsupported desktop action or unlisted application id.' }
   }
   if (!desktopPermissionEnabled) {
     return {
@@ -207,7 +214,7 @@ export async function executeDesktopAction(action: DesktopAction, requestId: str
         }
       }
     }
-    const result = await runtime.core.invoke<DesktopActionResult>('desktop_action', { action, requestId })
+    const result = await runtime.core.invoke<DesktopActionResult>('desktop_action', { action, requestId, appId: application?.id ?? null })
     consentCertificate = result.consentCertificate ?? null
     if (!result.ok || result.status !== 'completed' || result.verification !== 'native_api_completed') return result
 

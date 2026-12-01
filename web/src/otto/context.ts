@@ -18,6 +18,7 @@ const listeners = new Set<Listener>()
 export const DESTINATIONS_CONTEXT_KEY = 'destinations'
 export const DESTINATIONS_CONTEXT_FIELD = 'destinations'
 export type Destination = { id: string; label: string }
+export type DesktopApplication = { id: string; name: string }
 
 // Page data reaches the model: keep labels plain, single-line and small.
 // eslint-disable-next-line no-control-regex
@@ -35,8 +36,26 @@ const destinationContext = (data: Record<string, unknown>): Record<string, unkno
   return capList(DESTINATIONS_CONTEXT_FIELD, destinations)
 }
 
+const desktopApplicationContext = (data: Record<string, unknown>): Record<string, unknown> => {
+  const raw = data.applications
+  const applications = Array.isArray(raw) ? raw.flatMap((entry): DesktopApplication[] => {
+    if (!entry || typeof entry !== 'object') return []
+    const { id, name } = entry as { id?: unknown; name?: unknown }
+    if (typeof id !== 'string' || !/^app-[0-9a-f]{16}$/.test(id) || typeof name !== 'string') return []
+    const clean = cleanDestinationLabel(name).slice(0, 64)
+    return clean ? [{ id, name: clean }] : []
+  }) : []
+  const bounded = capList('applications', applications, 12 * 1024)
+  return {
+    ...data,
+    applications: bounded.applications ?? [],
+    ...(typeof bounded.omitted === 'number' && bounded.omitted > 0 ? { applicationsOmitted: bounded.omitted } : {}),
+  }
+}
+
 export function publishContext(key: string, data: Record<string, unknown> | null, announce?: string) {
   if (key === DESTINATIONS_CONTEXT_KEY && data !== null) data = destinationContext(data)
+  if (key === 'desktop_context' && data !== null) data = desktopApplicationContext(data)
   if (data === null) current.delete(key); else current.set(key, data)
   listeners.forEach(listener => listener({ key, data, announce }))
 }
@@ -57,6 +76,16 @@ export function findDestination(id: string): Destination | null {
   const found = entries.find(entry => entry && typeof entry === 'object' && (entry as { id?: unknown }).id === id)
   if (!found || typeof (found as { label?: unknown }).label !== 'string') return null
   return found as Destination
+}
+
+/** A launch target from the currently enabled, session-scoped desktop observation. */
+export function findDesktopApplication(id: string): DesktopApplication | null {
+  if (!/^app-[0-9a-f]{16}$/.test(id)) return null
+  const entries = current.get('desktop_context')?.applications
+  if (!Array.isArray(entries)) return null
+  const found = entries.find(entry => entry && typeof entry === 'object' && (entry as { id?: unknown }).id === id)
+  if (!found || typeof (found as { name?: unknown }).name !== 'string') return null
+  return found as DesktopApplication
 }
 
 export function currentContext(): ContextUpdate[] {
