@@ -10,7 +10,7 @@ import {
   readAnswerLength, readMicConsent, readMicTalk, saveAnswerLength, saveMicConsent, saveMicTalk,
   type AnswerLength, type MicConsent, type MicTalk,
 } from './consent'
-import { currentContext, findDestination, subscribeContext, type ContextUpdate } from './context'
+import { currentContext, findDestination, findDesktopApplication, subscribeContext, type ContextUpdate } from './context'
 import type { MouthSource } from './mouth'
 import { apiBase, ASSISTANT_NAME, BARGE_IN, COMMAND_LABELS, isPage, PAGES, VAD } from '../otto.config'
 import { BargeInGate, OpenMicGate, type DiagnosticSink, type OpenMicStep } from './speechGate'
@@ -585,7 +585,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
         case 'action':
           {
             const action = toAssistantAction(message, id => findGuideTarget(id) !== null, id => findGuideTask(id) !== null,
-              id => findDestination(id) !== null)
+              id => findDestination(id) !== null,
+              id => findDesktopApplication(id) !== null)
             if (action) {
               // Preserve the latest task progress before host navigation can unmount this interface.
               if (action.action === 'navigate') flushContext.current()
