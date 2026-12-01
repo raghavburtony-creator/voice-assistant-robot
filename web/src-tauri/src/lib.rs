@@ -352,7 +352,7 @@ async fn desktop_action(app: AppHandle, action: DesktopAction, request_id: Strin
     if request_id.len() != 32 || !request_id.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()) {
         return action_result(action, false, "failed", "unavailable", "The desktop request identifier is invalid.".into());
     }
-    let application = if action == DesktopAction::OpenApp {
+    let application = if matches!(action, DesktopAction::OpenApp) {
         let Some(requested_id) = app_id.as_deref() else {
             return action_result(action, false, "failed", "unavailable", "No installed-application id was supplied.".into());
         };
