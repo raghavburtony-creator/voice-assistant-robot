@@ -27,6 +27,7 @@ export type DesktopWindowPreferences = {
 export type CompactVoiceState = {
   status: string
   micMuted: boolean
+  micReady: boolean
   talkMode: string
   talking: boolean
   latestLine: string

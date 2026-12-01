@@ -8,11 +8,13 @@ import {
   type CompactVoiceState,
   type DesktopWindowPreferences,
 } from './desktop'
+import OttoRobot from './robot/OttoRobot'
 import './compact-window.css'
 
 const INITIAL_STATE: CompactVoiceState = {
   status: 'idle',
   micMuted: false,
+  micReady: false,
   talkMode: 'push',
   talking: false,
   latestLine: '',
@@ -76,7 +78,14 @@ export default function CompactWindow() {
 
   return <main className="compact-window">
     <header className="compact-window__header">
-      <div className="compact-window__avatar" aria-hidden="true">O</div>
+      <div className="compact-window__avatar" aria-hidden="true">
+        <span>O</span>
+        <OttoRobot
+          className="compact-window__robot"
+          pose={voice.status === 'speaking' ? 'talking' : voice.status === 'listening' ? 'listening' : voice.status === 'connecting' ? 'thinking' : 'idle'}
+          expression={voice.status === 'error' ? 'alert' : voice.status === 'connecting' ? 'searching' : voice.status === 'speaking' ? 'excited' : 'happy'}
+        />
+      </div>
       <div className="compact-window__identity">
         <h1>Otto</h1>
         <p role="status">{statusLabel(voice.status)}</p>
@@ -89,10 +98,10 @@ export default function CompactWindow() {
     </section>
 
     <section className="compact-window__controls" aria-label="Voice controls">
-      {active && voice.talkMode === 'open' && <button type="button" onClick={() => { void sendCompactCommand({ type: 'toggle_mute' }) }}>
+      {active && voice.micReady && voice.talkMode === 'open' && <button type="button" onClick={() => { void sendCompactCommand({ type: 'toggle_mute' }) }}>
         {voice.micMuted ? 'Turn microphone on' : 'Mute microphone'}
       </button>}
-      {active && voice.talkMode === 'push' && <button type="button" aria-pressed={voice.talking}
+      {active && voice.micReady && voice.talkMode === 'push' && <button type="button" aria-pressed={voice.talking}
         onClick={() => { void sendCompactCommand({ type: 'toggle_talk' }) }}>
         {voice.talking ? 'Release Talk' : 'Talk'}
       </button>}

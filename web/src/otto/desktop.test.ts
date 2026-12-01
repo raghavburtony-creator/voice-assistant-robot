@@ -39,7 +39,7 @@ describe('desktop bridge in browser mode', () => {
     expect(stateOff()).toBeUndefined()
     await expect(sendCompactCommand({ type: 'ready' })).resolves.toBeUndefined()
     await expect(publishCompactState({
-      status: 'idle', micMuted: false, talkMode: 'push', talking: false, latestLine: '',
+      status: 'idle', micMuted: false, micReady: false, talkMode: 'push', talking: false, latestLine: '',
     })).resolves.toBeUndefined()
   })
 
@@ -66,7 +66,7 @@ describe('compact window event bridge', () => {
     const emitTo = vi.fn().mockResolvedValue(undefined)
     window.__TAURI__ = { core: { invoke }, event: { listen, emitTo } } as never
 
-    const state = { status: 'listening', micMuted: false, talkMode: 'push', talking: true, latestLine: '' }
+    const state = { status: 'listening', micMuted: false, micReady: true, talkMode: 'push', talking: true, latestLine: '' }
     await publishCompactState(state)
     await sendCompactCommand({ type: 'toggle_talk' })
     expect(emitTo).toHaveBeenNthCalledWith(1, 'compact', 'otto://compact-state', state)

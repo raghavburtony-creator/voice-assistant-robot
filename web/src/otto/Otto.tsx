@@ -311,6 +311,7 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
   const compactState: CompactVoiceState = {
     status,
     micMuted: assistant.micMuted,
+    micReady: assistant.micReady,
     talkMode: assistant.talkMode,
     talking: assistant.talking,
     latestLine: line.slice(0, 240),
@@ -369,7 +370,11 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     }
     void onCompactCommand(handleCommand).then(stopListening => {
       if (disposed) stopListening()
-      else unlisten = stopListening
+      else {
+        unlisten = stopListening
+        // Whichever webview finishes loading last completes the compact-state handshake.
+        void publishCompactState(compactStateRef.current).catch(() => {})
+      }
     }).catch(() => {})
     return () => { disposed = true; unlisten?.() }
   }, [])

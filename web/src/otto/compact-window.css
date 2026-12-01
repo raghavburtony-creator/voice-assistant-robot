@@ -13,6 +13,8 @@
 }
 .compact-window__header { display: flex; align-items: center; gap: 0.8rem; }
 .compact-window__avatar {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   inline-size: 3.2rem;
@@ -24,6 +26,8 @@
   font-size: 1.5rem;
   font-weight: 750;
 }
+.compact-window__avatar > span { position: absolute; inset: 0; display: grid; place-items: center; }
+.compact-window__avatar .compact-window__robot { position: absolute; inset: 0; z-index: 1; }
 .compact-window__identity { min-width: 0; flex: 1; }
 .compact-window__identity h1 { margin: 0; font-size: 1.15rem; }
 .compact-window__identity p { margin: 0.1rem 0 0; color: var(--otto-muted); font-size: 0.85rem; }
