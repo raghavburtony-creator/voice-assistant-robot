@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
-use std::process::Command;
-use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
+use std::{fs, path::PathBuf, process::Command, time::Duration};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
+use tauri_plugin_window_state::StateFlags;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Clone, Serialize)]
@@ -94,6 +94,108 @@ fn gnome_extension_status(platform: &str, desktop: Option<&str>) -> Option<bool>
         return None;
     }
     gnome_extension_name_owned()
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum DesktopWindowMode {
+    #[default]
+    Full,
+    Compact,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct DesktopWindowPreferences {
+    mode: DesktopWindowMode,
+    compact_always_on_top: bool,
+}
+
+impl Default for DesktopWindowPreferences {
+    fn default() -> Self {
+        Self { mode: DesktopWindowMode::Full, compact_always_on_top: false }
+    }
+}
+
+fn window_preferences_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_config_dir()
+        .map(|directory| directory.join("window-preferences.json"))
+        .map_err(|error| error.to_string())
+}
+
+fn load_window_preferences(app: &AppHandle) -> DesktopWindowPreferences {
+    let Ok(path) = window_preferences_path(app) else { return DesktopWindowPreferences::default() };
+    fs::read_to_string(path).ok()
+        .and_then(|contents| serde_json::from_str(&contents).ok())
+        .unwrap_or_default()
+}
+
+fn save_window_preferences(app: &AppHandle, preferences: &DesktopWindowPreferences) -> Result<(), String> {
+    let path = window_preferences_path(app)?;
+    let directory = path.parent().ok_or_else(|| "The desktop preferences directory is unavailable.".to_string())?;
+    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let contents = serde_json::to_vec_pretty(preferences).map_err(|error| error.to_string())?;
+    fs::write(path, contents).map_err(|error| error.to_string())
+}
+
+/// Switch windows without unmounting the main webview or its live voice session.
+fn apply_window_mode(app: &AppHandle, mode: DesktopWindowMode) -> Result<(), String> {
+    let main = app.get_webview_window("main")
+        .ok_or_else(|| "Otto's full window is unavailable.".to_string())?;
+    let compact = app.get_webview_window("compact")
+        .ok_or_else(|| "Otto's compact window is unavailable.".to_string())?;
+
+    match mode {
+        DesktopWindowMode::Full => {
+            main.show().map_err(|error| error.to_string())?;
+            main.set_focus().map_err(|error| error.to_string())?;
+            compact.hide().map_err(|error| error.to_string())?;
+        }
+        DesktopWindowMode::Compact => {
+            compact.show().map_err(|error| error.to_string())?;
+            compact.set_focus().map_err(|error| error.to_string())?;
+            main.hide().map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn apply_window_preferences(app: &AppHandle) -> Result<(), String> {
+    let preferences = load_window_preferences(app);
+    let compact = app.get_webview_window("compact")
+        .ok_or_else(|| "Otto's compact window is unavailable.".to_string())?;
+    compact.set_always_on_top(preferences.compact_always_on_top)
+        .map_err(|error| error.to_string())?;
+    apply_window_mode(app, preferences.mode)
+}
+
+fn active_assistant_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("compact")
+        .filter(|window| window.is_visible().unwrap_or(false))
+        .or_else(|| app.get_webview_window("main"))
+}
+
+#[tauri::command]
+fn desktop_window_preferences(app: AppHandle) -> DesktopWindowPreferences {
+    load_window_preferences(&app)
+}
+
+#[tauri::command]
+fn desktop_set_window_mode(app: AppHandle, mode: DesktopWindowMode) -> Result<(), String> {
+    apply_window_mode(&app, mode)?;
+    let mut preferences = load_window_preferences(&app);
+    preferences.mode = mode;
+    save_window_preferences(&app, &preferences)
+}
+
+#[tauri::command]
+fn desktop_set_compact_always_on_top(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let compact = app.get_webview_window("compact")
+        .ok_or_else(|| "Otto's compact window is unavailable.".to_string())?;
+    compact.set_always_on_top(enabled).map_err(|error| error.to_string())?;
+    let mut preferences = load_window_preferences(&app);
+    preferences.compact_always_on_top = enabled;
+    save_window_preferences(&app, &preferences)
 }
 
 #[derive(Clone, Serialize)]
@@ -222,7 +324,7 @@ async fn desktop_action(app: AppHandle, action: DesktopAction, request_id: Strin
     if request_id.len() != 32 || !request_id.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()) {
         return action_result(action, false, "failed", "unavailable", "The desktop request identifier is invalid.".into());
     }
-    let window = match app.get_webview_window("main") {
+    let window = match active_assistant_window(&app) {
         Some(window) => window,
         None => return action_result(action, false, "failed", "unavailable", "Otto's desktop window is unavailable.".into()),
     };
@@ -347,7 +449,7 @@ async fn move_desktop_window_inner(app: &AppHandle, destination: String) -> Resu
         return Err("Unsupported desktop destination.".to_string());
     }
 
-    let window = app.get_webview_window("main")
+    let window = active_assistant_window(app)
         .ok_or_else(|| "Otto's desktop window is unavailable.".to_string())?;
     // Never guess another display: if the current monitor cannot be identified,
     // refuse the move rather than unexpectedly relocating Otto to the primary monitor.
@@ -436,7 +538,7 @@ fn resolve_destination(
 /// No screenshots, application contents, keystrokes, process ids or executable paths are returned.
 #[tauri::command]
 fn desktop_context(app: AppHandle) -> Result<DesktopContext, String> {
-    let window = app.get_webview_window("main")
+    let window = active_assistant_window(&app)
         .ok_or_else(|| "Otto's desktop window is unavailable.".to_string())?;
     let monitor = window.current_monitor()
         .map_err(|error| error.to_string())?
@@ -510,11 +612,28 @@ fn active_window_context() -> Option<ActiveWindowContext> { None }
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![desktop_status, desktop_context, desktop_action])
+        .plugin(tauri_plugin_window_state::Builder::new()
+            .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+            .build())
+        .invoke_handler(tauri::generate_handler![
+            desktop_status, desktop_context, desktop_action,
+            desktop_window_preferences, desktop_set_window_mode, desktop_set_compact_always_on_top
+        ])
         .setup(|app| {
-            // Informational lifecycle event only; it grants no desktop action.
+            // Restore mode/pinning here; the state plugin separately restores geometry by window label.
+            apply_window_preferences(app.handle()).map_err(std::io::Error::other)?;
             app.emit("otto://desktop-ready", DesktopStatus::current())?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "compact" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    // Closing compact returns to the full app instead of quitting its hidden session owner.
+                    api.prevent_close();
+                    let app = window.app_handle();
+                    let _ = desktop_set_window_mode(app, DesktopWindowMode::Full);
+                }
+            }
         })
         .on_page_load(|window, _payload| {
             let _ = window.emit("otto://desktop-page-loaded", ());
@@ -528,6 +647,7 @@ mod tests {
     use super::{
         consent_certificate, dbus_name_owner_reply, desktop_action_label,
         gnome_extension_status, is_gnome_desktop, resolve_destination, DesktopAction,
+        DesktopWindowMode, DesktopWindowPreferences,
     };
 
     #[test]
@@ -611,19 +731,33 @@ mod tests {
     }
 
     #[test]
-    fn main_window_uses_native_window_manager_chrome() {
+    fn full_and_compact_windows_have_separate_native_labels() {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let window = &config["app"]["windows"][0];
+        let windows = config["app"]["windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 2);
 
-        assert_eq!(window["label"], "main");
-        assert_eq!(window["decorations"], true);
-        assert_eq!(window["transparent"], false);
-        assert_eq!(window["alwaysOnTop"], false);
-        assert_eq!(window["minimizable"], true);
-        assert_eq!(window["maximizable"], true);
-        assert_eq!(window["closable"], true);
-        assert_eq!(window["skipTaskbar"], false);
+        let main = windows.iter().find(|window| window["label"] == "main").unwrap();
+        assert_eq!(main["decorations"], true);
+        assert_eq!(main["alwaysOnTop"], false);
+        assert_eq!(main["skipTaskbar"], false);
+
+        let compact = windows.iter().find(|window| window["label"] == "compact").unwrap();
+        assert_eq!(compact["url"], "index.html?window=compact");
+        assert_eq!(compact["visible"], false);
+        assert_eq!(compact["alwaysOnTop"], false);
+        assert_eq!(compact["skipTaskbar"], false);
+    }
+
+    #[test]
+    fn compact_preferences_default_to_full_and_unpinned() {
+        let preferences = DesktopWindowPreferences::default();
+        assert_eq!(preferences.mode, DesktopWindowMode::Full);
+        assert!(!preferences.compact_always_on_top);
+
+        let encoded = serde_json::to_string(&preferences).unwrap();
+        let decoded: DesktopWindowPreferences = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, preferences);
     }
 
     #[test]
@@ -632,9 +766,10 @@ mod tests {
             serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
         let permissions = capability["permissions"].as_array().unwrap();
 
-        assert_eq!(permissions.len(), 2);
+        assert_eq!(permissions.len(), 3);
         assert!(permissions.iter().any(|permission| permission == "core:event:allow-listen"));
         assert!(permissions.iter().any(|permission| permission == "core:event:allow-unlisten"));
+        assert!(permissions.iter().any(|permission| permission == "core:event:allow-emit-to"));
         assert!(permissions.iter().all(|permission| {
             !permission.as_str().unwrap_or_default().starts_with("core:window:")
         }));

@@ -36,6 +36,26 @@
         "maximizable": true,
         "closable": true,
         "skipTaskbar": false
+      },
+      {
+        "label": "compact",
+        "title": "Otto",
+        "url": "index.html?window=compact",
+        "width": 320,
+        "height": 420,
+        "minWidth": 260,
+        "minHeight": 320,
+        "center": true,
+        "visible": false,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": false,
+        "shadow": true,
+        "minimizable": true,
+        "maximizable": false,
+        "closable": true,
+        "skipTaskbar": false
       }
     ],
     "security": {

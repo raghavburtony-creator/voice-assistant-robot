@@ -57,7 +57,7 @@ cd web
 npm run desktop:build
 ```
 
-For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. In development, Vite continues to proxy `/api` to the local server. The main desktop window uses the operating system's normal decorations and taskbar entry, follows ordinary window-manager stacking, and is not always on top; it reuses the web app's React/robot implementation.
+For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. In development, Vite continues to proxy `/api` to the local server. The main desktop window uses the operating system's normal decorations and taskbar entry, follows ordinary window-manager stacking, and is not always on top; it reuses the web app's React/robot implementation. A separate compact window shows Otto and the current voice status. Switching modes hides rather than unmounts the main webview, preserving the existing voice session. The visitor may pin the compact window on top; mode, pin preference and both windows' geometry survive restarts.
 
 The native/web boundary stays intent-based:
 - the webview may query read-only runtime information with `getDesktopStatus()`, including the session type, desktop environment and (on GNOME/Linux) whether the Otto extension owns its session D-Bus name;
