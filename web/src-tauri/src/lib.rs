@@ -766,7 +766,7 @@ mod tests {
         let valid = "[Desktop Entry]\nType=Application\nName=Example Editor\nExec=example-editor %F\n";
         assert_eq!(parse_launchable_desktop_entry(valid).as_deref(), Some("Example Editor"));
         assert_eq!(
-            parse_launchable_desktop_entry("[Desktop Entry]\\nType=Application\\nName=Example\\sEditor\\nExec=example\\n").as_deref(),
+            parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=Example\\sEditor\nExec=example\n").as_deref(),
             Some("Example Editor"),
         );
         assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Link\nName=Website\nURL=https://example.test\n").is_none());
