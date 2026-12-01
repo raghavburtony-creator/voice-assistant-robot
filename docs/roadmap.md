@@ -11,13 +11,13 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 | **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Otto can take camera or screen input, with consent and a visible indicator. | none (Q-07 answered by D-21) | not scheduled |
 | **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Otto reacts to what is around the visitor, through the existing awareness vocabulary. | E3 (Q-07 answered by D-21); Q-10 answered by D-30 | not scheduled |
 | **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Otto appears in spatial or AR interfaces, using the same robot state. | A named target device/runtime and user-facing rendering and interaction requirements (D-28) | not scheduled |
-| **E7 Desktop personal assistant** ([#142](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/142)) | Otto is a normal Linux desktop app that arranges the owner's windows by voice, checks every result, and remembers the owner across restarts. Brief: [upgrade.md](../upgrade.md). | Q-11, Q-12, Q-13, Q-14 | 0.4 to 0.9 |
+| **E7 Desktop personal assistant** ([#142](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/142)) | Otto is a normal Linux desktop app that arranges the owner's windows by voice, checks every result, and remembers the owner across restarts. Brief: [upgrade.md](../upgrade.md). | D-35; Q-12, Q-13, Q-14 | 0.4 to 0.9 |
 
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
 E3 Multimodal ──► E5 Environmental intelligence (D-30)
 E6 Spatial / AR (independent; waits for a target and requirements to be specified in issue #12, per D-28)
-E7 Desktop assistant: 0.4 shell ──► 0.5 window management (Q-11) ──► 0.8 hand pointer and roaming (Q-13)
+E7 Desktop assistant: 0.4 shell ──► 0.5 window management (D-35) ──► 0.8 hand pointer and roaming (Q-13)
                       0.6 personal memory (Q-12) ──► 0.9 durable tasks, approvals and delivery (Q-14)
                       0.7 extensions and MCP (independent)
 ```

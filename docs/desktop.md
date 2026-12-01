@@ -48,7 +48,7 @@ Desktop awareness is separate from microphone consent. When enabled during a con
 
 ## Planned: Otto as a desktop personal assistant (E7)
 
-Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the remaining open decisions are Q-11 and Q-13 in [decisions.md](decisions.md). Q-12 is answered by D-32: the desktop memory identity, host-to-server binding, visitor controls and per-kind retention are decided, but implementation remains planned in #164–#166. Q-14 is answered by D-33: durable task, approval, outbox, handoff and audit state is separately consented, local-only and time-bounded, but implementation remains planned in #172–#176. D-24 and D-25 continue to bind until their respective decisions and implementations.
+Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant). Q-11 is answered by D-35, which amends D-24 and D-25; Q-13 remains open in [decisions.md](decisions.md). Q-12 is answered by D-32: the desktop memory identity, host-to-server binding, visitor controls and per-kind retention are decided, but implementation remains planned in #164–#166. Q-14 is answered by D-33: durable task, approval, outbox, handoff and audit state is separately consented, local-only and time-bounded, but implementation remains planned in #172–#176. The #158–#163 window-management implementation, the #143 roaming reader and the #144 launcher remain unshipped.
 
 ### What is wrong today
 
@@ -89,6 +89,15 @@ Taken as concepts from AnyModelBot's Electron shell and built with Tauri plugins
 AnyModelBot drives the desktop through the Cua Driver binary. On Wayland that reads windows through AT-SPI and acts only on the foreground window through XWayland, and nothing checks the result, so it is a reference for its bounded tool list, not the backend.
 
 4. **Observe → act → verify:** every action reads the state, acts, reads again and compares with what was asked, re-reads once on a mismatch, and otherwise returns a verification failure that Otto says out loud. This generalises the shipped move check (`verifyDesktopMovement`).
+
+### Consent and trust boundary (0.5; D-35)
+
+D-35 is the policy contract, not a shipped feature:
+
+- **Read:** The session-only **Share desktop context with Otto** switch (D-24) gates fresh, on-demand window observations. A snapshot contains at most 128 normal GNOME application windows and bounded monitor/workspace metadata. Each window exposes only an opaque host id, app identity, an 80-character title, frame rectangle, monitor/workspace ids and focus/minimised/maximised state. It contains no content, screenshot, process id, executable path, command line, input events or activity history; it is discarded when the switch or conversation ends.
+- **Control:** A second, separate **Allow Otto to arrange windows** switch is off by default and session-only. Sharing context does not grant control. While control is on, focus, move, resize, minimise, maximise, restore and workspace changes are allowed from the closed tool vocabulary. The host and extension accept only ids from the latest observation and re-check the live target before acting; layouts are named values, never model-supplied coordinates.
+- **Higher-risk operations:** Closing another app's window and launching an app require a fresh native OS confirmation for the exact operation every time. Launch candidates come from a host-built list of up to 256 valid installed .desktop entries; the model sends only an opaque list id, never an executable, path, URL, arguments or shell text. A launch result means process spawned, not window ready.
+- **GNOME trust boundary:** The Otto Shell extension is trusted host code on the same-user session bus, with a narrow typed D-Bus API and no Eval or generic command forwarding. The host and extension both validate consent, ids and operations. A missing extension, stale observation or failed verification denies the operation. Each mutation is observed, acted on, verified and recorded in a metadata-only audit. #143's roaming reader stays stricter: top-edge rectangles only, no titles.
 
 ### Memory on the desktop (0.6)
 
