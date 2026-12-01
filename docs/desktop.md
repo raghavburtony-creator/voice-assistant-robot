@@ -92,12 +92,41 @@ AnyModelBot drives the desktop through the Cua Driver binary. On Wayland that re
 
 ### Consent and trust boundary (0.5; D-35)
 
-D-35 is the policy contract, not a shipped feature:
+D-35 is the policy contract. WM-01 now ships the standalone GNOME Shell extension and its typed D-Bus endpoint; it is not yet connected to Otto's Tauri host, session-consent controls or voice tools:
 
 - **Read:** The session-only **Share desktop context with Otto** switch (D-24) gates fresh, on-demand window observations. A snapshot contains at most 128 normal GNOME application windows and bounded monitor/workspace metadata. Each window exposes only an opaque host id, app identity, an 80-character title, frame rectangle, monitor/workspace ids and focus/minimised/maximised state. It contains no content, screenshot, process id, executable path, command line, input events or activity history; it is discarded when the switch or conversation ends.
 - **Control:** A second, separate **Allow Otto to arrange windows** switch is off by default and session-only. Sharing context does not grant control. While control is on, focus, move, resize, minimise, maximise, restore and workspace changes are allowed from the closed tool vocabulary. The host and extension accept only ids from the latest observation and re-check the live target before acting; layouts are named values, never model-supplied coordinates.
 - **Higher-risk operations:** Closing another app's window and launching an app require a fresh native OS confirmation for the exact operation every time. Launch candidates come from a host-built list of up to 256 valid installed .desktop entries; the model sends only an opaque list id, never an executable, path, URL, arguments or shell text. A launch result means process spawned, not window ready.
 - **GNOME trust boundary:** The Otto Shell extension is trusted host code on the same-user session bus, with a narrow typed D-Bus API and no Eval or generic command forwarding. The host and extension both validate consent, ids and operations. A missing extension, stale observation or failed verification denies the operation. Each mutation is observed, acted on, verified and recorded in a metadata-only audit. #143's roaming reader stays stricter: top-edge rectangles only, no titles.
+
+### GNOME Shell bridge (WM-01)
+
+The standalone extension lives in [desktop/gnome-extension](../desktop/gnome-extension/). It targets GNOME Shell 46 and later and owns the session-bus name `io.otto.Desktop` at `/io/otto/Desktop`, interface `io.otto.Desktop`, API version 1.
+
+Install it for the current user from the repository root:
+
+```bash
+desktop/gnome-extension/scripts/install.sh
+```
+
+On Wayland, log out and back in after installing. Inspect the exported interface and version:
+
+```bash
+gdbus introspect --session --dest io.otto.Desktop --object-path /io/otto/Desktop
+gdbus call --session --dest io.otto.Desktop --object-path /io.otto/Desktop --method io.otto.Desktop.GetVersion
+gdbus call --session --dest io.otto.Desktop --object-path /io.otto/Desktop --method io.otto.Desktop.ListWindows
+```
+
+The API returns at most 128 normal application windows, title-capped at 80 Unicode code points, plus bounded monitor and workspace descriptors. Records are copied through an allow-list; no process ids, executable paths, screenshots or application contents are exposed. Window ids are opaque and are replaced on every fresh `ListWindows` call. Mutations re-check that an id still resolves to a live normal window. Move/resize coordinates are integer-bounded and must fit a monitor work area. The extension emits a debounced `WindowsChanged` signal.
+
+`Close` is deliberately fail-closed for now: D-35 requires a fresh native confirmation for each close, and the native confirmation-ticket bridge is a later slice. This WM-01 endpoint is not yet called by Otto's voice assistant; the Tauri client, session-scoped consent checks, server/browser tools and observe → act → verify integration remain follow-up work (#159–#163). The install script enables the extension; remove it with `desktop/gnome-extension/scripts/uninstall.sh`.
+
+Run the pure serializer and protocol tests from `web/`:
+
+```bash
+npm run test:gnome-extension
+npm run check:gnome-extension
+```
 
 ### Memory on the desktop (0.6)
 
@@ -113,4 +142,4 @@ D-33 answers Q-14. A separate desktop setting, off by default, governs persisten
 - If `desktop:build` cannot find native build tools, install the platform's Rust/Tauri prerequisites and retry.
 - If the packaged application starts but cannot reach Otto, check `VITE_API_URL` and the server's network accessibility.
 - Browser mode does not require Tauri and remains supported through the normal Vite commands.
-- **Planned (E7):** if window management reports the extension as missing, install and enable it, then log out and in again. `gnome-extensions list --enabled` shows whether GNOME has loaded it.
+- If the WM-01 D-Bus name is missing, run the install script, log out and back in on Wayland, then check `gnome-extensions list --enabled` and `gdbus introspect --session --dest io.otto.Desktop --object-path /io/otto/Desktop`.
