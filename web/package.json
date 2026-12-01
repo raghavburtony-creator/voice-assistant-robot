@@ -15,7 +15,9 @@
     "desktop:test": "cargo test --manifest-path src-tauri/Cargo.toml",
     "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",
     "desktop:dev": "npx --yes @tauri-apps/cli@^2 dev",
-    "desktop:build": "npx --yes @tauri-apps/cli@^2 build"
+    "desktop:build": "npx --yes @tauri-apps/cli@^2 build",
+    "test:gnome-extension": "node --test ../desktop/gnome-extension/test/*.test.mjs",
+    "check:gnome-extension": "node --check ../desktop/gnome-extension/extension/extension.js && node --check ../desktop/gnome-extension/extension/service.js && node --check ../desktop/gnome-extension/extension/metadata.js && node --check ../desktop/gnome-extension/extension/protocol.js && bash -n ../desktop/gnome-extension/scripts/install.sh ../desktop/gnome-extension/scripts/uninstall.sh"
   },
   "dependencies": {
     "react": "^19",

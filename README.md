@@ -57,7 +57,7 @@ cd web
 npm run desktop:build
 ```
 
-For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. In development, Vite continues to proxy `/api` to the local server. The desktop window is transparent, frameless and always on top; it reuses the web app's React/robot implementation.
+For a packaged desktop build, set `VITE_API_URL` to the reachable Otto server origin before building (for example, `https://otto-api.example.com`). See [`docs/desktop.md`](docs/desktop.md) for native checks, CI packaging and troubleshooting. On GNOME Shell 46+, the standalone WM-01 window bridge can be installed for the current user with `desktop/gnome-extension/scripts/install.sh`; Wayland requires logging out and back in after installation. In development, Vite continues to proxy `/api` to the local server. The desktop window is transparent, frameless and always on top; it reuses the web app's React/robot implementation.
 
 The native/web boundary stays intent-based:
 - the webview may query read-only runtime information with `getDesktopStatus()`;
@@ -74,7 +74,7 @@ The native/web boundary stays intent-based:
 - application launching is limited to Calculator and Text Editor, using fixed platform-specific executable/app identifiers and no caller-supplied arguments;
 - results distinguish verified window state, native movement completion and process spawn; after a movement completes, the bridge takes a fresh metadata-only observation and reports success only when Otto's position matches the requested destination; if the first observation does not match, it retries that read-only observation once (never the action), then reports a verification failure if the second observation still does not match. Launching a process is not reported as proof that its window is ready;
 - no arbitrary shell, filesystem, input automation, arbitrary application, URL, path, argument or general window-control command is exposed.
-- E7 cross-application window management is planned, not shipped (D-35): on GNOME it will expose only bounded window metadata during an opted-in conversation, require a separate session-only control switch for mutations, allow only the closed low-risk layout/focus operations under that switch, and keep close and app launch behind a fresh native confirmation. App launch choices will be host-discovered .desktop ids, never model-supplied commands.
+- WM-01 now provides a separately installed GNOME Shell extension with the versioned `io.otto.Desktop` session-bus API, bounded metadata and checked window operations. The Tauri client, session-consent enforcement, server/browser tools and observe → act → verify voice integration remain unshipped (#159–#163). D-35 still requires a separate session-only control switch and a fresh native confirmation for each close or app launch; the extension's `Close` method currently fails closed until that confirmation bridge exists.
 
 The desktop-awareness boundary is opt-in and metadata-only: no context is sent to the ADK unless the visitor enables the switch in the panel. The switch resets at the end of each conversation. Active-window metadata is currently available on Windows; other platforms report it as unavailable.
 

@@ -1,0 +1,8 @@
+{
+  "uuid": "otto-desktop@otto.local",
+  "name": "Otto Desktop Bridge",
+  "description": "A bounded, metadata-only window bridge for Otto over the GNOME session bus.",
+  "version": 1,
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "url": "https://github.com/raghavburtony-creator/voice-assistant-robot"
+}

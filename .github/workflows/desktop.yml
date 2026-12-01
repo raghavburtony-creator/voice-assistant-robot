@@ -2,10 +2,10 @@ name: Desktop
 
 on:
   pull_request:
-    paths: ['web/**', '.github/workflows/desktop.yml']
+    paths: ['web/**', 'desktop/gnome-extension/**', '.github/workflows/desktop.yml']
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/desktop.yml']
+    paths: ['web/**', 'desktop/gnome-extension/**', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
@@ -21,6 +21,8 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
       - run: npm test
+      - run: npm run test:gnome-extension
+      - run: npm run check:gnome-extension
       - run: npm run build
 
   native:
