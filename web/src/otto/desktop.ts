@@ -18,6 +18,28 @@ export type DesktopStatus = {
   gnomeExtensionAvailable: boolean | null
 }
 
+export type DesktopWindowMode = 'full' | 'compact'
+export type DesktopWindowPreferences = {
+  mode: DesktopWindowMode
+  compactAlwaysOnTop: boolean
+}
+
+export type CompactVoiceState = {
+  status: string
+  micMuted: boolean
+  talkMode: string
+  talking: boolean
+  latestLine: string
+}
+
+export type CompactCommand =
+  | { type: 'ready' }
+  | { type: 'show_full' }
+  | { type: 'toggle_mute' }
+  | { type: 'toggle_talk' }
+  | { type: 'stop' }
+  | { type: 'stop_speaking' }
+
 export const DESKTOP_DESTINATIONS = ['home', 'desktop-left', 'desktop-right', 'top', 'bottom'] as const
 export type DesktopDestination = typeof DESKTOP_DESTINATIONS[number]
 
@@ -77,6 +99,7 @@ type TauriHost = {
   }
   event: {
     listen<T>(event: string, handler: (event: DesktopEvent<T>) => void): Promise<Unlisten>
+    emitTo?<T>(target: string, event: string, payload?: T): Promise<void>
   }
 }
 
@@ -111,6 +134,55 @@ export async function getDesktopStatus(): Promise<DesktopStatus | null> {
   const runtime = host()
   if (!runtime) return null
   return runtime.core.invoke<DesktopStatus>('desktop_status')
+}
+
+/** Read mode and visitor-owned pin preferences from the native host. */
+export async function getDesktopWindowPreferences(): Promise<DesktopWindowPreferences | null> {
+  const runtime = host()
+  if (!runtime) return null
+  return runtime.core.invoke<DesktopWindowPreferences>('desktop_window_preferences')
+}
+
+/** Switch windows without unmounting the voice-session owner. */
+export async function setDesktopWindowMode(mode: DesktopWindowMode): Promise<void> {
+  const runtime = host()
+  if (!runtime) throw new Error('Window modes are only available in the Otto desktop app.')
+  await runtime.core.invoke<void>('desktop_set_window_mode', { mode })
+}
+
+/** Pinning is a visitor setting applied by the native host, not an assistant action. */
+export async function setCompactAlwaysOnTop(enabled: boolean): Promise<void> {
+  const runtime = host()
+  if (!runtime) throw new Error('The compact window is only available in the Otto desktop app.')
+  await runtime.core.invoke<void>('desktop_set_compact_always_on_top', { enabled })
+}
+
+/** Receive fixed commands in the main webview, which owns the live voice session. */
+export async function onCompactCommand(handler: (command: CompactCommand) => void): Promise<Unlisten> {
+  const runtime = host()
+  if (!runtime) return () => undefined
+  return runtime.event.listen<CompactCommand>('otto://compact-command', event => handler(event.payload))
+}
+
+/** Receive a small, display-only voice status snapshot in the compact webview. */
+export async function onCompactState(handler: (state: CompactVoiceState) => void): Promise<Unlisten> {
+  const runtime = host()
+  if (!runtime) return () => undefined
+  return runtime.event.listen<CompactVoiceState>('otto://compact-state', event => handler(event.payload))
+}
+
+/** Send one allow-listed control from compact to the main webview. */
+export async function sendCompactCommand(command: CompactCommand): Promise<void> {
+  const runtime = host()
+  if (!runtime?.event.emitTo) return
+  await runtime.event.emitTo('main', 'otto://compact-command', command)
+}
+
+/** Publish status only; the visitor transcript and audio are never mirrored. */
+export async function publishCompactState(state: CompactVoiceState): Promise<void> {
+  const runtime = host()
+  if (!runtime?.event.emitTo) return
+  await runtime.event.emitTo('compact', 'otto://compact-state', state)
 }
 
 /** Subscribe to native movement lifecycle events. */

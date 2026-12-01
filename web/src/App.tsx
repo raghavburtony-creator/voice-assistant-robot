@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isPage, PAGES, SHORTCUT_LABEL, type PageId } from './otto.config'
 import { Otto, createOttoEvents, createOttoGuide, registerGuideTask, useAssistantContext, type AssistantAction, type GuideTaskHandle } from './otto'
-import { executeDesktopAction, type DesktopActionReport } from './otto/desktop'
+import { executeDesktopAction, isDesktopRuntime, setDesktopWindowMode, type DesktopActionReport } from './otto/desktop'
 
 function pageFromHash(): PageId {
   const id = window.location.hash.slice(1)
@@ -133,6 +133,9 @@ export default function App() {
   return <>
     <header className="app-header">
       <strong>Otto voice kit</strong>
+      {isDesktopRuntime() && <button type="button" className="otto-btn otto-btn--tonal" onClick={() => { void setDesktopWindowMode('compact') }}>
+        Compact mode
+      </button>}
       <nav aria-label="Pages" data-otto-target="nav" data-otto-label="the Pages menu" data-otto-description="Switches between Home, Features and About.">
         {PAGES.map(item => <a key={item.id} href={`#${item.id}`} aria-current={item.id === page ? 'page' : undefined}>{item.title}</a>)}
       </nav>

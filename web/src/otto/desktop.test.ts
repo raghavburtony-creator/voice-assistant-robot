@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { executeDesktopAction, getDesktopContext, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
+import { executeDesktopAction, getDesktopContext, getDesktopStatus, getDesktopWindowPreferences, isDesktopPermissionEnabled, isDesktopRuntime, onCompactCommand, onCompactState, onDesktopError, onDesktopMovement, onDesktopReady, publishCompactState, sendCompactCommand, setCompactAlwaysOnTop, setDesktopPermissionEnabled, setDesktopWindowMode, verifyDesktopMovement } from './desktop'
 import { toAssistantAction } from './messages'
 
 describe('desktop bridge in browser mode', () => {
@@ -27,6 +27,20 @@ describe('desktop bridge in browser mode', () => {
     await expect(getDesktopStatus()).resolves.toEqual(status)
     expect(invoke).toHaveBeenCalledWith('desktop_status')
     delete window.__TAURI__
+  })
+
+  it('keeps compact-window helpers inert in browser mode', async () => {
+    await expect(getDesktopWindowPreferences()).resolves.toBeNull()
+    await expect(setDesktopWindowMode('compact')).rejects.toThrow('desktop app')
+    await expect(setCompactAlwaysOnTop(true)).rejects.toThrow('desktop app')
+    const commandOff = await onCompactCommand(() => undefined)
+    const stateOff = await onCompactState(() => undefined)
+    expect(commandOff()).toBeUndefined()
+    expect(stateOff()).toBeUndefined()
+    await expect(sendCompactCommand({ type: 'ready' })).resolves.toBeUndefined()
+    await expect(publishCompactState({
+      status: 'idle', micMuted: false, talkMode: 'push', talking: false, latestLine: '',
+    })).resolves.toBeUndefined()
   })
 
   it('makes lifecycle and error subscriptions safe no-ops in browser mode', async () => {
