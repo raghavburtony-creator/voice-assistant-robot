@@ -48,12 +48,12 @@ Desktop awareness is separate from microphone consent. When enabled during a con
 
 ## Planned: Otto as a desktop personal assistant (E7)
 
-Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the remaining open decisions are Q-11 and Q-13 in [decisions.md](decisions.md). Q-12 is answered by D-32: the desktop memory identity, host-to-server binding, visitor controls and per-kind retention are decided, but implementation remains planned in #164–#166. Q-14 is answered by D-33: durable task, approval, outbox, handoff and audit state is separately consented, local-only and time-bounded, but implementation remains planned in #172–#176. D-24 and D-25 continue to bind until their respective decisions and implementations.
+Planned work, not shipped behaviour. The brief is [upgrade.md](../upgrade.md); the slices and milestones are in [roadmap.md](roadmap.md#e7-desktop-personal-assistant), and the remaining open decision is Q-13 in [decisions.md](decisions.md). Q-11 is answered by D-35, which defines the separate desktop-control permission, GNOME extension trust boundary and ALLOW/ASK/DENY tiers. The extension, window tools, roaming geometry and dynamic app discovery remain implementation work; current shipped behaviour is unchanged. Q-12 is answered by D-32 and Q-14 by D-33; their implementation slices remain planned in #164–#167 and #172–#176.
 
 ### What is wrong today
 
 - **Window behaviour.** `tauri.conf.json` makes one 420×640 window with `alwaysOnTop: true` and `decorations: false`, and nothing in the app draws a title bar, a drag region or minimise, maximise and close buttons. Otto floats over every application instead of behaving like one.
-- **No view of other windows.** The host can act only on Otto's own window, and reads the foreground window on Windows only. On Linux, desktop awareness reports the monitor, Otto's window and the cursor.
+- **No view of other windows yet.** The shipped host still acts only on Otto's own window, and reads the foreground window on Windows only. On Linux, desktop awareness reports the monitor, Otto's window and the cursor. D-35 now defines the opt-in GNOME window observation/control contract; the extension and its tools are not shipped.
 - **Wayland position.** GNOME Wayland does not give a client its own window position, so `otto.x`/`otto.y` are null and move verification in `desktop.ts` cannot pass there.
 
 ### Window model (0.4)
@@ -80,6 +80,10 @@ Taken as concepts from AnyModelBot's Electron shell and built with Tauri plugins
 | Wayland (the default) | Only through the Otto GNOME Shell extension. X11 tools (`xdotool`, `wmctrl`) see XWayland clients only, `org.gnome.Shell.Eval` is disabled, and `org.gnome.Shell.Introspect` is read-only and allow-listed. |
 | Xorg ("Zorin OS on Xorg" at login) | Through the same extension. No second backend is planned. |
 | Other desktops (KDE, wlroots), Windows, macOS | Not planned for E7; the shell (0.4) must not regress there. |
+
+### Window management decision boundary (D-35; implementation planned)
+
+Q-11 is answered, but this is not shipped functionality. The visitor must separately enable **Control desktop** (default off, conversation-scoped) before Otto can list or arrange normal GNOME windows. The existing **Share desktop context** permission remains read-only. Focus and layout changes are ALLOW only while desktop control is enabled; closing a window or opening an installed app still asks in a native dialog; unregistered actions are denied. Roaming uses its own default-off opt-in and receives window-edge rectangles only. The GNOME extension is the only shell-level authority on Wayland and Xorg; without it, the tools report unavailable rather than falling back to blind X11 automation. See D-35 for the complete metadata, app-id, verification and audit limits.
 
 ### Window management architecture (0.5)
 

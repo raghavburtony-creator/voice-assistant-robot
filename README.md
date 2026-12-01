@@ -79,6 +79,8 @@ The desktop-awareness boundary is opt-in and metadata-only: no context is sent t
 
 The movement controller stays on the monitor Otto currently occupies; it uses that monitor's work area (including non-primary monitors with negative desktop origins) and does not silently jump Otto between displays. Browser mode remains unchanged: movement returns an explicit unavailable result when the Tauri runtime is absent.
 
+**Planned GNOME window control (D-35; not shipped):** the roadmap allows a separate, default-off Control desktop permission for bounded GNOME window metadata and ALLOW-tier layout actions. Closing a window or launching an installed app still asks in a native dialog. Roaming has its own opt-in and may read only window-edge geometry. The GNOME extension, window tools and installed-app discovery remain future implementation work; this decision does not add those capabilities to the current desktop build.
+
 ## Using it in a new project
 
 The two files you edit every time are the two config files. Their static page and command lists must match (a server test checks it).

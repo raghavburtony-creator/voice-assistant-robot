@@ -11,13 +11,13 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 | **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Otto can take camera or screen input, with consent and a visible indicator. | none (Q-07 answered by D-21) | not scheduled |
 | **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Otto reacts to what is around the visitor, through the existing awareness vocabulary. | E3 (Q-07 answered by D-21); Q-10 answered by D-30 | not scheduled |
 | **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Otto appears in spatial or AR interfaces, using the same robot state. | A named target device/runtime and user-facing rendering and interaction requirements (D-28) | not scheduled |
-| **E7 Desktop personal assistant** ([#142](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/142)) | Otto is a normal Linux desktop app that arranges the owner's windows by voice, checks every result, and remembers the owner across restarts. Brief: [upgrade.md](../upgrade.md). | Q-11, Q-12, Q-13, Q-14 | 0.4 to 0.9 |
+| **E7 Desktop personal assistant** ([#142](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/142)) | Otto is a normal Linux desktop app that arranges the owner's windows by voice, checks every result, and remembers the owner across restarts. Brief: [upgrade.md](../upgrade.md). | D-32, D-33, D-35, Q-13 | 0.4 to 0.9 |
 
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
 E3 Multimodal ──► E5 Environmental intelligence (D-30)
 E6 Spatial / AR (independent; waits for a target and requirements to be specified in issue #12, per D-28)
-E7 Desktop assistant: 0.4 shell ──► 0.5 window management (Q-11) ──► 0.8 hand pointer and roaming (Q-13)
+E7 Desktop assistant: 0.4 shell ──► 0.5 window management (D-35) ──► 0.8 hand pointer and roaming (Q-13)
                       0.6 personal memory (Q-12) ──► 0.9 durable tasks, approvals and delivery (Q-14)
                       0.7 extensions and MCP (independent)
 ```
@@ -87,17 +87,17 @@ Milestones 0.4, 0.5 and 0.6 together are the brief's "first milestone": a workin
 | **SHELL-03** ([#156](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/156)) | The panel states the session (Wayland or Xorg), whether the Otto GNOME extension is present, and which desktop features are available | SHELL-01 | D-06, D-24 |
 | **SHELL-04** ([#157](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/157)) | A desktop app lifecycle: one instance (a second launch focuses the first), a tray icon with show, hide, quit and a badge for pending items, close-to-tray and start-at-login as settings that start off (the AnyModelBot Electron shell, through Tauri plugins) | SHELL-01 | D-06, D-08 |
 
-### 0.5 Window management, observe → act → verify (blocked by Q-11)
+### 0.5 Window management, observe → act → verify (Q-11 answered by D-35)
 
 | Slice | Outcome | Blocked by | Decisions |
 |---|---|---|---|
-| **WM-01** ([#158](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/158)) | Otto's own GNOME Shell extension exposes windows, monitors and workspaces, and the window operations, on the session D-Bus; install and enable script | Q-11 | D-24, D-25 |
+| **WM-01** ([#158](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/158)) | Otto's own GNOME Shell extension exposes windows, monitors and workspaces, and the window operations, on the session D-Bus; install and enable script | none | D-24, D-25, D-35 |
 | **WM-02** ([#159](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/159)) | The Tauri host reads `DesktopState` through the extension (zbus) and reports what changed since the last observation; Otto's own position is known on Wayland | WM-01 | D-24 |
 | **WM-03** ([#160](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/160)) | Checked tools `desktop_observe` and `desktop_window` (closed kind, an opaque window id from the latest observation, a closed layout vocabulary), checked again in the browser; protocol on both ends and in the lab's fake server | WM-02 | D-02, D-19, D-22 |
 | **WM-04** ([#161](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/161)) | Desktop actions get ALLOW / ASK / DENY tiers in `policy.py`; ASK approvals are bound to the action's arguments and expire; the audit survives the session | WM-03 | D-22, D-25 |
 | **WM-05** ([#162](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/162)) | Every window action re-observes and compares the result, re-observes once more on a mismatch, and reports a verification failure instead of success | WM-03 | D-22 |
 | **WM-06** ([#163](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/163)) | Pure layout geometry (left or right half, beside another window, maximise, workspace n) in a core file with tests; the "Move VS Code to the left" voice flow checked on the owner's Zorin machine | WM-03, WM-05 | D-13 |
-| [#144](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/144) | Open any installed application from the `.desktop` list, with native confirmation | Q-11 | D-02, D-25 |
+| [#144](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/144) | Open any installed application from the `.desktop` list, with native confirmation | none | D-02, D-25, D-35 |
 
 ### 0.6 Personal memory (blocked by Q-12)
 
@@ -120,7 +120,7 @@ Milestones 0.4, 0.5 and 0.6 together are the brief's "first milestone": a workin
 | Slice | Outcome | Blocked by | Decisions |
 |---|---|---|---|
 | **HAND-01** ([#170](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/170)) | In the desktop app, hand control moves a pointer and pinch-drags a window through the checked desktop actions | Q-13, WM-05 | D-31 |
-| [#143](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/143) | Otto walks along the screen and window top edges, using `DesktopState` | Q-11, WM-02 | D-07, D-24 |
+| [#143](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/143) | Otto walks along the screen and window top edges, using `DesktopState` | WM-02 | D-07, D-24, D-35 |
 
 ### 0.9 Durable tasks, approvals and delivery (blocked by Q-14)
 
