@@ -27,7 +27,7 @@ import { useOwnStage } from './movement/useStage'
 import OttoDock from './OttoDock'
 import type { IdleControls } from './OttoStage'
 import { clearPageContext, publishContext } from './context'
-import { getDesktopContext, isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
+import { getDesktopContext, isDesktopRuntime, onCompactCommand, publishCompactState, setDesktopPermissionEnabled, setDesktopWindowMode, type CompactCommand, type CompactVoiceState } from './desktop'
 import { capList } from './contextBudget'
 import type { IdleState } from './idle'
 import type { RobotExpression } from './robot/robot'
@@ -308,6 +308,19 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
 
   /** What Otto is saying now, for the robot to mouth: the spoken channel only (no URLs, code or markdown in the bubble). */
   const line = status === 'speaking' ? toSpoken([...transcript].reverse().find(entry => entry.role === 'assistant')?.text ?? '') : ''
+  const compactState: CompactVoiceState = {
+    status,
+    micMuted: assistant.micMuted,
+    micReady: assistant.micReady,
+    talkMode: assistant.talkMode,
+    talking: assistant.talking,
+    latestLine: line.slice(0, 240),
+  }
+  const compactStateRef = useRef(compactState)
+  compactStateRef.current = compactState
+  useEffect(() => {
+    void publishCompactState(compactState).catch(() => {})
+  }, [status, assistant.micMuted, assistant.talkMode, assistant.talking, line])
 
   const openPanel = useCallback(() => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -325,6 +338,46 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     setOpen(false)
     opener.current?.focus()
   }, [stop])
+
+  const compactActionsRef = useRef<{ assistant: typeof assistant; openPanel: () => void } | null>(null)
+  compactActionsRef.current = { assistant, openPanel }
+  useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    const handleCommand = (command: CompactCommand) => {
+      const current = compactActionsRef.current
+      if (!current) return
+      switch (command.type) {
+        case 'ready':
+          void publishCompactState(compactStateRef.current).catch(() => {})
+          break
+        case 'show_full':
+          void setDesktopWindowMode('full').then(() => current.openPanel()).catch(() => {})
+          break
+        case 'toggle_mute':
+          current.assistant.toggleMute()
+          break
+        case 'toggle_talk':
+          current.assistant.toggleTalk()
+          break
+        case 'stop':
+          current.assistant.stop()
+          break
+        case 'stop_speaking':
+          current.assistant.stopSpeaking()
+          break
+      }
+    }
+    void onCompactCommand(handleCommand).then(stopListening => {
+      if (disposed) stopListening()
+      else {
+        unlisten = stopListening
+        // Whichever webview finishes loading last completes the compact-state handshake.
+        void publishCompactState(compactStateRef.current).catch(() => {})
+      }
+    }).catch(() => {})
+    return () => { disposed = true; unlisten?.() }
+  }, [])
 
   // "Hey Otto" (opt-in): opens the panel and starts talking. Words said after the phrase are asked once connected.
   const [wakeOn, setWakeOn] = useWakeSetting()

@@ -60,7 +60,7 @@ Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](.
 
 ### What is wrong today
 
-- **Window behaviour.** SHELL-01 now gives the main 420×640 window native OS decorations, a normal taskbar entry and window-manager stacking; it is resizable and not always on top. Compact mode and saved window geometry remain planned in SHELL-02.
+- **Window behaviour.** SHELL-01 gives the main 420×640 window native OS decorations, a normal taskbar entry and window-manager stacking. SHELL-02 adds the compact companion window; its pin, selected mode and each window's geometry are persisted. The full webview remains alive while hidden so an active voice session survives the switch.
 - **No view of other windows.** The host can act only on Otto's own window, and reads the foreground window on Windows only. On Linux, desktop awareness reports the monitor, Otto's window and the cursor.
 - **Wayland position.** GNOME Wayland does not give a client its own window position, so `otto.x`/`otto.y` are null and move verification in `desktop.ts` cannot pass there.
 
@@ -69,9 +69,11 @@ Remaining E7 work is planned, not shipped behaviour. The brief is [upgrade.md](.
 | Mode | Behaviour |
 |---|---|
 | Full (SHELL-01) | A normal OS-decorated application window with a taskbar entry and standard minimise, maximise, restore and close controls. It follows normal window-manager stacking and is not always on top. |
-| Compact | A small second window with Otto and the voice controls. The visitor may pin it on top; the model can't. |
+| Compact | A small second window with Otto's status, the current spoken line and controls for the existing session. The visitor may pin it on top; the model can't. The main webview remains mounted and hidden while compact is selected. |
 
-The native title bar and its controls are owned by the operating system, so the webview is not granted `core:window` permissions. Size, position and mode persistence is still planned.
+The native title bar and its controls are owned by the operating system, so the webview is not granted `core:window` permissions. Compact mode uses a second Tauri webview; the main webview remains mounted but hidden as the sole owner of the voice session. A narrow event contract mirrors only current voice status and sends fixed visitor controls back to the owner, so changing windows does not tear down an active conversation. The host stores the selected mode and compact pin preference in its app-config directory. `tauri-plugin-window-state` persists each window's size and position; visibility is deliberately excluded because the saved mode decides which window to show.
+
+The selected window mode and compact pin preference are stored under the desktop app's config directory. Window geometry is stored separately by `tauri-plugin-window-state`; visibility is intentionally excluded so a stale hidden state cannot strand the app.
 
 ### App lifecycle (0.4, SHELL-04)
 

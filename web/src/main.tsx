@@ -1,10 +1,18 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App'
+
+const App = lazy(() => import('./App'))
+const CompactWindow = lazy(() => import('./otto/CompactWindow'))
 import './app.css'
 import './tailwind.css'
 import { isDesktopRuntime } from './otto/desktop'
 
-if (isDesktopRuntime()) document.documentElement.dataset.desktop = 'true'
+const compactWindow = new URLSearchParams(window.location.search).get('window') === 'compact'
+if (isDesktopRuntime()) {
+  document.documentElement.dataset.desktop = 'true'
+  document.documentElement.dataset.desktopWindow = compactWindow ? 'compact' : 'full'
+}
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')!).render(
+  <StrictMode><Suspense fallback={null}>{compactWindow ? <CompactWindow /> : <App />}</Suspense></StrictMode>,
+)

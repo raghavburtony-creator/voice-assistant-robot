@@ -3,10 +3,12 @@
   "identifier": "default",
   "description": "Default permissions for Otto's desktop webview.",
   "windows": [
-    "main"
+    "main",
+    "compact"
   ],
   "permissions": [
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "core:event:allow-emit-to"
   ]
 }

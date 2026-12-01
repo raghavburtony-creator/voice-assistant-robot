@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { executeDesktopAction, getDesktopContext, getDesktopStatus, isDesktopPermissionEnabled, isDesktopRuntime, onDesktopError, onDesktopMovement, onDesktopReady, setDesktopPermissionEnabled, verifyDesktopMovement } from './desktop'
+import { executeDesktopAction, getDesktopContext, getDesktopStatus, getDesktopWindowPreferences, isDesktopPermissionEnabled, isDesktopRuntime, onCompactCommand, onCompactState, onDesktopError, onDesktopMovement, onDesktopReady, publishCompactState, sendCompactCommand, setCompactAlwaysOnTop, setDesktopPermissionEnabled, setDesktopWindowMode, verifyDesktopMovement } from './desktop'
 import { toAssistantAction } from './messages'
 
 describe('desktop bridge in browser mode', () => {
@@ -29,6 +29,20 @@ describe('desktop bridge in browser mode', () => {
     delete window.__TAURI__
   })
 
+  it('keeps compact-window helpers inert in browser mode', async () => {
+    await expect(getDesktopWindowPreferences()).resolves.toBeNull()
+    await expect(setDesktopWindowMode('compact')).rejects.toThrow('desktop app')
+    await expect(setCompactAlwaysOnTop(true)).rejects.toThrow('desktop app')
+    const commandOff = await onCompactCommand(() => undefined)
+    const stateOff = await onCompactState(() => undefined)
+    expect(commandOff()).toBeUndefined()
+    expect(stateOff()).toBeUndefined()
+    await expect(sendCompactCommand({ type: 'ready' })).resolves.toBeUndefined()
+    await expect(publishCompactState({
+      status: 'idle', micMuted: false, micReady: false, talkMode: 'push', talking: false, latestLine: '',
+    })).resolves.toBeUndefined()
+  })
+
   it('makes lifecycle and error subscriptions safe no-ops in browser mode', async () => {
     const ready = await onDesktopReady(() => {
       throw new Error('browser mode must not emit desktop lifecycle events')
@@ -39,6 +53,39 @@ describe('desktop bridge in browser mode', () => {
 
     expect(ready()).toBeUndefined()
     expect(error()).toBeUndefined()
+  })
+})
+
+describe('compact window event bridge', () => {
+  it('sends compact state and visitor controls to their owning webviews', async () => {
+    const invoke = vi.fn().mockImplementation(async (command: string) => {
+      if (command === 'desktop_window_preferences') return { mode: 'compact', compactAlwaysOnTop: false }
+      return undefined
+    })
+    const listen = vi.fn().mockResolvedValue(() => undefined)
+    const emitTo = vi.fn().mockResolvedValue(undefined)
+    window.__TAURI__ = { core: { invoke }, event: { listen, emitTo } } as never
+
+    const state = { status: 'listening', micMuted: false, micReady: true, talkMode: 'push', talking: true, latestLine: '' }
+    await publishCompactState(state)
+    await sendCompactCommand({ type: 'toggle_talk' })
+    expect(emitTo).toHaveBeenNthCalledWith(1, 'compact', 'otto://compact-state', state)
+    expect(emitTo).toHaveBeenNthCalledWith(2, 'main', 'otto://compact-command', { type: 'toggle_talk' })
+
+    const stopCommand = await onCompactCommand(() => undefined)
+    const stopState = await onCompactState(() => undefined)
+    expect(listen).toHaveBeenCalledWith('otto://compact-command', expect.any(Function))
+    expect(listen).toHaveBeenCalledWith('otto://compact-state', expect.any(Function))
+    expect(stopCommand()).toBeUndefined()
+    expect(stopState()).toBeUndefined()
+
+    await expect(getDesktopWindowPreferences()).resolves.toEqual({ mode: 'compact', compactAlwaysOnTop: false })
+    await setDesktopWindowMode('full')
+    await setCompactAlwaysOnTop(true)
+    expect(invoke).toHaveBeenNthCalledWith(1, 'desktop_window_preferences')
+    expect(invoke).toHaveBeenNthCalledWith(2, 'desktop_set_window_mode', { mode: 'full' })
+    expect(invoke).toHaveBeenNthCalledWith(3, 'desktop_set_compact_always_on_top', { enabled: true })
+    delete window.__TAURI__
   })
 })
 
