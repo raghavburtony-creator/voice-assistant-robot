@@ -1,4 +1,3 @@
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -13,6 +12,8 @@ import {
 import { API_VERSION } from './protocol.js';
 
 const CHANGE_SIGNAL_DELAY_MS = 100;
+const MAX_MONITORS = 16;
+const MAX_WORKSPACES = 64;
 const MIN_WINDOW_WIDTH = 100;
 const MIN_WINDOW_HEIGHT = 80;
 const MAX_WINDOW_DIMENSION = 16_384;
@@ -92,7 +93,8 @@ export class DesktopService {
   }
 
   Monitors() {
-    const monitors = Main.layoutManager.monitors ?? [];
+    const allMonitors = Main.layoutManager.monitors ?? [];
+    const monitors = allMonitors.slice(0, MAX_MONITORS);
     const records = monitors.map((monitor, index) => {
       let workArea = null;
       try {
@@ -103,12 +105,17 @@ export class DesktopService {
       return toMonitorRecord(index, rectFromMeta(monitor), rectFromMeta(workArea));
     }).filter(Boolean);
 
-    return JSON.stringify({ version: API_VERSION, monitors: records });
+    return JSON.stringify({
+      version: API_VERSION,
+      monitors: records,
+      truncated: allMonitors.length > monitors.length,
+    });
   }
 
   Workspaces() {
     const manager = global.workspace_manager;
-    const count = manager.get_n_workspaces();
+    const totalCount = manager.get_n_workspaces();
+    const count = Math.min(totalCount, MAX_WORKSPACES);
     const activeWorkspace = manager.get_active_workspace();
     const workspaces = [];
 
@@ -118,7 +125,7 @@ export class DesktopService {
       if (record) workspaces.push(record);
     }
 
-    return JSON.stringify({ version: API_VERSION, workspaces });
+    return JSON.stringify({ version: API_VERSION, workspaces, truncated: totalCount > count });
   }
 
   Activate(windowId) {
@@ -238,7 +245,13 @@ export class DesktopService {
   _normalWindows() {
     try {
       return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null)
-        .filter((window) => window.get_window_type() === Meta.WindowType.NORMAL);
+        .filter((window) => {
+          try {
+            return window.get_window_type() === Meta.WindowType.NORMAL;
+          } catch (_error) {
+            return false;
+          }
+        });
     } catch (_error) {
       return [];
     }
@@ -246,12 +259,21 @@ export class DesktopService {
 
   _applicationIdentity(window) {
     try {
-      return window.get_gtk_application_id()
-        || window.get_wm_class()
-        || 'Unknown application';
+      const applicationId = typeof window.get_gtk_application_id === 'function'
+        ? window.get_gtk_application_id()
+        : null;
+      if (typeof applicationId === 'string' && applicationId.trim()) return applicationId;
     } catch (_error) {
-      return 'Unknown application';
+      // Fall through to WM_CLASS on older or non-GTK windows.
     }
+
+    try {
+      const wmClass = typeof window.get_wm_class === 'function' ? window.get_wm_class() : null;
+      if (typeof wmClass === 'string' && wmClass.trim()) return wmClass;
+    } catch (_error) {
+      // Keep a bounded, non-sensitive fallback identity.
+    }
+    return 'Unknown application';
   }
 
   _workspaceIndex(window) {
