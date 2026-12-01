@@ -377,7 +377,7 @@ def test_action_kinds_match_on_both_ends():
     text = (WEB_CONFIG.parent / "otto" / "messages.ts").read_text(encoding="utf-8")
     union = re.search(r"export type AssistantAction = (.*?)\n\n", text, flags=re.S)
     assert union
-    declared = set(re.findall(r"action: '([a-z_]+)'", union.group(1)))
+    declared = set(re.findall(r"(?<![a-z_])action: '([a-z_]+)'", union.group(1)))
     body = text[text.index("export function toAssistantAction"):]
     checked = set(re.findall(r"message\.action === '([a-z_]+)'", body))
     assert sent and sent == declared == checked, (sent, declared, checked)

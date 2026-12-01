@@ -135,7 +135,8 @@ def _desktop_applications(raw: dict) -> list[dict[str, str]]:
             continue
         if not isinstance(name, str):
             continue
-        label = "".join(character for character in name if character.isprintable()).strip()[:64]
+        decoded = name.replace("\\n", " ").replace("\\r", " ").replace("\\t", " ").replace("\\s", " ").replace("\\\\", "\\")
+        label = "".join(character for character in decoded if character.isprintable()).strip()[:64]
         if not label:
             continue
         seen.add(app_id)
@@ -281,23 +282,24 @@ def start_guided_task(task_id: str, tool_context: ToolContext) -> dict:
 
 
 
-def desktop_action(action: DesktopAction, tool_context: ToolContext, app_id: str | None = None) -> dict:
+def desktop_action(action: DesktopAction, tool_context: ToolContext, app_id: str = "") -> dict:
     """Request one permission-gated desktop action. open_app must use an id from the current get_desktop_context
     application inventory; the host resolves that id and asks for native approval. Never pass an app name,
     executable, shell command, coordinates, path or arguments. Wait for the native result before claiming success.
     """
     if action not in get_args(DesktopAction):
         return {"ok": False, "error": "Unsupported desktop action."}
-    payload = {"action": "desktop_action", "desktop_action": action}
     if action == "open_app":
         applications = _reported_desktop_applications(tool_context)
-        if not isinstance(app_id, str) or app_id not in applications:
+        if app_id not in applications:
             return {"ok": False, "error": "Unknown installed application. Use an id from the latest get_desktop_context result."}
-        payload["app_id"] = app_id
-    elif app_id is not None:
-        return {"ok": False, "error": "An app id is valid only for open_app."}
-    if not _send(tool_context, payload):
-        return {"ok": False, "error": "The desktop action request could not be queued."}
+        if not _send(tool_context, {"action": "desktop_action", "desktop_action": action, "app_id": app_id}):
+            return {"ok": False, "error": "The desktop action request could not be queued."}
+    else:
+        if app_id:
+            return {"ok": False, "error": "An app id is valid only for open_app."}
+        if not _send(tool_context, {"action": "desktop_action", "desktop_action": action}):
+            return {"ok": False, "error": "The desktop action request could not be queued."}
     return {
         "ok": True,
         "requested": action,

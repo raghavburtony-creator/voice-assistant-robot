@@ -134,7 +134,21 @@ fn parse_launchable_desktop_entry(contents: &str) -> Option<String> {
         }
     }
     let name = desktop_entry_value(contents, "Name")?;
-    let safe_name: String = name.chars()
+    let mut decoded_name = String::new();
+    let mut characters = name.chars();
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            match characters.next() {
+                Some('n' | 'r' | 't' | 's') => decoded_name.push(' '),
+                Some('\\') => decoded_name.push('\\'),
+                Some(other) => decoded_name.push(other),
+                None => decoded_name.push('\\'),
+            }
+        } else {
+            decoded_name.push(character);
+        }
+    }
+    let safe_name: String = decoded_name.chars()
         .filter(|character| !character.is_control())
         .take(64)
         .collect::<String>()
@@ -751,6 +765,10 @@ mod tests {
     fn desktop_entry_parser_only_returns_visible_launchable_applications() {
         let valid = "[Desktop Entry]\nType=Application\nName=Example Editor\nExec=example-editor %F\n";
         assert_eq!(parse_launchable_desktop_entry(valid).as_deref(), Some("Example Editor"));
+        assert_eq!(
+            parse_launchable_desktop_entry("[Desktop Entry]\\nType=Application\\nName=Example\\sEditor\\nExec=example\\n").as_deref(),
+            Some("Example Editor"),
+        );
         assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Link\nName=Website\nURL=https://example.test\n").is_none());
         assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=Hidden\nExec=hidden\nHidden=true\n").is_none());
         assert!(parse_launchable_desktop_entry("[Desktop Entry]\nType=Application\nName=No command\n").is_none());
