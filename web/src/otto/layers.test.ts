@@ -25,6 +25,7 @@ const CORE = [
   'guidance/task.ts',
   'idle.ts',
   'micDiagnostic.ts',
+  'micFramePolicy.ts',
   'mouth.ts',
   'movement/stage.ts',
   'robot/gestures.ts',
