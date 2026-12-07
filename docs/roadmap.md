@@ -11,13 +11,13 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 | **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Otto can take camera or screen input, with consent and a visible indicator. | none (Q-07 answered by D-21) | not scheduled |
 | **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Otto reacts to what is around the visitor, through the existing awareness vocabulary. | E3 (Q-07 answered by D-21); Q-10 answered by D-30 | not scheduled |
 | **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Otto appears in spatial or AR interfaces, using the same robot state. | A named target device/runtime and user-facing rendering and interaction requirements (D-28) | not scheduled |
-| **Memory and durable work** | Otto remembers what a web visitor asks it to, keeps long work across a restart, and gains tools through skills and MCP. Source mechanisms are recorded in [source-attribution.md](source-attribution.md). | Q-12, Q-14, Q-15 | 0.6, 0.7, 0.9 |
+| **Memory and durable work** | Otto remembers what a web visitor asks it to, keeps long work across a restart, and gains tools through skills and MCP. Source mechanisms are recorded in [source-attribution.md](source-attribution.md). | Q-14 (Q-12 and Q-15 answered by D-34) | 0.6, 0.7, 0.9 |
 
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
 E3 Multimodal ──► E5 Environmental intelligence (D-30)
 E6 Spatial / AR (independent; waits for a target and requirements to be specified in issue #12, per D-28)
-Memory and durable work: 0.6 personal memory (Q-15) ──► 0.9 durable tasks, approvals and delivery
+Memory and durable work: 0.6 personal memory (D-34) ──► 0.9 durable tasks, approvals and delivery
                          0.7 extensions and MCP (independent)
 ```
 
@@ -75,11 +75,11 @@ D-30 answers Q-10. Environmental observations may propose only a bounded `attent
 
 How it maps onto the code: [architecture.md](architecture.md#target-memory-and-durable-work-on-the-web). One ADK agent stays the only decision-maker (D-22). Web-only since D-32; the desktop slices were dropped.
 
-### 0.6 Personal memory (blocked by Q-12 and Q-15)
+### 0.6 Personal memory (contract: D-34)
 
 | Slice | Outcome | Blocked by | Decisions |
 |---|---|---|---|
-| **MEM-02** ([#164](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/164)) | A web visitor gets one opaque owner identity for the server, so memory can be on for the web | Q-12, Q-15 | D-01, D-26 |
+| **MEM-02** ([#164](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/164)) | A web visitor gets one opaque owner identity for the server, so memory can be on for the web | none (Q-12 and Q-15 answered by D-34) | D-01, D-26, D-34 |
 | **MEM-03** ([#165](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/165)) | Memory records have kinds (user fact, preference, instruction, episodic, session, temporary); the model can recall and search; writes, updates and forgets stay proposals the visitor saves | MEM-02 | D-17, D-22 |
 | **MEM-04** ([#166](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/166)) | The panel lists what Otto remembers and forgets one item or everything (`forget.py` gets its caller) | MEM-03 | D-06, D-26 |
 | **MEM-05** ([#167](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/167)) | An acceptance test: "My name is Raghav", restart, "What is my name?" answers from memory | MEM-03 | |
