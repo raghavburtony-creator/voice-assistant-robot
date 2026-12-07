@@ -12,6 +12,7 @@ import pytest
 from google.adk.sessions.state import State
 
 from app.voice import tools
+from app.voice.memory_service import bind_memory_session, unbind_memory_session
 from app.voice.policy import AUDIT_STATE_KEY, POLICY_ENGINE, clear_state_key, supports_state
 from app.voice.sink import sink
 from tests.test_integration_chain import Live
@@ -26,6 +27,7 @@ def state_context(session: Live) -> SimpleNamespace:
 def session():
     made = Live("adk-state")
     yield made
+    unbind_memory_session(made.session_id)
     made.close()
 
 
@@ -71,9 +73,10 @@ def test_a_memory_proposal_is_staged_on_a_real_state_and_confirmed_once_from_the
     from app.voice.memory_consent import consume_memory_proposal
 
     session.state["memory_enabled"] = True
+    bind_memory_session(session.session_id, "adk-scope", "adk-owner")
     ctx = state_context(session)
     envelope = tools.REGISTRY._gateway(tools.propose_memory, tools.REGISTRY["propose_memory"].metadata)(
-        "Prefers short answers", "semantic", ctx,
+        "Prefers short answers", "user_fact", ctx,
     )
     assert envelope["status"] == "success", envelope
     [queued] = sink.drain(session.session_id)
@@ -87,7 +90,7 @@ def test_a_memory_proposal_is_staged_on_a_real_state_and_confirmed_once_from_the
 def test_memory_stays_denied_on_a_real_state_without_the_hosts_opt_in(session):
     ctx = state_context(session)
     envelope = tools.REGISTRY._gateway(tools.propose_memory, tools.REGISTRY["propose_memory"].metadata)(
-        "Prefers short answers", "semantic", ctx,
+        "Prefers short answers", "user_fact", ctx,
     )
     assert envelope["status"] == "error" and envelope["error"]["code"] == "permission_denied"
     assert sink.drain(session.session_id) == []
