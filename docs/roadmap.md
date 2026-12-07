@@ -11,7 +11,7 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 | **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Otto can take camera or screen input, with consent and a visible indicator. | none (Q-07 answered by D-21) | not scheduled |
 | **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Otto reacts to what is around the visitor, through the existing awareness vocabulary. | E3 (Q-07 answered by D-21); Q-10 answered by D-30 | not scheduled |
 | **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Otto appears in spatial or AR interfaces, using the same robot state. | A named target device/runtime and user-facing rendering and interaction requirements (D-28) | not scheduled |
-| **Memory and durable work** | Otto remembers what a web visitor asks it to, keeps long work across a restart, and gains tools through skills and MCP. Source mechanisms are recorded in [source-attribution.md](source-attribution.md). | Q-14 (Q-12 and Q-15 answered by D-34) | 0.6, 0.7, 0.9 |
+| **Memory and durable work** | Otto remembers what a web visitor asks it to, keeps long work across a restart, and gains tools through skills and MCP. Source mechanisms are recorded in [source-attribution.md](source-attribution.md). | Q-12, Q-14, Q-15 answered by D-34 and D-35 | 0.6, 0.7, 0.9 |
 
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
@@ -91,15 +91,15 @@ How it maps onto the code: [architecture.md](architecture.md#target-memory-and-d
 | **EXT-02** ([#168](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/168)) | `SKILL.md` skills load through `ExtensionManager` as prompt guidance (the JARVIS `adk_skill_loader.py` approach) | none | D-19, D-22 |
 | **EXT-03** ([#169](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/169)) | A configured MCP server over stdio adds tools through the gateway, with a risk level per tool and secrets kept out of its environment | none | D-02, D-19, D-22 |
 
-### 0.9 Durable tasks, approvals and delivery (blocked by Q-14)
+### 0.9 Durable tasks, approvals and delivery (contract: D-35)
 
 | Slice | Outcome | Blocked by | Decisions |
 |---|---|---|---|
 | **Q-14** ([#171](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/171)) | Decide what assistant state Otto may keep on disk, and for how long | none | D-17, D-21, D-26 |
 | **TASK-02** ([#172](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/172)) | One task engine for the whole server, backed by SQLite, instead of one per voice session; a restart marks live runs interrupted and recovers them, re-delivering only inputs that were never taken; adds pause and resume | MEM-02 | D-19, D-22 |
 | **TASK-03** ([#174](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/174)) | Work that needs the visitor (approval, input, confirmation, retry) waits as a pending item in the panel, and resumes from its state when answered | TASK-02, POL-03 | D-06, D-22 |
-| **POL-03** ([#173](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/173)) | Approvals and the policy audit survive a restart: approval rows with a lifetime per context, allow-once, bound to the action's arguments; a restart expires blocking rows; model text never approves | Q-14 | D-22 |
-| **OUT-01** ([#175](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/175)) | Task results and pending items that arrive while the page is closed are kept and delivered, in order, when it reconnects | Q-14, TASK-02 | D-02, D-04 |
+| **POL-03** ([#173](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/173)) | Approvals and the policy audit survive a restart: approval rows with a lifetime per context, allow-once, bound to the action's arguments; a restart expires blocking rows; model text never approves | none (Q-14 answered by D-35) | D-22, D-35 |
+| **OUT-01** ([#175](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/175)) | Task results and pending items that arrive while the page is closed are kept and delivered, in order, when it reconnects | TASK-02 (Q-14 answered by D-35) | D-02, D-04, D-35 |
 | **CTX-01** ([#176](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/176)) | Long conversations stay usable: Gemini Live context compression and session resumption first, then a handoff note that carries identity, task, decisions, open questions, tool results into the next segment | MEM-03 | D-17, D-22 |
 
 Deferred on purpose:
