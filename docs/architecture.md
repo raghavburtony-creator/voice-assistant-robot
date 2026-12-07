@@ -72,9 +72,9 @@ Authority is a chain, not one component (D-22). Each link can only narrow what t
 
 ### Visitor-confirmed memory writes (MEM-01)
 
-The model has no persistent-memory write tool. After the visitor explicitly asks Otto to remember one fact or preference, `propose_memory` may stage a redacted, session-local proposal. It is not stored and is shown as plain text in the panel. The visitor must press Save; Not now discards it. The browser sends only the proposal id and the choice. The Bridge consumes a matching request id once, checks its two-minute expiry and the still-enabled trusted host identity, then calls `MemoryService.remember` with fixed visitor-confirmation provenance. The memory store redacts again and audits the write. A redacted entry remains sensitive and is not placed in model context by default.
+`recall_memory` and `search_memory` are read-only tools behind the `memory_opt_in` policy permission. They resolve the owner through a process-local registry keyed by the live ADK session id; the stable identity is never placed in ADK state or exposed as a model argument/result. The FTS5 index searches redacted memory content and provenance, excludes sensitive rows by default, and is maintained by SQLite triggers for insert/update/delete/expiry. The current visitor text also selects relevant saved records for bounded context; permanent facts are prioritised when no text query is available.
 
-Pending proposals are capped at three per session and disappear with the session. A stale, malformed, replayed or cross-session id cannot write memory. The model cannot produce the browser confirmation message, set the memory opt-in flag or call the resolver directly. This is a visitor-confirmation step within the existing WebSocket and Bridge path, not a second event bus, action router or orchestrator (D-19, D-22, D-26).
+`propose_memory` stages an add only after an explicit visitor request. `propose_memory_update` and `propose_memory_forget` stage a change for one exact record id. None is a write: the Bridge consumes a matching proposal once, checks its two-minute expiry and the still-enabled memory consent, and applies the matching operation only after the panel's visitor confirmation. Pending proposals are capped at three per session and disappear with it. Owner-written entries are locked against model updates; explicit forget writes only a normalized redacted-content hash to a per-owner never-relearn table. A complete owner-identity withdrawal deletes those hashes; metadata-only memory audit rows survive. This remains the existing WebSocket/Bridge and policy path, not a second event bus, action router or orchestrator (D-19, D-22, D-26, D-34).
 
 ### Local hand control (D-31)
 
@@ -222,7 +222,7 @@ The richer evidence/provenance contract in #57 may extend the basic registry res
 - Session-only voice/perception state is discarded at session end (D-04, D-21).
 - Camera/screen frames are visitor-started, visibly shared, bounded and not retained by Otto (D-21).
 - Cross-session task continuity is a narrow host-scoped record, not general visitor memory (D-20, D-26).
-- Memory persistence follows the data-class table below (`server/app/voice/privacy.py`): text is redacted before it is written, a redacted record is `sensitive`, memory audit rows retain metadata only, and a host can delete memory and continuity for one identity with `forget_identity` (README, "Privacy"). The hashed withdrawal marker remains until the host explicitly re-enables continuity.
+- Memory persistence follows the data-class table below (`server/app/voice/privacy.py`): text is redacted before it is written, a redacted record is `sensitive`, memory audit rows retain metadata only, and a host can delete memory and continuity for one identity with `forget_identity` (README, "Privacy"). The hashed withdrawal marker remains until the host explicitly re-enables continuity. The anonymous web owner (D-34) has `memory_opt_in` false until the visitor opts in, so memory stays off for it; the six-kind store, FTS5 search and policy-gated tools are inert until then. Every add/update/forget is individually visitor-confirmed. Owner-written records are model-locked and forgotten facts leave hash-only never-relearn markers. The panel/list/forget UI remains MEM-04 work; restart persistence proof is MEM-05.
 - Research and extension outputs remain untrusted data. They do not widen tool permissions or become actions without the normal checked path.
 
 | Data class | May persist | Sensitivity | Retention (existing rule) | Redaction |
@@ -234,6 +234,7 @@ The richer evidence/provenance contract in #57 may extend the basic registry res
 | Tool arguments | no | sensitive | Not stored; the session audit keeps decision and outcome | not stored |
 | Tool results | no | normal | Not stored beyond the session | not stored |
 | Memory record | yes | normal, or sensitive when redacted | Until the host forgets it; 500 per identity; working memory deleted from SQLite after 24 h (on startup and before memory operations) | applied before write |
+| Memory never-relearn hash | yes | sensitive | SHA-256 of normalized, redacted content only; retained for single-item/clear-all forget, removed on full owner withdrawal | No free text |
 | Memory audit | yes | sensitive | Metadata only; latest 1,000 events per hashed identity; older rows pruned on the next audit write; rows survive memory deletion | Provenance redacted before write |
 | Continuity record | yes | normal | 7 days; removed on completion, cancel or withdrawal (D-26) | n/a (ids and time only) |
 | Continuity withdrawal marker | yes | sensitive | Hashed scope/identity key only; retained until the host explicitly re-enables continuity; no expiry (D-26) | n/a (no free text) |
