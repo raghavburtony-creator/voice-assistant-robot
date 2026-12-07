@@ -66,7 +66,7 @@ def from_headers(
 OWNER_COOKIE_VERSION = "v1"
 MAX_OWNER_COOKIE_CHARS = 200
 _OWNER_ID = re.compile(r"[0-9a-f]{64}")
-_IAT = re.compile(r"[0-9]{1,12}")
+_IAT = re.compile(r"0|[1-9][0-9]{0,11}")
 
 
 def _mac(owner_id: str, iat: int, key: bytes) -> str:
@@ -104,12 +104,13 @@ def owner_from_cookie(
     scope: str,
     now: int,
     max_age: int,
+    names: tuple[str, ...] = (OWNER_COOKIE_SECURE_NAME, OWNER_COOKIE_NAME),
 ) -> ContinuityContext | None:
     """A browser's anonymous owner from its signed cookie; no memory or task resume until opted in."""
     clean_scope = scope.strip()
     if not clean_scope:
         return None
-    for name in (OWNER_COOKIE_SECURE_NAME, OWNER_COOKIE_NAME):
+    for name in names:
         parsed = parse_owner_cookie(cookies.get(name), key=key, now=now, max_age=max_age)
         if parsed:
             return ContinuityContext(clean_scope, parsed[0], memory_opt_in=False, tasks_opt_in=False)

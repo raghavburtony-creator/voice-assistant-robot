@@ -136,6 +136,11 @@ def _owner_key() -> bytes:
     return settings.owner_cookie_secret.get_secret_value().encode()
 
 
+def _owner_cookie_names() -> tuple[str, ...]:
+    # In production only __Host- is trusted: a sibling subdomain can plant a plain-name cookie with Domain=parent.
+    return (OWNER_COOKIE_SECURE_NAME,) if settings.origin_required else (OWNER_COOKIE_SECURE_NAME, OWNER_COOKIE_NAME)
+
+
 def _owner_max_age() -> int:
     return settings.owner_cookie_max_age_days * 86400
 
@@ -159,7 +164,7 @@ def claim_owner(request: Request, response: Response):
     if not key:
         return Response(status_code=204)
     now = int(time.time())
-    names = (OWNER_COOKIE_SECURE_NAME, OWNER_COOKIE_NAME)
+    names = _owner_cookie_names()
     current = next((p for n in names if (p := parse_owner_cookie(request.cookies.get(n), key=key, now=now, max_age=_owner_max_age()))), None)
     if current is None or now - current[1] > 30 * 86400:
         owner_id = current[0] if current else secrets.token_hex(32)
@@ -204,7 +209,7 @@ async def voice_live(ws: WebSocket) -> None:
     detail = "detailed" if detail == "detailed" else "short"
     continuity = from_headers(ws.headers, trusted_proxy=settings.continuity_trust_proxy, scope=settings.app_name)
     if continuity is None and (key := _owner_key()):
-        continuity = owner_from_cookie(ws.cookies, key=key, scope=settings.app_name, now=int(time.time()), max_age=_owner_max_age())
+        continuity = owner_from_cookie(ws.cookies, key=key, scope=settings.app_name, now=int(time.time()), max_age=_owner_max_age(), names=_owner_cookie_names())
 
     _active += 1
     try:
