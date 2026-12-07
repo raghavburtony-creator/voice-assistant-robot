@@ -414,10 +414,12 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   }, [teardown])
 
   /**
-   * Opens the microphone for the conversation on `ws`. Call from a click: the recorder's AudioContext is made inside the
-   * gesture. A refused or missing microphone leaves the conversation open for typing.
+   * Opens the microphone for the conversation. Call from a click: the recorder's AudioContext is made inside the
+   * gesture. `current` yields the conversation's socket once it exists; frames before that are dropped. A refused or
+   * missing microphone leaves the conversation open for typing.
    */
-  const startMic = useCallback((ws: WebSocket, audio: AudioModule) => {
+  const startMic = useCallback((audio: AudioModule, current: () => WebSocket | undefined) => {
+    const attempt = openAttempt.current
     setMicNote('')
     setMicSilent(false)
     let quietFrames = 0
@@ -431,11 +433,13 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     // the visitor's own gate.
     const turn = new OpenMicGate<ArrayBuffer>(VAD, PREROLL_FRAMES, diagnose)
     const upstream = (step: OpenMicStep<ArrayBuffer>) => {
-      if (ws.readyState === WebSocket.OPEN) step.send.forEach(f => ws.send(f))
+      const ws = current()
+      if (ws && ws.readyState === WebSocket.OPEN) step.send.forEach(f => ws.send(f))
       if (step.endOfAudio) sendMicOff()
     }
     audio.startRecorder(frame => {
-      if (socket.current !== ws || !live.current) return
+      const ws = current()
+      if (!ws || socket.current !== ws || !live.current) return
       // Decide the route before touching the frame. In particular, "barge-in" means hold it locally for
       // BargeInGate, never send it just because Talk is pressed while Otto is audible.
       const route = micFrameRoute({
@@ -475,13 +479,13 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
       } else if (!heard && ++quietFrames === SILENT_WARNING_FRAMES) setMicSilent(true)
     }).then(
       created => {
-        if (socket.current !== ws) { created.stop(); return }
+        if (openAttempt.current !== attempt) { created.stop(); return }
         recorder.current = created
         created.setMuted(mutedRef.current)
         setMicReady(true)
         armQuiet()
       },
-      () => { if (socket.current === ws) setMicNote(MIC_NOTES.refused) },
+      () => { if (openAttempt.current === attempt) setMicNote(MIC_NOTES.refused) },
     )
   }, [transmitting, armQuiet])
 
@@ -498,25 +502,33 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     setMicNote('')
     setMicSilent(false)
     setStatus('connecting')
-    // Everything that needs the click's user activation happens before the first await.
+    // Everything that needs the click's user activation (speech player, microphone) happens before the first await.
     const speech = new audio.SpeechPlayer()
     player.current = speech
     speech.onIdle = () => setStatus(current => current === 'speaking' ? 'listening' : current)
     void speech.resume()
+    let opened: WebSocket | undefined
+    if (withMic) startMic(audio, () => opened)
+    wakeTimer.current = window.setTimeout(() => { wakeTimer.current = undefined; setWaking(true) }, WAKING_AFTER_MS)
 
-    // Anonymous owner cookie (D-34): best effort, so a missing server or a refusal never blocks the session.
+    // Anonymous owner cookie (D-34): best effort, so a missing server or a refusal never blocks the session. The socket
+    // opens after it settles so the handshake carries the cookie.
     const attempt = openAttempt.current
-    const claimed = typeof fetch === 'function'
-      ? fetch(`${apiBase()}/api/v1/voice/owner`, { method: 'POST', credentials: 'include', signal: AbortSignal.timeout(5000) }).catch(() => undefined)
-      : Promise.resolve()
-    void claimed.then(() => {
+    const claim = (): Promise<unknown> => {
+      try {
+        if (typeof fetch !== 'function') return Promise.resolve()
+        const abort = new AbortController()
+        const timer = window.setTimeout(() => abort.abort(), 5000)
+        return fetch(`${apiBase()}/api/v1/voice/owner`, { method: 'POST', credentials: 'include', signal: abort.signal })
+          .catch(() => undefined).finally(() => window.clearTimeout(timer))
+      } catch { return Promise.resolve() }
+    }
+    void claim().then(() => {
       if (openAttempt.current !== attempt) return
       const url = socketUrl(SOCKET_PATH)
       const ws = socketFactory.current ? socketFactory.current(url) : new WebSocket(url)
       ws.binaryType = 'arraybuffer'
-      socket.current = ws
-      wakeTimer.current = window.setTimeout(() => { wakeTimer.current = undefined; setWaking(true) }, WAKING_AFTER_MS)
-      if (withMic) startMic(ws, audio)
+      socket.current = opened = ws
       ws.onopen = () => ws.send(JSON.stringify(startMessage(language, pageRef.current, answerLengthRef.current)))
       ws.onerror = () => fail(MESSAGES.connect, 'connect')
       ws.onclose = () => {
@@ -657,7 +669,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const ws = socket.current
     if (!ws) { open(choice === 'mic'); return }
     // A conversation is open, so the audio code has loaded.
-    if (choice === 'mic' && !recorder.current && audioModule) startMic(ws, audioModule)
+    if (choice === 'mic' && !recorder.current && audioModule) startMic(audioModule, () => ws)
   }, [open, startMic])
 
   /** Forgets the choice and asks again. Any running microphone stops; a conversation keeps going by text. */
