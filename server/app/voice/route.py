@@ -9,7 +9,6 @@
                              | {"type":"continuity_clear"}   (visitor withdrawal: deletes the saved task and suppresses task saves for this session)
                              | {"type":"cancel_task","id":...}   (visitor presses Stop on one running background task; only the visitor can, no tool reaches it, D-22)
                              | {"type":"memory_consent","request_id":...,"accepted":true|false}   (visitor confirms or rejects one pending memory proposal)
-                             | {"type":"desktop_result","request_id":...,"action":...,"consent_certificate":...,"result":...}   (native-host receipt and result; audit only, never execution authority)
     server -> client  text   {"type":"ready","limitSeconds":600} | {"type":"transcript","role":"user"|"assistant","text":...}
                              {"type":"action","action":"navigate","page":...} | {"type":"action","action":"command","name":...}
                              {"type":"action","action":"guide","target":...} | {"type":"action","action":"task","task":...}

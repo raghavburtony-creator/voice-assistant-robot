@@ -3,8 +3,6 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ASSISTANT_NAME } from '../otto.config'
-import { getDesktopStatus, isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
-import { describeDesktopCapabilities } from './desktopCapabilities'
 import type { AnswerLength } from './consent'
 import type { AssistantCard, MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry } from './useVoiceAssistant'
@@ -86,7 +84,7 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
 
 const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }]
 
-export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEnabled, onDesktopAwarenessChange, currentPage, gestureNavigation }: { assistant: Assistant; onClose: () => void; desktopAwarenessEnabled: boolean; onDesktopAwarenessChange: (enabled: boolean) => void; currentPage: string; gestureNavigation?: GestureNavigation }) {
+export default function VoiceAssistant({ assistant, onClose, currentPage, gestureNavigation }: { assistant: Assistant; onClose: () => void; currentPage: string; gestureNavigation?: GestureNavigation }) {
   const {
     status, transcript, error, errorCode, endedMessage, actions, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
@@ -94,7 +92,6 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   } = assistant
   const [draft, setDraft] = useState('')
   const [wakeOn, setWakeOn] = useWakeSetting()
-  const [desktopStatusLines, setDesktopStatusLines] = useState<string[]>(['Reading desktop session details…'])
   const canWake = recognitionCtor() !== null
   const log = useRef<HTMLOListElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -111,20 +108,6 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
   const showMeter = status === 'listening' && micSending
 
   useEffect(() => { title.current?.focus() }, [])
-  // This is a local diagnostic only. It neither enables desktop awareness nor authorises actions.
-  useEffect(() => {
-    if (!isDesktopRuntime()) return
-    let cancelled = false
-    void getDesktopStatus().then(status => {
-      if (cancelled) return
-      setDesktopStatusLines(status
-        ? describeDesktopCapabilities(status)
-        : ['Desktop session details are unavailable.'])
-    }).catch(() => {
-      if (!cancelled) setDesktopStatusLines(['Desktop session details could not be read from the native host.'])
-    })
-    return () => { cancelled = true }
-  }, [])
   // The card replaces the button that asked for it, so focus moves to the card's heading.
   useEffect(() => { if (showConsent) consentTitle.current?.focus() }, [showConsent])
   // The meter follows the mic level without re-rendering anything: the hook writes a ref, this reads it once a frame.
@@ -257,33 +240,6 @@ export default function VoiceAssistant({ assistant, onClose, desktopAwarenessEna
 
     {/* Sign input (D-29): renders nothing unless the app plugs in a recognizer; the kit ships none. */}
     <SignInput open={connected} sendText={assistant.sendText} />
-
-    {isDesktopRuntime() && <fieldset className="voice-assistant__lengths">
-      <legend>Desktop session</legend>
-      <ul aria-label="Desktop session capabilities">
-        {desktopStatusLines.map((line, index) => <li key={index}>{line}</li>)}
-      </ul>
-      <p className="voice-assistant__why">These session details stay in this panel. They do not share desktop context with Otto or enable window control.</p>
-    </fieldset>}
-
-    {active && isDesktopRuntime() && <fieldset className="voice-assistant__lengths">
-      <legend>Desktop awareness</legend>
-      <label className="ui-choice">
-        <input type="checkbox" checked={desktopAwarenessEnabled}
-          onChange={event => {
-          const enabled = event.target.checked
-          setDesktopPermissionEnabled(enabled)
-          onDesktopAwarenessChange(enabled)
-        }} />
-        <span>Share desktop context with Otto</span>
-        <p className="voice-assistant__why">While enabled, Otto may receive limited desktop metadata such as the current monitor and active window. Turn this off to stop sharing it.</p>
-      </label>
-      <p className="voice-assistant__why">
-        While enabled in this conversation, Otto receives your monitor and window positions, visibility, cursor position,
-        and (on Windows) the active app name and window title. This is metadata only: no screenshots, app contents or keystrokes.
-        Turn it off any time. It resets when the conversation ends.
-      </p>
-    </fieldset>}
 
     <ol className="voice-assistant__log" ref={log} aria-label="Conversation">
       {transcript.length === 0 && <li className="voice-assistant__hint">Ask what a page does, how to use it, or say where you want to go.</li>}

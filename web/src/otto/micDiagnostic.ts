@@ -1,7 +1,7 @@
 // What the microphone is asked for, and a way to read back what the browser actually gave (#145). Pure rules: the shell
 // (audio.ts, and the lab's microphone check) does the getUserMedia call and hands the track's settings to these.
 //
-// Why it exists: a webview (WebKitGTK in the Linux desktop app) can ignore or only partly honour a processing constraint,
+// Why it exists: a browser can ignore or only partly honour a processing constraint,
 // and "bad listening" has several causes (missed words, cut-offs, Otto hearing himself, a wake word that never fires). The
 // numbers come first; no threshold changes without them. Levels only: no audio is kept or sent (D-17).
 

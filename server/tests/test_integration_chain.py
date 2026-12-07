@@ -21,7 +21,7 @@ from app.voice.continuity import ContinuityContext
 from app.voice.continuity_store import SQLiteContinuityStore
 from app.voice.forget import forget_identity
 from app.voice.memory_service import SQLiteMemoryService
-from app.voice.policy import AUDIT_STATE_KEY, PENDING_STATE_KEY, POLICY_ENGINE
+from app.voice.policy import AUDIT_STATE_KEY, POLICY_ENGINE
 from app.voice.sink import sink
 from app.voice.tool_registry import TOOL_METADATA
 
@@ -88,137 +88,6 @@ def context_for(live_session: Live) -> SimpleNamespace:
     return SimpleNamespace(state=live_session.state, session=SimpleNamespace(id=live_session.session_id))
 
 
-def host_report(request_id: str, *, decision: str, status: str, ok: bool, verification: str, action: str = "launch_calculator") -> dict:
-    issued = 1700000000000
-    return {
-        "type": "desktop_result", "request_id": request_id, "action": action,
-        "consent_certificate": {
-            "certificate_id": f"{request_id}-{issued}", "request_id": request_id, "action": action,
-            "decision": decision, "method": "native_os_dialog", "issued_at_unix_ms": issued,
-        },
-        "result": {"ok": ok, "status": status, "verification": verification},
-    }
-
-
-def request_desktop_action(session: Live) -> dict:
-    """Step 1 of the chain: the model's tool call, with the visitor having enabled desktop awareness."""
-    session.state["screens"] = {"desktop_context": {"enabled": True}}
-    envelope = adk_tool("desktop_action")("launch_calculator", context_for(session))
-    assert envelope["status"] == "success" and envelope["policy"]["decision"] == "confirmation_required"
-    [queued] = sink.drain(session.session_id)
-    # The browser gets the same request id the policy engine recorded; that id is the only thing a host receipt can answer.
-    assert queued == {"action": "desktop_action", "desktop_action": "launch_calculator", "request_id": envelope["policy"]["request_id"]}
-    return envelope
-
-
-def deliver(session: Live, report: dict) -> None:
-    asyncio.run(Bridge(Socket(report), session).browser_to_model())
-
-
-def audit_row(session: Live, request_id: str) -> dict:
-    return next(r for r in session.state[AUDIT_STATE_KEY] if r["request_id"] == request_id)
-
-
-# ---- tool -> registry -> policy -> sink -> browser -> host receipt -> audit -> model ----
-
-def test_an_approved_and_verified_desktop_action_runs_the_whole_chain(live):
-    session = live()
-    envelope = request_desktop_action(session)
-    request_id = envelope["policy"]["request_id"]
-    assert audit_row(session, request_id)["execution_status"] == "awaiting_confirmation"
-    assert request_id in session.state[PENDING_STATE_KEY]
-
-    deliver(session, host_report(request_id, decision="approved", status="completed", ok=True, verification="verified"))
-
-    row = audit_row(session, request_id)
-    assert (row["consent_status"], row["execution_status"], row["verification_status"]) == ("approved", "completed", "passed")
-    assert row["result_provenance"] == "native_host_reported"
-    assert request_id not in session.state[PENDING_STATE_KEY]  # a request completes once
-    [told] = session.sent_text
-    assert "Action: launch_calculator. Execution: completed. Verification: verified." in told
-    assert "not permission" in told
-
-
-def test_observe_act_verify_failure_is_reported_as_a_failure_and_never_as_success(live):
-    session = live()
-    request_id = request_desktop_action(session)["policy"]["request_id"]
-
-    # The host acted but could not confirm the result.
-    deliver(session, host_report(request_id, decision="approved", status="failed", ok=False, verification="not_verified"))
-
-    row = audit_row(session, request_id)
-    assert row["verification_status"] == "failed"
-    assert row["result_ok"] is False
-    [told] = session.sent_text
-    assert "Execution: failed. Verification: not_verified." in told
-    assert "Verification: verified" not in told
-    assert "tell the visitor it was not completed" in told
-
-
-def test_a_started_process_is_pending_verification_not_passed(live):
-    session = live()
-    request_id = request_desktop_action(session)["policy"]["request_id"]
-    deliver(session, host_report(request_id, decision="approved", status="started", ok=True, verification="process_spawned"))
-    assert audit_row(session, request_id)["verification_status"] == "pending"
-    assert "only 'verified' confirms the outcome" in session.sent_text[0]
-
-
-def test_a_denied_action_is_cancelled_and_the_model_is_told_it_did_not_happen(live):
-    session = live()
-    request_id = request_desktop_action(session)["policy"]["request_id"]
-    deliver(session, host_report(request_id, decision="denied", status="denied", ok=False, verification="not_verified"))
-    row = audit_row(session, request_id)
-    assert (row["consent_status"], row["execution_status"], row["verification_status"]) == ("denied", "cancelled", "not_run")
-    assert "Execution: denied" in session.sent_text[0]
-
-
-def test_consent_cancelled_before_the_dialog_is_recorded_as_cancelled_not_approved(live):
-    session = live()
-    request_id = request_desktop_action(session)["policy"]["request_id"]
-    cancelled = {
-        "type": "desktop_result", "request_id": request_id, "action": "launch_calculator", "consent_certificate": None,
-        "result": {"ok": False, "status": "failed", "verification": "unavailable"},
-    }
-    deliver(session, cancelled)
-    row = audit_row(session, request_id)
-    assert row["consent_status"] == "not_presented"
-    assert row["execution_status"] == "cancelled_before_execution"
-    assert row["result_provenance"] == "browser_preflight_reported"
-
-
-def test_a_receipt_cannot_approve_what_the_policy_engine_never_asked_for(live):
-    # A forged id, an id from another session and a replay must all leave the model silent and the audit unchanged.
-    first, second = live("chain-a"), live("chain-b")
-    request_id = request_desktop_action(first)["policy"]["request_id"]
-    approved = host_report(request_id, decision="approved", status="completed", ok=True, verification="verified")
-
-    deliver(second, approved)  # another session never saw this request
-    deliver(first, host_report("f" * 32, decision="approved", status="completed", ok=True, verification="verified"))
-    assert first.sent_text == [] and second.sent_text == []
-    assert audit_row(first, request_id)["execution_status"] == "awaiting_confirmation"
-
-    deliver(first, approved)
-    deliver(first, approved)  # replay
-    assert len(first.sent_text) == 1
-
-
-def test_a_receipt_for_a_different_action_than_was_requested_is_refused(live):
-    session = live()
-    request_id = request_desktop_action(session)["policy"]["request_id"]
-    deliver(session, host_report(request_id, decision="approved", status="completed", ok=True, verification="verified", action="open_notepad"))
-    assert session.sent_text == []
-    assert audit_row(session, request_id)["execution_status"] == "awaiting_confirmation"
-
-
-def test_revoked_desktop_awareness_blocks_the_next_request_before_anything_is_queued(live):
-    session = live()
-    request_desktop_action(session)
-    session.state["screens"] = {"desktop_context": {"enabled": False}}
-    envelope = adk_tool("desktop_action")("launch_calculator", context_for(session))
-    assert envelope["error"]["code"] == "permission_denied"
-    assert sink.drain(session.session_id) == []
-
-
 # ---- every registered tool goes through the gate ----
 
 def _sample_arguments(schema: dict) -> dict:
@@ -254,22 +123,6 @@ def test_every_registered_tool_returns_a_schema_valid_audited_envelope_with_no_g
                 assert envelope["policy"]["decision"] != "allow" or envelope["status"] == "error", (
                     f"{metadata.name} needs {metadata.required_permission} but ran with no grant"
                 )
-
-
-def test_no_high_risk_tool_can_ever_be_allowed_without_the_host_approval_boundary():
-    # Even a session that has every grant: a high-risk tool is confirmation_required or denied, never allow.
-    granted = SimpleNamespace(
-        state={
-            "page": "home", "screens": {"desktop_context": {"enabled": True}},
-            "capture_source": "camera", "capture_generation": 1,
-        },
-        session=SimpleNamespace(id="all-grants"),
-    )
-    high = [m for m in TOOL_METADATA if m.risk_level == "high"]
-    assert high, "the registry should still have high-risk tools; if not, this test needs a new target"
-    for metadata in high:
-        decision = POLICY_ENGINE.evaluate(metadata, granted, {"action": "launch_calculator"})
-        assert decision.decision in {"confirmation_required", "deny"}, metadata.name
 
 
 def test_the_high_risk_guard_holds_on_its_own_when_the_permission_would_have_allowed_it():

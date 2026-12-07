@@ -27,7 +27,6 @@ import { useOwnStage } from './movement/useStage'
 import OttoDock from './OttoDock'
 import type { IdleControls } from './OttoStage'
 import { clearPageContext, publishContext } from './context'
-import { getDesktopContext, isDesktopRuntime, setDesktopPermissionEnabled } from './desktop'
 import { capList } from './contextBudget'
 import type { IdleState } from './idle'
 import type { RobotExpression } from './robot/robot'
@@ -50,12 +49,11 @@ import { useWakeWord, type WakeState } from './useWakeWord'
 import VoiceAssistant from './VoiceAssistant'
 import { useWakeSetting } from './wakeWord'
 import './voice.css'
-import type { ReportDesktopActionResult } from './messages'
 
 type Props = {
   /** The current static page id, or a valid runtime destination id (D-23). URLs and paths are refused. */
   page: string
-  onAction: (action: AssistantAction, reportDesktopResult: ReportDesktopActionResult) => void
+  onAction: (action: AssistantAction) => void
   /** Hide the 3D robot and keep only the panel (for a small or low-power page). Default true. */
   showRobot?: boolean
   /** Lets your code play gestures (`gestures.play('celebrate')`). Optional; keep the same object between renders. */
@@ -107,21 +105,11 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     otto.notify({ type: 'section', topic: page })
   }, [page, otto])
   const [open, setOpen] = useState(false)
-  const [desktopAwarenessEnabled, setDesktopAwarenessEnabled] = useState(false)
-  // The permission lives in the desktop bridge module, so clear it when this owner unmounts.
-  // This prevents a later Otto instance from inheriting access after the conversation UI is gone.
-  useEffect(() => () => {
-    setDesktopPermissionEnabled(false)
-  }, [])
-  const setDesktopAwareness = (enabled: boolean) => {
-    setDesktopPermissionEnabled(enabled)
-    setDesktopAwarenessEnabled(enabled)
-  }
   const opener = useRef<HTMLElement | null>(null)
   const ownGuide = useMemo(createOttoGuide, [])
   const ottoGuide = guide ?? ownGuide
   // A voice 'guide' action (already checked against the page's targets) is shown by Otto's body; the model speaks.
-  const handleAction = useCallback((action: AssistantAction, reportDesktopResult: ReportDesktopActionResult) => {
+  const handleAction = useCallback((action: AssistantAction) => {
     if (action.action === 'guide') ottoGuide.show({ target: action.target, reason: 'asked', say: null })
     // A voice 'task' action (checked against the page's offered tasks): Otto walks the visitor through it, step by step.
     if (action.action === 'task') { const spec = findGuideTask(action.task); if (spec) ottoGuide.startTask(spec) }
@@ -132,7 +120,7 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     }
     // A voice 'task_move' (checked against the fixed moves): stop the running task, or go back or on a step.
     if (action.action === 'task_move') ottoGuide.move(action.move)
-    onAction(action, reportDesktopResult)
+    onAction(action)
   }, [ottoGuide, onAction])
   // The server's avatar events (working, asking permission...) go through the one event path (D-19): Otto's own judgement decides.
   const handleAvatar = useCallback((avatar: AvatarEvent) => toOttoEvents(avatar).forEach(event => otto.notify(event)), [otto])
@@ -248,13 +236,7 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     const off = otto.subscribe(event => {
       const next = nextBusy(busy, event)
       if (next !== busy) {
-        const terminal = ['success', 'failure', 'complete'].includes(event.type)
-        const announce = terminal && event.topic === 'desktop-action'
-          ? 'desktop_action_finished'
-          : terminal && event.topic === 'desktop-movement'
-            ? 'desktop_movement_finished'
-            : undefined
-        publishContext('app_tasks', busyContext(busy = next), announce)
+        publishContext('app_tasks', busyContext(busy = next))
       }
     })
     return () => { off(); publishContext('app_tasks', null) }
@@ -273,39 +255,6 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     return () => { stop(); publishContext('page', null) }
   }, [conversing, pageContext.enabled, pageContext.maxChars, pageContext.maxNodes, pageContext.includeSelection])
 
-  // Desktop metadata is sampled only during an open conversation and an explicit, visible opt-in.
-  useEffect(() => {
-    if (!conversing || !desktopAwarenessEnabled || !isDesktopRuntime()) {
-      publishContext('desktop_context', null)
-      return
-    }
-    let stopped = false
-    let inFlight = false
-    const refresh = async () => {
-      if (inFlight) return
-      inFlight = true
-      try {
-        const context = await getDesktopContext()
-        if (!stopped) publishContext('desktop_context', context ? { enabled: true, ...context } : null)
-      } catch {
-        if (!stopped) publishContext('desktop_context', null)
-      } finally {
-        inFlight = false
-      }
-    }
-    void refresh()
-    const timer = window.setInterval(() => { void refresh() }, 2000)
-    return () => {
-      stopped = true
-      window.clearInterval(timer)
-      publishContext('desktop_context', null)
-    }
-  }, [conversing, desktopAwarenessEnabled])
-
-  useEffect(() => {
-    if (!conversing && desktopAwarenessEnabled) setDesktopAwareness(false)
-  }, [conversing, desktopAwarenessEnabled])
-
   /** What Otto is saying now, for the robot to mouth: the spoken channel only (no URLs, code or markdown in the bubble). */
   const line = status === 'speaking' ? toSpoken([...transcript].reverse().find(entry => entry.role === 'assistant')?.text ?? '') : ''
 
@@ -319,8 +268,6 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
   const wakeQuestion = useRef<string | null>(null)
   const closePanel = useCallback(() => {
     wakeQuestion.current = null
-    setDesktopAwareness(false)
-    publishContext('desktop_context', null)
     stop()
     setOpen(false)
     opener.current?.focus()
@@ -375,6 +322,6 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
           events={otto} idleControls={idleControls} face={guideFace} onIdleState={state => { idleRef.current = state }} onTalk={open ? () => {} : openPanel} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
-    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} desktopAwarenessEnabled={desktopAwarenessEnabled} onDesktopAwarenessChange={setDesktopAwareness} currentPage={page} gestureNavigation={gestureNavigation} />}
+    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} currentPage={page} gestureNavigation={gestureNavigation} />}
   </>
 }

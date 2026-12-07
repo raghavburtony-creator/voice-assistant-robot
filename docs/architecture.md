@@ -19,7 +19,7 @@ Each part of the kit has one job:
 | Wire protocol | `route.py` docstring, `messages.ts` | One WebSocket: 16 kHz PCM up, 24 kHz PCM down, JSON messages both ways | D-01, D-04 |
 | Session | `route.py`, `bridge.py`, `config.py` | One ADK live session per connection. In memory, deleted on close, capped in length and number | D-04, D-09 |
 | Voice input and output | `bridge.py` (input pump), `events.py` (typed model events), `output.py` (one writer, interruption drops queued speech) | Listening is separate from speaking: input never waits on speech, speech never blocks the model | D-05 |
-| Tool registry, policy gate and gateway | `tool_registry.py`, `policy.py`, `tools.py`, `sink.py` | The registry validates and normalizes tool calls; the policy gate applies per-call risk/permission checks and a bounded session audit; checked functions and browser/native approval remain authoritative | D-02, D-03, D-14, D-16, D-18, D-22, D-25 |
+| Tool registry, policy gate and gateway | `tool_registry.py`, `policy.py`, `tools.py`, `sink.py` | The registry validates and normalizes tool calls; the policy gate applies per-call risk/permission checks and a bounded session audit; checked functions and browser approval remain authoritative | D-02, D-03, D-14, D-16, D-18, D-22, D-25 |
 | Context | `context.ts` (`publishContext`, `useAssistantContext`), `bridge.py` | The page tells the model what it shows, under named keys, budgeted | D-17 |
 | Memory | `memory_service.py`, `memory_consent.py`, `bridge.py` | The model may propose a bounded entry after an explicit visitor request; only the visitor's one-use panel confirmation reaches the identity-scoped store. Sensitive records are excluded from model context | D-17, D-22, D-26 |
 | Awareness | `awareness/` | App events in, Otto's reactions out. Local: the model doesn't see these events | D-13 |
@@ -48,18 +48,17 @@ Every registered tool returns the same envelope. The envelope separates what the
 
 **Interpretation rules:** execution success and verification success are independent. A tool can return `status: success` with `verification.status: pending` when it has only queued an action or requested visitor approval. A failed verification remains visible as `verification.status: failed`; it must not be rewritten as an execution error or announced as a verified success. If execution fails before verification, the verification state is `not_run`. Evidence and provenance are included only when supplied by the tool; an empty evidence list means no evidence was returned, not that an action was verified.
 
-The gateway validates model arguments before calling the existing tool function, catches unexpected execution failures without exposing exception details, and wraps the result. It does not grant permissions, execute browser/native actions itself, or replace the browser and native checks in D-02, D-22 and D-25.
+The gateway validates model arguments before calling the existing tool function, catches unexpected execution failures without exposing exception details, and wraps the result. It does not grant permissions, execute browser actions itself, or replace the browser checks in D-02, D-22 and D-25.
 
 ### Who decides at runtime
 
 Authority is a chain, not one component (D-22). Each link can only narrow what the one before it allowed:
 
 1. **The model proposes.** It calls a tool. What it says carries no authority: speech, transcripts, and what a frame or the page snapshot shows are never turned into an action (D-17, D-18, D-21).
-2. **The registry gateway and server check.** `tool_registry.py` validates the call against the registered input schema, invokes `policy.py` for a fail-closed risk/permission decision, and normalizes its result. Unknown permissions and missing prerequisites are denied before the checked function runs. Desktop actions require enabled desktop awareness before a request can be dispatched to the existing host approval UI; `confirmation_required` is not consent, and the native allow-list remains authoritative (D-25). The bounded session-local audit records request id, tool, decision, narrow action scope, dispatch outcome and verification state without raw arguments or user content. The existing function in `tools.py` still refuses arguments outside its `Literal`s or the ids the page reported (D-02, D-03, D-14, D-16). Per-session limits include the sink's cap of 16 queued actions.
+2. **The registry gateway and server check.** `tool_registry.py` validates the call against the registered input schema, invokes `policy.py` for a fail-closed risk/permission decision, and normalizes its result. Unknown permissions and missing prerequisites are denied before the checked function runs. `confirmation_required` is not consent. The bounded session-local audit records request id, tool, decision, narrow action scope, dispatch outcome and verification state without raw arguments or user content. The existing function in `tools.py` still refuses arguments outside its `Literal`s or the ids the page reported (D-02, D-03, D-14, D-16). Per-session limits include the sink's cap of 16 queued actions.
 3. **The browser checks again.** `toAssistantAction` and `toAssistantCard` in `messages.ts` (D-02, D-18). A test keeps the action kinds the tools send equal to the ones the browser accepts.
-4. **Desktop actions require visitor approval and native validation.** `App.tsx` confirms the exact requested action before `desktop.ts` invokes the Tauri command. Rust accepts only its closed `DesktopAction` enum, validates again, and returns a structured execution/verification result (D-25).
-5. **The action is carried out.** Page actions (`navigate`, `command`) by the host's `onAction`, under its own rules. Otto's own actions (`guide`, `task`, `task_move`) by the guide, in `Otto.tsx`, and `card` by the panel; each is then passed to `onAction` too. The host controls Otto's own actions upstream, through the targets and tasks it reports.
-6. **Otto decides how.** `planGuide` and the task machine decide how much of his attention a request gets, and hold back what doesn't deserve it (D-14, D-16).
+4. **The action is carried out.** Page actions (`navigate`, `command`) by the host's `onAction`, under its own rules. Otto's own actions (`guide`, `task`, `task_move`) by the guide, in `Otto.tsx`, and `card` by the panel; each is then passed to `onAction` too. The host controls Otto's own actions upstream, through the targets and tasks it reports.
+5. **Otto decides how.** `planGuide` and the task machine decide how much of his attention a request gets, and hold back what doesn't deserve it (D-14, D-16).
 
 **The visitor is above the chain.** Some acts are the visitor's alone, and no tool may do them, checked or not: answering the mic consent, turning on "Hey Otto" (D-08), starting a camera or screen share (D-21), starting local hand control (D-31), and pressing a card's follow-up (D-18). The visitor's Stop, Not now and the panel's undo win over anything the model proposed.
 
@@ -71,16 +70,16 @@ Pending proposals are capped at three per session and disappear with the session
 
 ### Local hand control (D-31)
 
-Hand navigation is a separate browser-side input mode. The visitor opens the panel and presses **Start hand control** even when no voice conversation is running; microphone consent is not involved. The browser then requests camera permission, shows a local preview and active status, and runs MediaPipe Hand Landmarker over video frames. The first slice accepts one index-pointing hand and a filtered horizontal swipe. A host-supplied ordered destination list maps left/right to an adjacent safe id; the host owns route resolution. No URL, selector, click, scroll, keyboard or native desktop operation is produced.
+Hand navigation is a separate browser-side input mode. The visitor opens the panel and presses **Start hand control** even when no voice conversation is running; microphone consent is not involved. The browser then requests camera permission, shows a local preview and active status, and runs MediaPipe Hand Landmarker over video frames. The first slice accepts one index-pointing hand and a filtered horizontal swipe. A host-supplied ordered destination list maps left/right to an adjacent safe id; the host owns route resolution. No URL, selector, click, scroll, keyboard or other-application operation is produced.
 
 Frames, landmarks and gesture history remain in transient browser memory. They are not sent through the voice WebSocket, session context, server, Gemini, logs or storage. The MediaPipe runtime/WASM and model are downloaded from jsDelivr and Google when the visitor starts the feature; MediaPipe's privacy notice says input images are processed on-device and not sent to Google, while the SDK may send usage/performance metrics. The panel discloses that distinction. Stop, panel close/unmount, tab hidden, track end or processing failure cancels the frame loop, releases the camera and closes the task; a new Start press is required to resume.
 
-This is direct visitor input to one host callback for a host-owned id, not a model action path or event bus. D-25 continues to govern native desktop operations, and D-21 continues to govern camera/screen frames shared with the voice session.
+This is direct visitor input to one host callback for a host-owned id, not a model action path or event bus. D-21 continues to govern camera/screen frames shared with the voice session.
 
 ### Environmental observation proposals (D-30)
 While the visitor has actively shared the camera in the current voice session, the model may call one narrow environmental-proposal tool. This is the only permitted bridge from visual interpretation to environmental awareness: speech, transcripts and ordinary model text never create an event. The server checks the closed proposal schema, current session and camera-share lifecycle, then applies per-session rate and duplicate suppression. The browser validates the proposal independently and confirms the share is still active. A valid proposal maps only to the existing `attention` event, with a bounded topic and short plain-text message, and is dispatched through the host's existing `createOttoEvents` instance. Otto's normal reaction policy remains in charge. A permitted attention reaction also announces its bounded message through the existing screen-reader status region, including when the visual reaction is only a minor glance; a suppressed reaction remains silent.
 
-The proposal cannot set a page location, selector, guidance target, help target, arbitrary data, or action. It cannot report success, failure, permission, task, expression, movement, or trigger navigation/desktop/page commands. Unknown, uncertain, malformed, stale, duplicate, over-rate, cross-session and post-Stop proposals are dropped. Stop, hidden-tab stop, session end, disconnect and consent withdrawal invalidate pending proposals. Camera consent and the visible indicator remain D-21's responsibility; screen sharing alone does not enable this first slice. No frames or derived visual data are retained. See D-30 in [decisions.md](decisions.md).
+The proposal cannot set a page location, selector, guidance target, help target, arbitrary data, or action. It cannot report success, failure, permission, task, expression, movement, or trigger navigation/page commands. Unknown, uncertain, malformed, stale, duplicate, over-rate, cross-session and post-Stop proposals are dropped. Stop, hidden-tab stop, session end, disconnect and consent withdrawal invalidate pending proposals. Camera consent and the visible indicator remain D-21's responsibility; screen sharing alone does not enable this first slice. No frames or derived visual data are retained. See D-30 in [decisions.md](decisions.md).
 
 **Every action path has every link.** `otto-mascot/gemini` has no action path: its proxy transport drops `action` messages, and its live transport declares no tools. The live transport has no server between the model and the browser, so it can't gain a tool that acts until a decision says what replaces the server's check.
 
@@ -115,41 +114,18 @@ Otto is moving from a voice guide on one page to an assistant that knows what th
 | **Multimodal input** (camera, screen) | The consent flow (`consent.ts`), the privacy rules of the page snapshot (D-17), the existing session (`send_realtime`) | A capture path that skips the visitor's press, keeps a frame, or opens a second channel (D-21) | none (Q-07 answered by D-21) |
 | **Environmental intelligence** | Visitor-shared camera input; a narrow, checked proposal mapped to `attention` on the existing `createOttoEvents` path (D-30) | A second event bus; direct model/speech reactions; arbitrary actions or location targets | Q-10 answered by D-30; Q-07 answered by D-21 |
 | **Spatial / AR presence** | The robot's state (`robot/robot.ts`, gestures, movement rules), which is already pure | A second robot model with its own states | Specify a target device/runtime and user-facing rendering and interaction requirements in issue #12 before choosing a renderer (D-28) |
-| **Desktop personal assistant** (E7): a normal desktop app that arranges the owner's windows by voice and remembers the owner | The Tauri host and its consent receipts (D-24, D-25), the gateway and policy (`tool_registry.py`, `policy.py`), the shipped move verification (`verifyDesktopMovement` in `desktop.ts`), `SQLiteMemoryService` and `memory_consent.py`, `ExtensionManager` | A second agent, router or "desktop agent"; an action path past `tools.py` and `toAssistantAction`; blind input injection as the main control; a second memory store | Q-11 (window management), Q-12 (personal memory), Q-13 (hand pointer) |
 
-### Target: the desktop personal assistant (E7)
+### Target: memory and durable work, on the web
 
-Source brief: [upgrade.md](../upgrade.md). It asks for JARVIS, IRIS, Kaizumi, Muninn and gnomelets to be used as *sources of mechanisms* while the one ADK agent in `bridge.py` stays the only decision-maker. Mapped onto the modules that exist:
+Source briefs: JARVIS and AnyModelBot are read as *sources of mechanisms* only; the one ADK agent in `bridge.py` stays the only decision-maker. Mapped onto the modules that exist:
 
-```
-                         ONE ADK LlmAgent  (bridge.py, "voice_guide"; no sub-agents: test_architecture.py)
-                                  │ proposes tool calls
-                         TOOL GATEWAY  tool_registry._gateway  → schema check → policy.py (allow / confirmation_required / deny) → audit
-          ┌───────────────────────┼────────────────────────────┬───────────────────────────┐
-     memory tools            desktop tools                 research / tasks            extension tools
-  memory_service.py      desktop_observe, desktop_window     research.py, tasks.py      extensions.py (skills, MCP)
-  (planned: kinds,        (planned, Q-11)                                               (planned: SKILL.md loader,
-   recall/search)                 │                                                      MCP stdio client)
-                     sink → browser toAssistantAction (second check) → desktop.ts
-                                  │
-                     Tauri host (web/src-tauri): native ask for ASK-tier actions, consent receipt
-                                  │ zbus, session D-Bus
-                     Otto GNOME Shell extension (planned): Meta.Window list / activate / move_resize / minimize / ...
-                                  │
-                     OBSERVE → ACT → re-OBSERVE → VERIFY (one bounded re-observation) → DesktopState diff
-                                  │
-                     result envelope back to the model; Otto's avatar shows it (awareness, movement)
-```
-
-- **Why a GNOME Shell extension.** On GNOME Wayland (the owner's Zorin OS 18.1, GNOME 46) no client API lists or moves other applications' windows: X11 tools only see XWayland clients, `org.gnome.Shell.Eval` is disabled, and `Introspect` is read-only and allow-listed. Code inside the shell (`Meta.Window`) sees and moves every window, on Wayland and on Xorg, so one backend covers both sessions.
-- **Structured state, not pixels.** The host returns `DesktopState` (monitors, workspaces, windows with id, app, title, rect, workspace, focused, state, and Otto's own window) plus what changed since the previous observation. Screenshots stay out of the first milestone.
-- **Policy.** Desktop actions get tiers inside the existing `PolicyEngine`, not a second engine. Ideas taken from JARVIS's `policy_engine.py`: fail closed for an unregistered tool, a pending approval bound to a hash of its arguments with a short expiry.
-- **Memory.** `SQLiteMemoryService` already has remember/recall/update/forget/resurface; what is missing is an identity on the desktop, typed kinds, read tools for the model and a panel to see and forget. JARVIS's memory (a JSON keyword store) is weaker and is not adopted.
-- **The durable layer (0.9, Q-14).** A task store, an approval store and an outbox sit under the gateway as services: they keep and deliver state, and never decide what Otto does. Today the task engine is one per voice session and everything but memory and continuity is in memory, so a restart loses running work.
+- **Policy.** Risk tiers live inside the existing `PolicyEngine`, not a second engine. Idea taken from JARVIS's `policy_engine.py`: fail closed for an unregistered tool, a pending approval bound to a hash of its arguments with a short expiry.
+- **Memory.** `SQLiteMemoryService` already has remember/recall/update/forget/resurface; what is missing is an owner identity for a web visitor (Q-15), typed kinds, read tools for the model and a panel to see and forget. JARVIS's memory (a JSON keyword store) is weaker and is not adopted.
+- **The durable layer (0.9).** A task store, an approval store and an outbox sit under the gateway as services: they keep and deliver state, and never decide what Otto does. Today the task engine is one per voice session and everything but memory and continuity is in memory, so a restart loses running work.
 
 #### AnyModelBot reuse map
 
-From reading [modelflare-ai/AnyModelBot](https://github.com/modelflare-ai/AnyModelBot) @ `06b05e2` (TypeScript, Electron; MIT). The brief's §18 table, corrected by the source:
+From reading [modelflare-ai/AnyModelBot](https://github.com/modelflare-ai/AnyModelBot) @ `06b05e2` (TypeScript; MIT). The brief's §18 table, corrected by the source:
 
 | AnyModelBot area | Otto action | Otto home | Why |
 |---|---|---|---|
@@ -158,8 +134,6 @@ From reading [modelflare-ai/AnyModelBot](https://github.com/modelflare-ai/AnyMod
 | `core/outbox.ts`, `delivery/` | Adapt | `output.py` side, new store (OUT-01) | Stable ids, order, backoff; quiet hours, digests and chat quotas are channel concerns and are skipped |
 | Context steward (`steward.ts`) | Adapt | bridge session lifecycle (CTX-01) | 80% / 95% lines and a bounded handoff note; Gemini Live's own compression is tried first |
 | Memory (Markdown, About me) | Adapt ideas only | `memory_service.py` (MEM-03) | Locked user-written lines and a "never re-learn" list; its substring recall and post-turn automatic writes are not adopted (writes stay visitor-saved) |
-| Electron shell (`electron/main.ts`) | Adapt concepts | Tauri host (SHELL-04) | Single instance, tray, close-to-tray, hidden autostart, through Tauri plugins |
-| `tools/computer-use/` (Cua Driver) | Reference only | WM-01..WM-05 | A bounded tool manifest is a good pattern, but on Wayland it reads windows through AT-SPI and acts only on the foreground window, and it verifies nothing |
 | Permission presets, workspace sandbox | Deferred | | Otto has no file or command tools to fence |
 | `llm/`, magpie gateway, Modelflare | Ignore | | ADK and Gemini Live are Otto's model layer |
 | `channels/` (WeChat, Feishu, Telegram, Slack, Discord) | Ignore | | Otto's channel is the voice panel |
@@ -213,11 +187,11 @@ The intended dependency direction is inward:
 1. **Pure contracts and rules** define identifiers, schemas, lifecycle transitions, limits and result types. They should be deterministic and independently testable, with no network, browser, FastAPI or provider dependency.
 2. **Adapters** translate external inputs/outputs: browser messages, WebSocket/ADK events, persistence, providers, workers and extension protocols. Adapters depend on contracts; contracts do not import adapters.
 3. **Services** compose contracts and adapters behind narrow operations. They return typed results/events and do not recursively call a conversation authority or decide the next spoken response.
-4. **The existing runtime path** delivers model proposals through checked server tools and the browser's independent validation. Visitor-only actions remain visitor-only. The host/native layer performs its own allow-list and approval checks.
+4. **The existing runtime path** delivers model proposals through checked server tools and the browser's independent validation. Visitor-only actions remain visitor-only. The host performs its own allow-list and approval checks.
 
 **The tool context is ADK's `State`, not a dict.** ADK wraps the session's dict in a `State` (it has no `pop` or `del`), so the policy, the audit and the request-id binding accept either through `supports_state` in `policy.py`. A check written for `dict` alone denies every tool in a live session while every hand-built test context passes; `server/tests/test_adk_state.py` runs the chain on a real `State` wrapped around the bridge's own dict.
 
-**Tests that hold this direction (TEST-01).** `server/tests/test_architecture.py` reads the source and fails if a service imports `bridge`, `route` or `tools`, if anything but the bridge builds or runs an ADK agent, if a sub-agent or `transfer_to_agent` appears, if an orchestrator or router module is added, or if the voice modules form an import cycle. `server/tests/test_integration_chain.py` follows real calls across the seams: a `desktop_action` tool call through the registry, the policy engine, the sink and a host receipt to the audit row and what the model is told (approved, denied, cancelled, unverified, forged and replayed receipts); every registered tool with no grants; and memory from write to the model's context to `forget_identity`. They run with `cd server && python -m pytest`, and in CI through `.github/workflows/server.yml` on every pull request and push to `main`.
+**Tests that hold this direction (TEST-01).** `server/tests/test_architecture.py` reads the source and fails if a service imports `bridge`, `route` or `tools`, if anything but the bridge builds or runs an ADK agent, if a sub-agent or `transfer_to_agent` appears, if an orchestrator or router module is added, or if the voice modules form an import cycle. `server/tests/test_integration_chain.py` follows real calls across the seams: a tool call through the registry, the policy engine and the sink to the audit row; every registered tool with no grants; and memory from write to the model's context to `forget_identity`. They run with `cd server && python -m pytest`, and in CI through `.github/workflows/server.yml` on every pull request and push to `main`.
 
 The task engine (`tasks.py`, #49) has its rules here: it may import only `runtime`, no blocking or process-spawning module, no queue of its own, and only the bridge builds it (`test_the_task_engine_is_a_leaf_...`); `test_tasks.py` covers its lifecycle, bounds, cancellation and the bridge and route seams. `task_workers.py` is a leaf below the tools and the bridge (`test_task_workers_are_a_leaf_that_only_the_bridge_starts`); `test_task_start.py` covers the start tool, the worker, the card and the voice loop turning while a search is blocked. `test_task_cancel.py` covers the visitor's `cancel_task` message (and that no tool cancels). Still not covered: an orchestrator (D-22 keeps a chain) and a second worker adapter. The extension loader (`extensions.py`, #55) is a leaf below the bridge and ToolRegistry: deployment allow-list only, read-only async capabilities, strict input/output bounds, per-call policy and timeout, and cleanup on session close. Its integration tests and the architecture rule in `test_architecture.py` keep discovery and registration in the bridge only.
 
@@ -263,12 +237,3 @@ For the origin and licence status of implemented assets and architectural refere
 ### Server-side tool policy (POL-01)
 
 The policy gate is a check inside the existing D-22 server authority chain, not a runtime orchestrator or parallel action path. It evaluates reviewed registry risk and permission metadata for every schema-valid call. The permission vocabulary is closed; unknown permissions and unmet prerequisites fail closed.
-
-High-risk desktop actions require desktop awareness to be enabled before the request is dispatched to the existing host UI. The host must approve the exact action, and the native layer independently validates its closed action enum. The policy decision is never consent. Verification-required requests remain pending until the native result path establishes an outcome. A bounded session-local audit records the decision and dispatch outcome without raw arguments or user content.
-
-
-### Consent certificates and action verification (POL-02)
-
-High-risk desktop requests receive a server-generated request id and an exact action scope before dispatch. The native Tauri host displays the operating-system approval dialog for that action and returns a consent certificate containing the request id, closed action enum, decision, issue time and native-dialog method. Decline is recorded as cancellation; no operation is executed. If desktop awareness is revoked or the native host is unavailable before the dialog, the browser reports a preflight cancellation and the pending request is closed without execution.
-
-After the native operation, the browser reports the certificate and bounded execution/verification status over the existing voice WebSocket. The server accepts a result only for a matching, still-pending request and exact action; it consumes that request once, rejects mismatches and replay, and updates the session audit with consent, execution and verification outcomes. A verified result is distinct from process spawn; process spawn remains pending verification. The report is transported by the browser and recorded as native-host-reported provenance, not cryptographically attested evidence. The native host remains the execution authority and independently enforces the OS confirmation and closed action enum. No new action router or authority path is introduced. A validated report is also relayed to the live model as a closed-field result (action, execution, verification), so it reports a decline or failure instead of claiming success; it is a result, never permission, and a report for no pending request is not relayed.

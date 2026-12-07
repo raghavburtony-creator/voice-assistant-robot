@@ -40,7 +40,6 @@ The files are split into **core** (pure rules and data: no React, no packages, n
 | Guidance | `guidance/`: `guide.ts`, `task.ts` (the only task state), `help.ts` (core), plus `runner.ts`, `targets.ts`, `observe.ts`, `friction*.ts`, `spotlight.ts`, `hidden.ts` |
 | Context | `context.ts`, `contextBudget.ts`, `runtimeId.ts` |
 | Capture and gestures | `capture.ts`, `useScreenShare.ts`, `ScreenShare.tsx` (D-21), `gesture-control/` (local hand tracking, D-31) |
-| Desktop | `desktop.ts`: the Tauri bridge, consent receipts (D-24, D-25); the host is in `../src-tauri/` |
 | Config | `config.ts` (core defaults), `useOttoConfig.ts`, `storage.ts` |
 | Packages | `element/` (`<otto-mascot>`, `createOtto`), `react/` (`otto-mascot/react`), `gemini/` (`otto-mascot/gemini`; `transports.ts` refuses raw keys, D-01) |
 | Archived | `sign/`, `signRecognition.ts` (retired pilot; don't extend) |

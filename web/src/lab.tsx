@@ -705,7 +705,7 @@ function MicCheckLab() {
   }
   return (
     <fieldset><legend>Microphone check</legend>
-      <p className="lab-hint">Asks for the microphone the way the voice panel does and reports which processing the browser really applied (echo cancellation, noise suppression, auto gain) and the level. Use it first in the desktop app on Zorin, before changing any threshold.</p>
+      <p className="lab-hint">Asks for the microphone the way the voice panel does and reports which processing the browser really applied (echo cancellation, noise suppression, auto gain) and the level. Use it first, before changing any threshold.</p>
       <button type="button" className={btn} onClick={() => void run()}>Check my microphone</button>
       <button type="button" className={btn} onClick={() => { token.current++; stop.current?.(); setLines([]) }}>Stop</button>
       <div role="status" aria-label="Microphone check result" className="lab-hint"><ul>{lines.map(line => <li key={line}>{line}</li>)}</ul></div>
