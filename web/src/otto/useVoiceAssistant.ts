@@ -414,10 +414,12 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   }, [teardown])
 
   /**
-   * Opens the microphone for the conversation on `ws`. Call from a click: the recorder's AudioContext is made inside the
-   * gesture. A refused or missing microphone leaves the conversation open for typing.
+   * Opens the microphone for the conversation. Call from a click: the recorder's AudioContext is made inside the
+   * gesture. `current` yields the conversation's socket once it exists; frames before that are dropped. A refused or
+   * missing microphone leaves the conversation open for typing.
    */
-  const startMic = useCallback((ws: WebSocket, audio: AudioModule) => {
+  const startMic = useCallback((audio: AudioModule, current: () => WebSocket | undefined) => {
+    const attempt = openAttempt.current
     setMicNote('')
     setMicSilent(false)
     let quietFrames = 0
@@ -431,11 +433,13 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     // the visitor's own gate.
     const turn = new OpenMicGate<ArrayBuffer>(VAD, PREROLL_FRAMES, diagnose)
     const upstream = (step: OpenMicStep<ArrayBuffer>) => {
-      if (ws.readyState === WebSocket.OPEN) step.send.forEach(f => ws.send(f))
+      const ws = current()
+      if (ws && ws.readyState === WebSocket.OPEN) step.send.forEach(f => ws.send(f))
       if (step.endOfAudio) sendMicOff()
     }
     audio.startRecorder(frame => {
-      if (socket.current !== ws || !live.current) return
+      const ws = current()
+      if (!ws || socket.current !== ws || !live.current) return
       // Decide the route before touching the frame. In particular, "barge-in" means hold it locally for
       // BargeInGate, never send it just because Talk is pressed while Otto is audible.
       const route = micFrameRoute({
@@ -475,13 +479,13 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
       } else if (!heard && ++quietFrames === SILENT_WARNING_FRAMES) setMicSilent(true)
     }).then(
       created => {
-        if (socket.current !== ws) { created.stop(); return }
+        if (openAttempt.current !== attempt) { created.stop(); return }
         recorder.current = created
         created.setMuted(mutedRef.current)
         setMicReady(true)
         armQuiet()
       },
-      () => { if (socket.current === ws) setMicNote(MIC_NOTES.refused) },
+      () => { if (openAttempt.current === attempt) setMicNote(MIC_NOTES.refused) },
     )
   }, [transmitting, armQuiet])
 
@@ -498,120 +502,136 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     setMicNote('')
     setMicSilent(false)
     setStatus('connecting')
-    // Everything that needs the click's user activation happens before the first await.
+    // Everything that needs the click's user activation (speech player, microphone) happens before the first await.
     const speech = new audio.SpeechPlayer()
     player.current = speech
     speech.onIdle = () => setStatus(current => current === 'speaking' ? 'listening' : current)
     void speech.resume()
-
-    const url = socketUrl(SOCKET_PATH)
-    const ws = socketFactory.current ? socketFactory.current(url) : new WebSocket(url)
-    ws.binaryType = 'arraybuffer'
-    socket.current = ws
+    let opened: WebSocket | undefined
+    if (withMic) startMic(audio, () => opened)
     wakeTimer.current = window.setTimeout(() => { wakeTimer.current = undefined; setWaking(true) }, WAKING_AFTER_MS)
-    if (withMic) startMic(ws, audio)
-    ws.onopen = () => ws.send(JSON.stringify(startMessage(language, pageRef.current, answerLengthRef.current)))
-    ws.onerror = () => fail(MESSAGES.connect, 'connect')
-    ws.onclose = () => {
-      if (socket.current !== ws) return
-      teardown()
-      setEndedMessage(MESSAGES.closed)
-      setStatus(current => current === 'error' ? current : 'ended')
+
+    // Anonymous owner cookie (D-34): best effort, so a missing server or a refusal never blocks the session. The socket
+    // opens after it settles so the handshake carries the cookie.
+    const attempt = openAttempt.current
+    const claim = (): Promise<unknown> => {
+      try {
+        if (typeof fetch !== 'function') return Promise.resolve()
+        const abort = new AbortController()
+        const timer = window.setTimeout(() => abort.abort(), 5000)
+        return fetch(`${apiBase()}/api/v1/voice/owner`, { method: 'POST', credentials: 'include', signal: abort.signal })
+          .catch(() => undefined).finally(() => window.clearTimeout(timer))
+      } catch { return Promise.resolve() }
     }
-    ws.onmessage = event => {
-      if (event.data instanceof ArrayBuffer) {
-        // The rest of a turn the visitor already cut off is dropped by the player; it must not show Otto as speaking again.
-        if (player.current?.play(event.data)) setStatus(current => current === 'listening' ? 'speaking' : current)
-        return
+    void claim().then(() => {
+      if (openAttempt.current !== attempt) return
+      const url = socketUrl(SOCKET_PATH)
+      const ws = socketFactory.current ? socketFactory.current(url) : new WebSocket(url)
+      ws.binaryType = 'arraybuffer'
+      socket.current = opened = ws
+      ws.onopen = () => ws.send(JSON.stringify(startMessage(language, pageRef.current, answerLengthRef.current)))
+      ws.onerror = () => fail(MESSAGES.connect, 'connect')
+      ws.onclose = () => {
+        if (socket.current !== ws) return
+        teardown()
+        setEndedMessage(MESSAGES.closed)
+        setStatus(current => current === 'error' ? current : 'ended')
       }
-      if (typeof event.data !== 'string') return
-      const message = parseServerMessage(event.data)
-      if (!message) return
-      switch (message.type) {
-        case 'ready':
-          // Accepted at once: the recorder's result only sets the mic state, so text works while it starts or after it fails.
-          if (socket.current === ws) {
-            live.current = true
-            clearTimer(wakeTimer)
-            setWaking(false)
-            forwardContext(ws)
-            setStatus('listening')
-            const limit = message.limitSeconds ?? DEFAULT_LIMIT_SECONDS
-            limitTimer.current = window.setTimeout(() => { limitTimer.current = undefined; setLimitWarning(true) },
-              Math.max(0, limit - WARNING_SECONDS) * 1000)
-            armQuiet()
-          }
-          break
-        case 'transcript':
-          addTranscript(message.role, message.text)
-          break
-        case 'interrupted':
-          // The server heard the visitor over Otto (its own voice detection). If Otto was still audible here, that is
-          // a barge-in; if this page already cut him off (interrupt()), it is the server catching up.
-          if (player.current?.playing) countInterruption()
-          player.current?.flush()
-          player.current?.endTurn()
-          openEntry.current = null
-          break
-        case 'turn_complete':
-          diagnosticRef.current?.({ type: 'turn_complete' })
-          player.current?.endTurn()
-          openEntry.current = null
-          break
-        case 'avatar':
-          {
-            // Presentation only: it changes how Otto looks, never what the page does, and it is checked like any server message.
-            const avatar = parseAvatarEvent(message.event)
-            if (avatar) {
-              // A question to the visitor is also in the panel as text, not only in Otto's bubble and a screen reader's live region.
-              if (avatar.kind === 'permission' && avatar.state === 'asking' && avatar.message) addCard({ title: 'Asking your permission', body: avatar.message })
-              setBackgroundTasks(current => applyBackgroundTask(current, avatar))
-              avatarRef.current?.(avatar)
+      ws.onmessage = event => {
+        if (event.data instanceof ArrayBuffer) {
+          // The rest of a turn the visitor already cut off is dropped by the player; it must not show Otto as speaking again.
+          if (player.current?.play(event.data)) setStatus(current => current === 'listening' ? 'speaking' : current)
+          return
+        }
+        if (typeof event.data !== 'string') return
+        const message = parseServerMessage(event.data)
+        if (!message) return
+        switch (message.type) {
+          case 'ready':
+            // Accepted at once: the recorder's result only sets the mic state, so text works while it starts or after it fails.
+            if (socket.current === ws) {
+              live.current = true
+              clearTimer(wakeTimer)
+              setWaking(false)
+              forwardContext(ws)
+              setStatus('listening')
+              const limit = message.limitSeconds ?? DEFAULT_LIMIT_SECONDS
+              limitTimer.current = window.setTimeout(() => { limitTimer.current = undefined; setLimitWarning(true) },
+                Math.max(0, limit - WARNING_SECONDS) * 1000)
+              armQuiet()
             }
-          }
-          break
-        case 'environmental':
-          {
-            // Stop/hidden-tab/session teardown clears this ref before any late proposal can reach Otto.
-            const event = toEnvironmentalAttention(sharing.current, sharingGeneration.current, message.generation, message.proposal)
-            if (event) environmentalRef.current?.(event)
-          }
-          break
-        case 'memory_proposal':
-          setMemoryProposals(current => [
-            ...current.filter(proposal => proposal.request_id !== message.request_id),
-            { ...message, status: 'pending' as const },
-          ].slice(-3))
-          break
-        case 'memory_result':
-          setMemoryProposals(current => applyMemoryResult(current, message.request_id, message.status))
-          break
-        case 'action':
-          {
-            const action = toAssistantAction(message, id => findGuideTarget(id) !== null, id => findGuideTask(id) !== null,
-              id => findDestination(id) !== null)
-            if (action) {
-              // Preserve the latest task progress before host navigation can unmount this interface.
-              if (action.action === 'navigate') flushContext.current()
-              const { label, inverse } = describeAction(action, pageRef.current)
-              record(label, inverse)
-              if (action.action === 'card') addCard(action.card)
-              actionRef.current(action)
+            break
+          case 'transcript':
+            addTranscript(message.role, message.text)
+            break
+          case 'interrupted':
+            // The server heard the visitor over Otto (its own voice detection). If Otto was still audible here, that is
+            // a barge-in; if this page already cut him off (interrupt()), it is the server catching up.
+            if (player.current?.playing) countInterruption()
+            player.current?.flush()
+            player.current?.endTurn()
+            openEntry.current = null
+            break
+          case 'turn_complete':
+            diagnosticRef.current?.({ type: 'turn_complete' })
+            player.current?.endTurn()
+            openEntry.current = null
+            break
+          case 'avatar':
+            {
+              // Presentation only: it changes how Otto looks, never what the page does, and it is checked like any server message.
+              const avatar = parseAvatarEvent(message.event)
+              if (avatar) {
+                // A question to the visitor is also in the panel as text, not only in Otto's bubble and a screen reader's live region.
+                if (avatar.kind === 'permission' && avatar.state === 'asking' && avatar.message) addCard({ title: 'Asking your permission', body: avatar.message })
+                setBackgroundTasks(current => applyBackgroundTask(current, avatar))
+                avatarRef.current?.(avatar)
+              }
             }
-          }
-          break
-        case 'error':
-          {
-            fail(errorMessage(message.code, message.message), message.code)
-          }
-          break
-        case 'ended':
-          teardown()
-          setEndedMessage(message.reason === 'time_limit' || message.reason === 'service_ended' ? MESSAGES[message.reason] : MESSAGES.closed)
-          setStatus('ended')
-          break
+            break
+          case 'environmental':
+            {
+              // Stop/hidden-tab/session teardown clears this ref before any late proposal can reach Otto.
+              const event = toEnvironmentalAttention(sharing.current, sharingGeneration.current, message.generation, message.proposal)
+              if (event) environmentalRef.current?.(event)
+            }
+            break
+          case 'memory_proposal':
+            setMemoryProposals(current => [
+              ...current.filter(proposal => proposal.request_id !== message.request_id),
+              { ...message, status: 'pending' as const },
+            ].slice(-3))
+            break
+          case 'memory_result':
+            setMemoryProposals(current => applyMemoryResult(current, message.request_id, message.status))
+            break
+          case 'action':
+            {
+              const action = toAssistantAction(message, id => findGuideTarget(id) !== null, id => findGuideTask(id) !== null,
+                id => findDestination(id) !== null)
+              if (action) {
+                // Preserve the latest task progress before host navigation can unmount this interface.
+                if (action.action === 'navigate') flushContext.current()
+                const { label, inverse } = describeAction(action, pageRef.current)
+                record(label, inverse)
+                if (action.action === 'card') addCard(action.card)
+                actionRef.current(action)
+              }
+            }
+            break
+          case 'error':
+            {
+              fail(errorMessage(message.code, message.message), message.code)
+            }
+            break
+          case 'ended':
+            teardown()
+            setEndedMessage(message.reason === 'time_limit' || message.reason === 'service_ended' ? MESSAGES[message.reason] : MESSAGES.closed)
+            setStatus('ended')
+            break
+        }
       }
-    }
+    })
   }, [language, teardown, fail, addTranscript, addCard, forwardContext, record, startMic, armQuiet])
 
   /**
@@ -649,7 +669,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const ws = socket.current
     if (!ws) { open(choice === 'mic'); return }
     // A conversation is open, so the audio code has loaded.
-    if (choice === 'mic' && !recorder.current && audioModule) startMic(ws, audioModule)
+    if (choice === 'mic' && !recorder.current && audioModule) startMic(audioModule, () => ws)
   }, [open, startMic])
 
   /** Forgets the choice and asks again. Any running microphone stops; a conversation keeps going by text. */

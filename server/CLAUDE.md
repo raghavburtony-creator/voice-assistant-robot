@@ -16,7 +16,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | File | Owns |
 |---|---|
 | `main.py` | The FastAPI app, CORS middleware, `/api/v1/health`, mounting the voice router |
-| `config.py` | `settings`: the key (a `SecretStr`), `CORS_ORIGINS` (no wildcard, D-09), `max_session_seconds` / `max_sessions` (D-04), extensions, continuity |
+| `config.py` | `settings`: the key (a `SecretStr`), `CORS_ORIGINS` (no wildcard, D-09), `max_session_seconds` / `max_sessions` (D-04), extensions, continuity, owner cookie (`OWNER_COOKIE_SECRET`, D-34) |
 | `voice/route.py` | The `/api/v1/voice/live` WebSocket. Its **docstring is the wire protocol** (both directions). Origin check, the busy check, the start timeout, `_active`, `_scrub` |
 | `voice/bridge.py` | `connect_adk` (the ADK `Runner.run_live` session and agent) and `Bridge`: the three pumps (browser→model, model→browser, output) and `close()` |
 | `voice/events.py`, `output.py` | Typed model events, and the one ordered writer to the browser (`interrupted` drops queued speech) |
@@ -31,7 +31,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `voice/avatar.py`, `environmental.py`, `perception.py` | The `avatar` message, camera-awareness proposals (D-30), the perception gateway |
 | `voice/memory_service.py`, `memory_consent.py` | Identity-scoped memory, and visitor-confirmed memory proposals (D-26) |
 | `voice/privacy.py`, `forget.py` | What may be stored, redaction, forgetting one visitor (D-17) |
-| `voice/continuity.py`, `continuity_store.py` | Host-supplied identity and the SQLite guided-task record (D-20) |
+| `voice/continuity.py`, `continuity_store.py` | Host-supplied identity, the signed anonymous owner cookie (D-34; `memory_opt_in`/`tasks_opt_in` stay off for it), and the SQLite guided-task record (D-20) |
 | `voice/extensions.py` | Opt-in, read-only skills, plugins and MCP adapters (`OTTO_ENABLED_EXTENSIONS`) |
 | `voice/research.py` | Provider-neutral retrieval, ranking and provenance |
 | `voice/model.py` | The Gemini model with the server's key. The only place the key is used |

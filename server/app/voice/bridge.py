@@ -284,16 +284,17 @@ class Bridge:
         self.continuity_withdrawn = False
         self.seen_running_task = False
         self.pending_continuity = None
-        if live.continuity is not None:
+        if live.continuity is not None and live.continuity.tasks_opt_in:
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
             self.continuity_store.enable(live.continuity.scope, live.continuity.identity)
             self.pending_continuity = self.continuity_store.load(live.continuity.scope, live.continuity.identity)
         # The host identity is server-only. Memory is read only when the trusted proxy opted in;
         # the returned JSON is data, not instructions, and contains no sensitive records.
-        self.live.state["memory_enabled"] = live.continuity is not None
+        memory_on = live.continuity is not None and live.continuity.memory_opt_in
+        self.live.state["memory_enabled"] = memory_on
         self.live.state["memory_context"] = (
             memory_service.get_context(live.continuity.scope, live.continuity.identity)
-            if live.continuity is not None else "[]"
+            if memory_on else "[]"
         )
         self.last_announce = 0.0
         # What the visitor is sharing (D-21), when the last frame went to the model, and how many did: a count, never the data.
@@ -363,7 +364,7 @@ class Bridge:
 
     def _persist_running_task(self, data: object) -> None:
         identity = self.live.continuity
-        if identity is None or self.continuity_withdrawn:
+        if identity is None or not identity.tasks_opt_in or self.continuity_withdrawn:
             self.live.state.pop("continuity_handoff", None)
             return
         if data is None:
@@ -425,7 +426,7 @@ class Bridge:
         identity = self.live.continuity
         self.continuity_withdrawn = True
         self.pending_continuity = None
-        if identity is not None:
+        if identity is not None and identity.tasks_opt_in:
             self.continuity_store.disable(identity.scope, identity.identity)
 
     async def resolve_memory_consent(self, event: object) -> dict[str, str] | None:

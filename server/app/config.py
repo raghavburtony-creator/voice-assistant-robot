@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # The browser cannot set these WebSocket handshake headers itself.
     continuity_trust_proxy: bool = False
     continuity_store_path: str = str(SERVER_DIR / "data" / "continuity.sqlite3")
+    # Anonymous per-browser owner cookie (D-34). Empty secret = off; otherwise at least 32 characters.
+    owner_cookie_secret: SecretStr = SecretStr("")
+    owner_cookie_samesite: str = "lax"
+    owner_cookie_max_age_days: int = Field(default=180, gt=0)
     # Explicitly opted-in, host-identity-scoped memory; no browser-supplied identity is trusted.
     memory_store_path: str = str(SERVER_DIR / "data" / "memory.sqlite3")
     # Explicitly installed extension packages and local MCP servers are enabled per deployment.
@@ -74,6 +78,21 @@ class Settings(BaseSettings):
     def _no_wildcard(cls, value: str) -> str:
         if "*" in [origin.strip() for origin in value.split(",")]:
             raise ValueError("CORS_ORIGINS must list explicit origins; a wildcard is not allowed")
+        return value
+
+    @field_validator("owner_cookie_secret")
+    @classmethod
+    def _owner_secret_length(cls, value: SecretStr) -> SecretStr:
+        if value.get_secret_value() and len(value.get_secret_value()) < 32:
+            raise ValueError("OWNER_COOKIE_SECRET must be at least 32 characters")
+        return value
+
+    @field_validator("owner_cookie_samesite")
+    @classmethod
+    def _owner_samesite(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in ("lax", "strict", "none"):
+            raise ValueError("OWNER_COOKIE_SAMESITE must be lax, strict or none")
         return value
 
     @field_validator("otto_enabled_extensions")

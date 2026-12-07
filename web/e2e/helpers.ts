@@ -21,6 +21,8 @@ const ALLOWED: RegExp[] = [
 export const test = base.extend<{ errors: string[] }>({
   errors: [async ({ page }, use) => {
     await page.addInitScript(INIT)
+    // The e2e runs have no server; answer the owner-cookie claim like a server with the feature off (204).
+    await page.route('**/api/v1/voice/owner', route => route.fulfill({ status: 204 }))
     const errors: string[] = []
     page.on('console', m => { if (m.type() === 'error' && !ALLOWED.some(r => r.test(m.text()))) errors.push(`console: ${m.text()}`) })
     page.on('pageerror', e => { if (!ALLOWED.some(r => r.test(e.message))) errors.push(`pageerror: ${e.message}`) })

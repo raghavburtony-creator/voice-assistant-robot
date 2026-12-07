@@ -33,12 +33,17 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import secrets
+import time
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 
 from app.config import settings
 from app.voice.app_config import LANGUAGE_NAMES, PAGES
-from app.voice.continuity import ContinuityContext, from_headers
+from app.voice.continuity import (
+    OWNER_COOKIE_NAME, OWNER_COOKIE_SECURE_NAME, ContinuityContext, from_headers, owner_from_cookie, parse_owner_cookie,
+    sign_owner_cookie,
+)
 from app.voice.privacy import redact_text
 from app.voice.runtime import is_runtime_id, runtime_title
 
@@ -119,12 +124,66 @@ async def _run(ws: WebSocket, language: str, page: str, page_title: str, detail:
             await bridge.close()  # no task outlives its session
 
 
+def _origin_ok(origin: str | None) -> bool:
+    """The WebSocket and owner-cookie endpoints share this: a foreign Origin, or none in production, is refused."""
+    if (origin or settings.origin_required) and origin not in settings.cors_origin_list:
+        logger.warning("voice refused origin %r; allowed: %s (set CORS_ORIGINS to add it)", origin, settings.cors_origins)
+        return False
+    return True
+
+
+def _owner_key() -> bytes:
+    return settings.owner_cookie_secret.get_secret_value().encode()
+
+
+def _owner_cookie_names() -> tuple[str, ...]:
+    # In production only __Host- is trusted: a sibling subdomain can plant a plain-name cookie with Domain=parent.
+    return (OWNER_COOKIE_SECURE_NAME,) if settings.origin_required else (OWNER_COOKIE_SECURE_NAME, OWNER_COOKIE_NAME)
+
+
+def _owner_max_age() -> int:
+    return settings.owner_cookie_max_age_days * 86400
+
+
+def _owner_cookie_response(request: Request, response: Response, value: str | None) -> None:
+    secure = settings.origin_required or request.url.scheme == "https" or settings.owner_cookie_samesite == "none"
+    # Expiring clears both names, so a switch between http and https never leaves one behind.
+    for name in (OWNER_COOKIE_SECURE_NAME, OWNER_COOKIE_NAME) if value is None else (OWNER_COOKIE_SECURE_NAME if secure else OWNER_COOKIE_NAME,):
+        response.set_cookie(
+            name, value or "", path="/", max_age=_owner_max_age() if value else 0, httponly=True,
+            secure=secure or name == OWNER_COOKIE_SECURE_NAME, samesite=settings.owner_cookie_samesite,
+        )
+
+
+@router.post("/owner")
+def claim_owner(request: Request, response: Response):
+    """Give this browser an anonymous signed owner cookie (D-34). Never returns the id."""
+    if not _origin_ok(request.headers.get("origin")):
+        raise HTTPException(status_code=403)
+    key = _owner_key()
+    if not key:
+        return Response(status_code=204)
+    now = int(time.time())
+    names = _owner_cookie_names()
+    current = next((p for n in names if (p := parse_owner_cookie(request.cookies.get(n), key=key, now=now, max_age=_owner_max_age()))), None)
+    if current is None or now - current[1] > 30 * 86400:
+        owner_id = current[0] if current else secrets.token_hex(32)
+        _owner_cookie_response(request, response, sign_owner_cookie(owner_id, now, key))
+    return {"memory": True}
+
+
+@router.delete("/owner")
+def clear_owner(request: Request, response: Response):
+    if not _origin_ok(request.headers.get("origin")):
+        raise HTTPException(status_code=403)
+    _owner_cookie_response(request, response, None)
+    return {"memory": False}
+
+
 @router.websocket("/live")
 async def voice_live(ws: WebSocket) -> None:
     global _active
-    origin = ws.headers.get("origin")
-    if (origin or settings.origin_required) and origin not in settings.cors_origin_list:
-        logger.warning("voice refused origin %r; allowed: %s (set CORS_ORIGINS to add it)", origin, settings.cors_origins)
+    if not _origin_ok(ws.headers.get("origin")):
         await ws.close(code=1008)
         return
     await ws.accept()
@@ -149,6 +208,8 @@ async def voice_live(ws: WebSocket) -> None:
     page_title = PAGES[page]["title"] if page in PAGES else runtime_title(page_title, page)
     detail = "detailed" if detail == "detailed" else "short"
     continuity = from_headers(ws.headers, trusted_proxy=settings.continuity_trust_proxy, scope=settings.app_name)
+    if continuity is None and (key := _owner_key()):
+        continuity = owner_from_cookie(ws.cookies, key=key, scope=settings.app_name, now=int(time.time()), max_age=_owner_max_age(), names=_owner_cookie_names())
 
     _active += 1
     try:
