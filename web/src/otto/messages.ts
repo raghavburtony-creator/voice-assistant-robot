@@ -33,12 +33,34 @@ const messageSchema = z.discriminatedUnion('type', [
     request_id: z.string().regex(/^[0-9a-f]{32}$/),
     status: z.enum(['saved', 'discarded', 'expired', 'unavailable', 'failed']),
   }),
+  z.object({ type: z.literal('memory_state'), available: z.boolean(), enabled: z.boolean() }),
+  z.object({
+    type: z.literal('memory_items'),
+    items: z.array(z.object({
+      id: z.string().regex(/^[0-9a-f-]{36}$/),
+      kind: z.enum(['user_fact', 'preference', 'instruction', 'episodic', 'session', 'temporary']),
+      content: z.string().max(2000),
+      sensitivity: z.enum(['normal', 'sensitive']),
+      created_at: z.number().int().nonnegative(),
+      updated_at: z.number().int().nonnegative(),
+      owner_locked: z.boolean(),
+    })).max(500),
+  }),
+  z.object({
+    type: z.literal('memory_manage_result'),
+    operation: z.enum(['forget_one', 'forget_all']),
+    status: z.enum(['forgotten', 'not_found', 'unavailable', 'failed']),
+    record_id: z.string().regex(/^[0-9a-f-]{36}$/).optional(),
+    count: z.number().int().nonnegative().optional(),
+  }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
   z.object({ type: z.literal('ended'), reason: z.string() }),
 ])
 
 export type ServerMessage = z.infer<typeof messageSchema>
 export type MemoryProposal = Extract<ServerMessage, { type: 'memory_proposal' }>
+export type MemoryItem = Extract<ServerMessage, { type: 'memory_items' }>['items'][number]
+export type MemoryManageResult = Extract<ServerMessage, { type: 'memory_manage_result' }>
 export type MemoryProposalStatus = 'pending' | 'saving' | 'discarding' | 'saved' | 'discarded' | 'expired' | 'unavailable' | 'failed'
 
 /** The words for one proposal. A forget must never read as a save: its confirm button deletes. */
