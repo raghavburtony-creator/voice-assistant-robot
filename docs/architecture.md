@@ -128,7 +128,7 @@ Otto is moving from a voice guide on one page to an assistant that knows what th
 Source briefs: JARVIS and AnyModelBot are read as *sources of mechanisms* only; the one ADK agent in `bridge.py` stays the only decision-maker. Mapped onto the modules that exist:
 
 - **Policy.** Risk tiers live inside the existing `PolicyEngine`, not a second engine. Idea taken from JARVIS's `policy_engine.py`: fail closed for an unregistered tool, a pending approval bound to a hash of its arguments with a short expiry.
-- **Memory.** `SQLiteMemoryService` already has remember/recall/update/forget/resurface; what is missing is an owner identity for a web visitor (Q-15), typed kinds, read tools for the model and a panel to see and forget. JARVIS's memory (a JSON keyword store) is weaker and is not adopted.
+- **Memory.** `SQLiteMemoryService` already has remember/recall/update/forget/resurface; what is missing is the web owner identity decided in D-34 (an anonymous signed cookie; implementation pending), typed kinds, read tools for the model and a panel to see and forget. JARVIS's memory (a JSON keyword store) is weaker and is not adopted.
 - **The durable layer (0.9).** A task store, an approval store and an outbox sit under the gateway as services: they keep and deliver state, and never decide what Otto does. Today the task engine is one per voice session and everything but memory and continuity is in memory, so a restart loses running work.
 
 #### AnyModelBot reuse map
