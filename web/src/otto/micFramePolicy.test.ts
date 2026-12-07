@@ -23,6 +23,8 @@ describe('push-to-talk and open-mic intent', () => {
   it('never transmits before the recorder is ready or after the session ends', () => {
     expect(isMicTransmitting({ ...ready, talking: true, recorderReady: false })).toBe(false)
     expect(isMicTransmitting({ ...ready, talking: true, live: false })).toBe(false)
+    expect(isMicTransmitting({ ...ready, talkMode: 'open', recorderReady: false })).toBe(false)
+    expect(isMicTransmitting({ ...ready, talkMode: 'open', live: false })).toBe(false)
   })
 })
 
@@ -43,6 +45,12 @@ describe('microphone frames while Otto speaks (D-05)', () => {
 
   it('keeps the mic silent when push-to-talk is released over Otto', () => {
     expect(micFrameRoute({ ...playing, transmitting: false })).toBe('idle')
+  })
+
+  it('stays idle when not transmitting and Otto is quiet', () => {
+    expect(micFrameRoute({
+      transmitting: false, assistantBusy: false, assistantPlaying: false, bargeInEnabled: true,
+    })).toBe('idle')
   })
 
   it('sends frames only when the visitor is transmitting and Otto is quiet', () => {
