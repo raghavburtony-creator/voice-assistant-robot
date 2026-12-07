@@ -390,6 +390,7 @@ def test_legacy_semantic_and_working_kinds_migrate_to_user_fact_and_session(tmp_
 
 def test_bridge_applies_only_the_matching_visitor_approved_memory_change(memory, monkeypatch):
     import asyncio
+    from app.voice.memory_service import bind_memory_session
     from app.voice.memory_consent import stage_memory_proposal
     from app.voice import bridge as voice_bridge
 
@@ -405,9 +406,11 @@ def test_bridge_applies_only_the_matching_visitor_approved_memory_change(memory,
     )
     bridge = voice_bridge.Bridge.__new__(voice_bridge.Bridge)
     bridge.live = SimpleNamespace(
+        session_id="bridge-approval-session",
         continuity=ContinuityContext(scope="otto-demo", identity="opaque-owner"),
         state=state,
     )
+    bind_memory_session("bridge-approval-session", "otto-demo", "opaque-owner")  # confirm re-checks the binding
     result = asyncio.run(bridge.resolve_memory_consent({
         "request_id": proposal["request_id"], "accepted": True,
     }))

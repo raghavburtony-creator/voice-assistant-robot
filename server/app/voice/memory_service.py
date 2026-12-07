@@ -368,7 +368,7 @@ class SQLiteMemoryService:
         key = _identity_key(scope, identity)
         if kind is not None and kind not in _KIND_VALUES:
             raise ValueError("Unsupported memory kind")
-        if type(include_sensitive) is not bool or type(limit) is not int or not 1 <= limit <= 100:
+        if type(include_sensitive) is not bool or type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("Invalid memory retrieval options")
         if query is not None and (not isinstance(query, str) or len(query) > 500):
             raise ValueError("Invalid memory search query")
