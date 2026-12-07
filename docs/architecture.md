@@ -29,6 +29,14 @@ Each part of the kit has one job:
 | Body | `robot/`, `movement/`, `mouth.ts`, `sound.ts` | The robot: decorative, reduced-motion aware, synthesised sound | D-06, D-07, D-10, D-11, D-12 |
 | Packaging | `element/`, `react/`, `gemini/` | `<otto-mascot>` and its optional adapters | D-12, D-15 |
 
+## Voice provider boundary (D-33)
+
+The first-party application uses Otto's `/api/v1/voice/live` WebSocket. The browser protocol is app-owned; the server owns the Gemini API key, ADK Live session, provider event translation and tool execution. This is the production path shown above.
+
+The optional `web/src/otto/gemini/transports.ts` `type: 'live'` transport is a separate direct-to-Gemini adapter for consumers of the optional mascot subpath. It is experimental, not the app's production route: its v1alpha constrained-token assumptions differ from Google's current v1beta ephemeral-token guidance and the pinned Python SDK's documented v1alpha token support. It also does not implement a checked tool-response path, so it cannot replace the server path for Otto's actions.
+
+The intended replacement seam is the server's `LiveSession` adapter (`connect_adk` / `_AdkLiveSession` and `model.py`) producing app-owned `VoiceEvent` values for `Bridge` and `output.py`. **Current limitation:** `LiveSession.events()` still yields raw ADK event objects and `Bridge` translates them. That event-model leak must move inside the adapter before a second provider is added. The `ToolRegistry`, policy engine, checked tools and sink remain shared and provider-independent (D-02, D-19, D-22). Q-01 remains open until a credential-backed Live endpoint smoke test verifies the remaining wire/auth details.
+
 In the web kit, **core** files hold the rules and **shell** files hold the adapters and React (D-13, enforced by `layers.test.ts`). The server has the same split (adapters `route.py` and `bridge.py`, checked actions in `tools.py`, app settings in `app_config.py`), but no test enforces it there (Q-05).
 
 ### Structured tool results (OBS-01)

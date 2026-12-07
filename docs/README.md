@@ -49,7 +49,7 @@ Find the task's row. Read the decisions it names, then the README sections and f
 | Add a module, or move code between files (layers) | D-13 | | `web/src/otto/layers.test.ts`, `CLAUDE.md` ("Rules for code") |
 | `<otto-mascot>`, `createOtto`, the library build | D-12 | "`<otto-mascot>`: Otto in any page" | `web/src/otto/element/`, `vite.lib.config.ts`, `tsconfig.lib.json`, `web/preview/` |
 | React adapter (`otto-mascot/react`) | D-15 | "`<otto-mascot>`: Otto in any page" | `web/src/otto/react/` |
-| Gemini voice bridge (`otto-mascot/gemini`) | D-01, D-05, D-15, Q-01 | "`<otto-mascot>`: Otto in any page" | `web/src/otto/gemini/` |
+| Gemini voice bridge and provider boundary (`otto-mascot/gemini`) | D-01, D-05, D-15, D-33, Q-01 | "`<otto-mascot>`: Otto in any page"; "How it works" | `server/app/voice/route.py`, `bridge.py` (`LiveSession`, `connect_adk`), `model.py`, `events.py`, `web/src/otto/messages.ts`, `web/src/otto/gemini/` (experimental direct transport) |
 | Packaging: subpaths, `exports`, the dist check | D-12, D-15 | "`<otto-mascot>`: Otto in any page" | `web/package.json`, `vite.lib.config.ts`, `vite.adapters.config.ts`, `tsconfig.lib.json`, `web/scripts/check-dist.mjs` |
 | Voice panel UI, consent, wake word | D-06, D-08 | "How it works" | `web/src/otto/VoiceAssistant.tsx`, `ui.tsx`, `consent.ts`, `wakeWord.ts`, `useWakeWord.ts`, `voice.css` |
 | The lab | | "Run it", "Embodied assistance: page context, cards, friction" (sandbox) | `web/src/lab.tsx`, `web/src/lab/` |
