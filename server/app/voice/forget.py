@@ -23,7 +23,9 @@ class ForgetIncomplete(RuntimeError):
 def forget_identity(
     memory: SQLiteMemoryService, continuity: ContinuityStore, scope: str, identity: str, *, explicit: bool = False,
 ) -> dict[str, int]:
-    """Delete all memory records and the continuity record for (scope, identity); return the counts.
+    """Delete memory content, hash-only never-relearn entries and continuity for (scope, identity).
+
+    Metadata-only memory audit rows and the continuity withdrawal marker are retained.
 
     Continuity is disabled, not just deleted. That is what a withdrawal already does (D-26: retention must not
     silently come back); a host that later passes the identity as enabled re-enables it, as for any session.
@@ -43,7 +45,9 @@ def forget_identity(
     except Exception:
         had_continuity = False
     try:
-        done["memory_records"] = memory.forget_all(scope, identity, explicit=True)
+        records, markers = memory.forget_identity_data(scope, identity, explicit=True)
+        done["memory_records"] = records
+        done["never_relearn_markers"] = markers
     except ValueError:
         raise  # invalid scope or identity: nothing has been touched yet
     except Exception:
