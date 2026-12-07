@@ -326,6 +326,20 @@ def test_forgotten_content_is_kept_only_as_a_hash_and_cannot_be_relearned(memory
         )
 
 
+def test_update_does_not_block_relearning_the_old_content_but_refuses_forgotten_content(memory):
+    paris = memory.remember("demo", "owner", "Lives in Paris", kind="user_fact", provenance="p", explicit=True, now=100)
+    memory.update("demo", "owner", paris.id, content="Lives in Berlin", explicit=True, now=101)
+    assert not memory.is_never_relearned("demo", "owner", "Lives in Paris")
+    memory.remember("demo", "owner", "Lives in Paris", kind="user_fact", provenance="p", explicit=True, now=102)
+
+    gone = memory.remember("demo", "owner", "Likes jazz", kind="preference", provenance="p", explicit=True, now=103)
+    assert memory.forget("demo", "owner", gone.id, explicit=True, now=104)
+    other = memory.remember("demo", "owner", "Likes rock", kind="preference", provenance="p", explicit=True, now=105)
+    with pytest.raises(PermissionError):
+        memory.update("demo", "owner", other.id, content="Likes jazz", explicit=True, now=106)
+    assert memory.get_record("demo", "owner", other.id).content == "Likes rock"
+
+
 def test_forget_all_creates_never_relearn_hashes_for_each_record(memory):
     one = memory.remember("demo", "owner", "Likes tea", kind="preference",
                           provenance="visitor approval", explicit=True, now=100)

@@ -168,7 +168,12 @@ class SQLiteMemoryService:
             )
             columns = {row[1] for row in db.execute("PRAGMA table_info(memories)")}
             if "owner_locked" not in columns:
-                db.execute("ALTER TABLE memories ADD COLUMN owner_locked INTEGER NOT NULL DEFAULT 0")
+                try:
+                    db.execute("ALTER TABLE memories ADD COLUMN owner_locked INTEGER NOT NULL DEFAULT 0")
+                except sqlite3.OperationalError:
+                    # A concurrent starter may have added it first.
+                    if "owner_locked" not in {row[1] for row in db.execute("PRAGMA table_info(memories)")}:
+                        raise
             # Upgrade the legacy semantic/working kinds without losing user records.
             db.execute("UPDATE memories SET kind = 'user_fact' WHERE kind = 'semantic'")
             db.execute("UPDATE memories SET kind = 'session' WHERE kind = 'working'")
@@ -438,8 +443,8 @@ class SQLiteMemoryService:
             ):
                 raise ValueError("Related memory ids are invalid")
             related_json = json.dumps(list(dict.fromkeys(new_related)), separators=(",", ":"))
-            if content is not None and _content_hash(new_content) != _content_hash(current.content):
-                self._add_never_relearn(db, key, current.content, timestamp)
+            if content is not None and self._remembered_before(db, key, new_content):
+                raise PermissionError("This fact was explicitly forgotten and cannot be learned again.")
             db.execute(
                 """UPDATE memories SET content=?, provenance=?, sensitivity=?, updated_at=?, related_ids=?
                    WHERE id=? AND identity_key=?""",
@@ -523,6 +528,11 @@ class SQLiteMemoryService:
     def get_context(self, scope: str, identity: str, *, query: str | None = None,
                     limit: int = 8) -> str:
         records = self.recall(scope, identity, query=query, limit=limit)
+        if query is not None:
+            # Matches lead, but the standing records stay: a query that matches nothing must not wipe them.
+            seen = {item.id for item in records}
+            records += [item for item in self.recall(scope, identity, limit=limit) if item.id not in seen]
+            records = records[:limit]
         payload = json.dumps(
             [{"kind": item.kind, "content": item.content, "provenance": item.provenance}
              for item in records],

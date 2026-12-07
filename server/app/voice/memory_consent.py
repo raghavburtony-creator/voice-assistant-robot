@@ -81,7 +81,7 @@ def stage_memory_proposal(
         return None
     if not isinstance(content, str):
         return None
-    cleaned = "".join(" " if ord(char) < 0x20 and char not in "\\n\\t" else char for char in content).strip()
+    cleaned = "".join(" " if ord(char) < 0x20 and char not in "\n\t" else char for char in content).strip()
     if not cleaned or len(cleaned) > MEMORY_PROPOSAL_MAX_CHARS:
         return None
     cleaned, categories = redact_text(cleaned)

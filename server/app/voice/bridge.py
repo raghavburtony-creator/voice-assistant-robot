@@ -283,13 +283,6 @@ class Bridge:
         self.continuity_withdrawn = False
         self.seen_running_task = False
         self.pending_continuity = None
-        if (
-            live.continuity is not None
-            and live.continuity.memory_opt_in
-            and isinstance(getattr(live, "session_id", None), str)
-        ):
-            # Owner scope stays in this server-only registry, never ADK state; only an opted-in owner is bound.
-            bind_memory_session(live.session_id, live.continuity.scope, live.continuity.identity)
         if live.continuity is not None and live.continuity.tasks_opt_in:
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
             self.continuity_store.enable(live.continuity.scope, live.continuity.identity)
@@ -302,6 +295,9 @@ class Bridge:
             memory_service.get_context(live.continuity.scope, live.continuity.identity)
             if memory_on else "[]"
         )
+        if memory_on and isinstance(getattr(live, "session_id", None), str):
+            # Owner scope stays in this server-only registry, never ADK state. Bound last so a failed context load leaks nothing.
+            bind_memory_session(live.session_id, live.continuity.scope, live.continuity.identity)
         self.last_announce = 0.0
         # What the visitor is sharing (D-21), when the last frame went to the model, and how many did: a count, never the data.
         self.capture: str | None = None

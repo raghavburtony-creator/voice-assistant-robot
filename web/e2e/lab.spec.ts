@@ -108,6 +108,21 @@ test('a memory proposal is saved only after the visitor presses Save', async ({ 
   const server = page.getByRole('region', { name: 'Simulated server' })
   await expect(server).toContainText('memory: saved')
   await expect(server).toContainText('memory: discarded')
+
+  // An update and a forget read as what they do; a forget never offers "Save".
+  await input.fill('Update that I prefer detailed answers')
+  await panel.getByRole('button', { name: 'Send' }).click()
+  const update = panel.getByRole('article', { name: 'Memory request' }).filter({ hasText: 'Update this memory' })
+  await expect(update.getByRole('button', { name: 'Update' })).toBeVisible()
+  await update.getByRole('button', { name: 'Not now' }).click()
+
+  await input.fill('Forget that I like green tea')
+  await panel.getByRole('button', { name: 'Send' }).click()
+  const forget = panel.getByRole('article', { name: 'Memory request' }).filter({ hasText: 'Forget this memory?' })
+  await expect(forget).toBeVisible()
+  await expect(forget.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await forget.getByRole('button', { name: 'Forget' }).click()
+  await expect(forget).toContainText('Memory forgotten.')
 })
 
 
