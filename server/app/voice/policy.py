@@ -1,7 +1,7 @@
 """Server-side policy decisions for the existing D-22 authority chain.
 
 This module is a check inside the server link, not a runtime orchestrator.
-It never executes desktop actions or treats a model proposal as consent.
+It never executes actions or treats a model proposal as consent.
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from uuid import uuid4
 
 
 AUDIT_STATE_KEY = "tool_policy_audit"
-PENDING_STATE_KEY = "tool_policy_pending"
 MAX_AUDIT_RECORDS = 50
 KNOWN_RISKS = frozenset({"low", "medium", "high"})
 
@@ -119,20 +118,6 @@ class PermissionPolicy:
                 return "allow", "The visitor is actively sharing the camera."
             return "deny", "An active camera share is required."
 
-        if permission == "desktop_awareness":
-            screens = state.get("screens")
-            desktop = screens.get("desktop_context") if isinstance(screens, dict) else None
-            if isinstance(desktop, dict) and desktop.get("enabled") is True:
-                return "allow", "Desktop awareness is enabled for this session."
-            return "deny", "The visitor has not enabled desktop awareness."
-
-        if permission == "desktop_action_approval":
-            screens = state.get("screens")
-            desktop = screens.get("desktop_context") if isinstance(screens, dict) else None
-            if not isinstance(desktop, dict) or desktop.get("enabled") is not True:
-                return "deny", "The visitor has not enabled desktop awareness."
-            return "confirmation_required", "The exact action must be approved in the desktop UI."
-
         return "deny", "The tool declares an unrecognized permission."
 
 
@@ -140,7 +125,7 @@ class ConsentManager:
     """Keep consent at the host boundary that actually presents the approval UI.
 
     A confirmation-required decision permits only dispatching a request to that
-    UI. It is not a grant and does not authorize the desktop/native operation.
+    UI. It is not a grant and does not authorize the operation.
     """
 
     def decision(self, permission_decision: str) -> str:
@@ -180,11 +165,6 @@ class AuditLog:
             records = list(records) if isinstance(records, list) else []
             records.append(asdict(record))
             state[AUDIT_STATE_KEY] = records[-MAX_AUDIT_RECORDS:]
-            if execution_status == "awaiting_confirmation" and decision.decision == "confirmation_required" and decision.scope and decision.scope.startswith("action:"):
-                pending = state.get(PENDING_STATE_KEY)
-                pending = dict(pending) if isinstance(pending, dict) else {}
-                pending[decision.request_id] = {"tool": record.tool, "action": decision.scope.removeprefix("action:"), "created_at": record.created_at}
-                state[PENDING_STATE_KEY] = dict(list(pending.items())[-MAX_AUDIT_RECORDS:])
         return record
 
 
@@ -198,14 +178,6 @@ class PolicyEngine:
 
     @staticmethod
     def _scope(metadata: Any, arguments: dict[str, Any]) -> str | None:
-        # Record the exact closed desktop action, including the compatibility wrapper.
-        if getattr(metadata, "name", None) == "move_desktop":
-            mapping = {
-                "home": "move_home", "desktop-left": "move_left", "desktop-right": "move_right",
-                "top": "move_top", "bottom": "move_bottom",
-            }
-            destination = arguments.get("destination")
-            return f"action:{mapping[destination]}" if destination in mapping else None
         # Only action identifiers are recorded; never persist arbitrary arguments.
         for key in ("action", "destination", "command", "move"):
             value = arguments.get(key)
@@ -249,102 +221,6 @@ class PolicyEngine:
 
     def audit(self, context: Any, metadata: Any, decision: PolicyDecision, execution_status: str) -> AuthorizationRecord:
         return self.audit_log.record(context, metadata=metadata, decision=decision, execution_status=execution_status)
-
-    def record_host_result(self, state: Any, report: Any) -> bool:
-        """Complete one pending request from a host receipt or a preflight cancellation.
-
-        The OS dialog remains the execution authority. Browser-transported reports
-        are audit provenance, not cryptographic attestation or execution authority.
-        """
-        if not supports_state(state) or not isinstance(report, dict):
-            return False
-        if set(report) not in (
-            {"request_id", "action", "consent_certificate", "result"},
-            {"type", "request_id", "action", "consent_certificate", "result"},
-        ) or report.get("type", "desktop_result") != "desktop_result":
-            return False
-        request_id, action = report.get("request_id"), report.get("action")
-        certificate, result = report.get("consent_certificate"), report.get("result")
-        if not isinstance(request_id, str) or len(request_id) != 32 or any(ch not in "0123456789abcdef" for ch in request_id):
-            return False
-        if not isinstance(action, str) or not isinstance(result, dict) or set(result) != {"ok", "status", "verification"}:
-            return False
-        status, ok, verification = result.get("status"), result.get("ok"), result.get("verification")
-        if not isinstance(status, str) or status not in {"completed", "started", "failed", "denied"} or type(ok) is not bool:
-            return False
-        if not isinstance(verification, str) or verification not in {"verified", "native_api_completed", "process_spawned", "not_verified", "unavailable"}:
-            return False
-
-        pending = state.get(PENDING_STATE_KEY)
-        pending = dict(pending) if isinstance(pending, dict) else {}
-        expected = pending.get(request_id)
-        if not isinstance(expected, dict) or expected.get("tool") not in {"desktop_action", "move_desktop"} or expected.get("action") != action:
-            return False
-
-        if certificate is None:
-            # The browser may revoke desktop awareness or lack a native host before
-            # the OS dialog is opened. This can only cancel, never approve, a request.
-            if status not in {"failed", "denied"} or ok is not False or verification != "unavailable":
-                return False
-            consent_status = "not_presented"
-            certificate_id = method = issued_at = None
-            execution_status = "cancelled_before_execution"
-            verification_status = "not_run"
-            provenance = "browser_preflight_reported"
-        else:
-            if not isinstance(certificate, dict) or set(certificate) != {
-                "certificate_id", "request_id", "action", "decision", "method", "issued_at_unix_ms",
-            }:
-                return False
-            decision, issued_at = certificate.get("decision"), certificate.get("issued_at_unix_ms")
-            method, certificate_id = certificate.get("method"), certificate.get("certificate_id")
-            if (not isinstance(decision, str) or decision not in {"approved", "denied"}
-                or certificate.get("request_id") != request_id or certificate.get("action") != action
-                or method != "native_os_dialog" or type(issued_at) is not int or issued_at <= 0
-                or not isinstance(certificate_id, str) or certificate_id != f"{request_id}-{issued_at}"):
-                return False
-            if verification == "verified" and (not ok or status != "completed"):
-                return False
-            if verification == "process_spawned" and (not ok or status != "started"):
-                return False
-            if verification == "not_verified" and ok:
-                return False
-            if (decision == "denied" and (status != "denied" or ok is not False)) or (decision == "approved" and status == "denied"):
-                return False
-            consent_status = decision
-            execution_status = "cancelled" if decision == "denied" else status
-            verification_status = (
-                "not_run" if decision == "denied" else
-                "passed" if verification == "verified" else
-                "pending" if verification in {"process_spawned", "native_api_completed"} else
-                "failed" if verification == "not_verified" else "not_run"
-            )
-            provenance = "native_host_reported"
-
-        records = state.get(AUDIT_STATE_KEY)
-        records = list(records) if isinstance(records, list) else []
-        matched = False
-        for record in records:
-            if isinstance(record, dict) and record.get("request_id") == request_id:
-                record.update({
-                    "consent_status": consent_status,
-                    "consent_certificate_id": certificate_id,
-                    "consent_method": method,
-                    "consented_at_unix_ms": issued_at,
-                    "execution_status": execution_status,
-                    "result_ok": ok,
-                    "verification_status": verification_status,
-                    "result_provenance": provenance,
-                })
-                matched = True
-                break
-        if not matched:
-            return False
-        pending.pop(request_id, None)
-        state[PENDING_STATE_KEY] = pending
-        state[AUDIT_STATE_KEY] = records[-MAX_AUDIT_RECORDS:]
-        return True
-
 
 
 POLICY_ENGINE = PolicyEngine()

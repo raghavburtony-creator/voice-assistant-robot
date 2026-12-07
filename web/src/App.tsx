@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isPage, PAGES, SHORTCUT_LABEL, type PageId } from './otto.config'
 import { Otto, createOttoEvents, createOttoGuide, registerGuideTask, useAssistantContext, type AssistantAction, type GuideTaskHandle } from './otto'
-import { executeDesktopAction, type DesktopActionReport } from './otto/desktop'
 
 function pageFromHash(): PageId {
   const id = window.location.hash.slice(1)
@@ -46,47 +45,9 @@ export default function App() {
   }), [])
 
   // Otto's actions arrive here, already checked against otto.config.ts. Handle each kind your server's tools can send.
-  const onAction = useCallback((action: AssistantAction, reportDesktopResult: (report: DesktopActionReport) => boolean) => {
+  const onAction = useCallback((action: AssistantAction) => {
     if (action.action === 'navigate') {
       if (isPage(action.page)) goTo(action.page)
-      return
-    }
-    if (action.action === 'desktop_action') {
-      const labels = {
-        minimize_otto: 'minimize Otto',
-        restore_otto: 'restore Otto',
-        move_home: 'move Otto to the centre of the desktop',
-        move_left: 'move Otto to the left side of the desktop',
-        move_right: 'move Otto to the right side of the desktop',
-        move_top: 'move Otto to the top of the desktop',
-        move_bottom: 'move Otto to the bottom of the desktop',
-        launch_calculator: 'launch Calculator',
-        launch_text_editor: 'launch Text Editor',
-      } as const
-      const description = labels[action.desktop_action]
-      const desktopTask = events.task(`desktop-action-${Date.now()}`, {
-        importance: 'normal',
-        topic: 'desktop-action',
-        message: `Otto is requesting permission to ${description}.`,
-        data: { action: action.desktop_action },
-      })
-      void executeDesktopAction(action.desktop_action, action.request_id).then(result => {
-        reportDesktopResult({
-          request_id: action.request_id,
-          action: action.desktop_action,
-          consent_certificate: result.consentCertificate ? {
-            certificate_id: result.consentCertificate.certificateId,
-            request_id: result.consentCertificate.requestId,
-            action: result.consentCertificate.action,
-            decision: result.consentCertificate.decision,
-            method: result.consentCertificate.method,
-            issued_at_unix_ms: result.consentCertificate.issuedAtUnixMs,
-          } : null,
-          result: { ok: result.ok, status: result.status, verification: result.verification },
-        })
-        if (result.ok) desktopTask.succeed(`${result.message} Verification: ${result.verification}.`)
-        else desktopTask.fail(`${result.message} Verification: ${result.verification}.`)
-      }).catch(() => desktopTask.fail(`Otto could not ${description}.`))
       return
     }
     // Otto shows it, walks you through it, or puts the card in his panel, himself.

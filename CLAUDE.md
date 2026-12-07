@@ -24,7 +24,7 @@ The owner has authorised this: when a PR the agent opened is done, the agent run
    - `otto-code-reviewer` reports no blocking issues (or the PR reviewer's equivalent verdict), with no blocking finding left open;
    - the local checks pass on the exact head being merged;
    - the PR has no merge conflict;
-   - CI is green on that head, or no CI applies to the changed paths (for example `desktop.yml` only runs for `web/**`). A pending result counts as not green. If CI is red, merge only when the failure is shown not to come from the PR: it is red on `main` too, or the job never got a runner. Link the evidence (the `main` run or the job record) on the PR. A red check the diff could cause blocks the merge;
+   - CI is green on that head, or no CI applies to the changed paths. A pending result counts as not green. If CI is red, merge only when the failure is shown not to come from the PR: it is red on `main` too, or the job never got a runner. Link the evidence (the `main` run or the job record) on the PR. A red check the diff could cause blocks the merge;
    - the PR does not add or change a decision in `docs/decisions.md`, does not answer a `Q-xx`, and does not edit this "Review and merge" section or the matching step in `CONTRIBUTING.md`. Those are the owner's (D-19), and a person merges them;
    - the issue does not carry `status: needs-decision`.
 4. **Merge** with a squash, pinned to the head SHA that was tested (`expectedHeadSha`), and unsubscribe from the PR. Do not skip, disable or weaken a test to pass the gate.
@@ -66,7 +66,7 @@ How the documentation folders relate. The order in "Which doc wins" settles any 
 | [docs/README.md](docs/README.md) | The routing table: for each task, which decisions, README sections and files to load | The entry point for any task. A new area gets a row. |
 | [README.md](README.md) | Behaviour: how Otto works, the config surface, the `<otto-mascot>` API | Section headings are cited by the routing table; keep them stable. |
 | [docs/architecture.md](docs/architecture.md), [docs/roadmap.md](docs/roadmap.md) | Boundaries, the runtime authority chain, epics | Describe; don't decide. |
-| `docs/desktop.md`, `docs/perception.md`, `docs/source-attribution.md` | The desktop companion, perception, third-party sources and licences | Reached through the routing table. |
+| `docs/perception.md`, `docs/source-attribution.md` | Perception, third-party sources and licences | Reached through the routing table. |
 | `docs/sign-language-*.md`, `ml/sign/` | The retired sign-language pilot | Archive only (see "Archived work" in docs/README.md). |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Issue → PR workflow, labels, milestones | Must match `.github/labels.json` and `.github/milestones.json` (checked by `test_docs.py`). |
 | `.github/` | Issue templates, the PR template, labels, milestones, CI | Templates use only defined labels (checked by `test_docs.py`). |
@@ -93,7 +93,7 @@ browser (web/)                                 server (server/)                 
 - **Authority chain (D-22).** The model proposes; `tools.py` checks the arguments; `toAssistantAction` checks the action again in the browser; the host app executes; Otto decides how to show it.
 - **The browser kit** (`web/src/otto/`) is split into *core* (pure rules, tested, no React or browser globals) and *shell* (React, adapters, DOM) (D-13). It ships as three entry points: `otto-mascot` (the element), `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15).
 - **The server** (`server/app/`) holds the key (D-01), the session caps (D-04) and the only path to the model. Background work runs in the task engine (`tasks.py`) beside the live session, never inside it.
-- **Hosts:** the web app (`App.tsx`), the lab (`lab.html`, with a fake server and no key), the `<otto-mascot>` preview, and the Tauri desktop companion (`web/src-tauri/`, D-24/D-25).
+- **Hosts:** the web app (`App.tsx`), the lab (`lab.html`, with a fake server and no key) and the `<otto-mascot>` preview.
 
 ### Key directories
 
@@ -117,7 +117,6 @@ web/             React 19 + TypeScript + Vite                                   
   preview/             the <otto-mascot> playground
   e2e/                 Playwright browser tests (lab, mascot, guidance)
   scripts/             check-dist.mjs: proves the library's entry points stay separate
-  src-tauri/           the desktop companion host (Rust, Tauri 2)
 ml/sign/         archived sign-language training workspace (retired; not active work)
 docs/            routing table, decisions (with index), architecture, roadmap
 .github/         issue and PR templates, labels.json, milestones.json, CI, the label sync workflow

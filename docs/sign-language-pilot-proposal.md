@@ -29,7 +29,7 @@ These are *meanings* Otto can already act on through its existing text path. The
 Starting value: 6 to 10 intents. Fewer, well-chosen intents are better than more.
 
 Two cautions:
-- **Yes and No are only conversation words.** A sign reading can never answer a native operating-system approval prompt for a desktop action (D-25), and it can never satisfy a policy confirmation. Those remain native, visitor-driven dialogs. A misread "yes" must not be able to approve anything.
+- **Yes and No are only conversation words.** A sign reading can never satisfy a policy confirmation or any approval prompt. Those remain visitor-driven. A misread "yes" must not be able to approve anything.
 - **Slots are out of scope.** "Show me *billing*" needs a vocabulary that grows with each app. The first pilot stays closed-set with no slots.
 
 ## 3. What the community decides before any model work
