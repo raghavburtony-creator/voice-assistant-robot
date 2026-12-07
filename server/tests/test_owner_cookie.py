@@ -193,3 +193,29 @@ def test_ws_proxy_header_wins_and_keeps_memory_and_task_behaviour(ws_env, monkey
     assert live.continuity.identity == "proxy-id" and live.continuity.memory_opt_in and live.continuity.tasks_opt_in
     assert live.state["memory_enabled"] is True
     assert "enable" in store.calls and "load" in store.calls
+
+
+def test_future_iat_beyond_skew_and_oversized_cookie_are_rejected():
+    assert read(sign_owner_cookie(OID, NOW + 299, KEY)) is not None
+    assert read(sign_owner_cookie(OID, NOW + 301, KEY)) is None
+    assert read(sign_owner_cookie(OID, NOW, KEY) + "x" * 200) is None
+    assert read(sign_owner_cookie(OID, 0o7, KEY).replace(".7.", ".07.")) is None
+
+
+def test_production_ignores_a_plain_name_cookie(owner, ws_env, monkeypatch):
+    monkeypatch.setattr(settings, "cors_origins", "https://otto.example")
+    prod = {"origin": "https://otto.example"}
+    cookie = sign_owner_cookie(OID, int(__import__("time").time()) - 40 * 86400, KEY)  # stale: a trusted one would be refreshed
+    r = owner.post("/api/v1/voice/owner", headers=prod, cookies={"otto_owner": cookie})
+    header = set_cookie(r)
+    assert header.startswith("__Host-otto_owner=") and OID not in header  # minted anew, not refreshed with the planted id
+    seen, _ = ws_env
+    run_ws(headers=prod, cookie=sign_owner_cookie(OID, int(__import__("time").time()), KEY))
+    assert seen[0].continuity is None
+
+
+def test_foreign_origin_delete_with_a_valid_cookie_is_refused_and_keeps_it(owner, monkeypatch):
+    monkeypatch.setattr(settings, "cors_origins", "https://otto.example")
+    cookie = sign_owner_cookie(OID, int(__import__("time").time()), KEY)
+    r = owner.delete("/api/v1/voice/owner", headers={"origin": "https://evil.example"}, cookies={"__Host-otto_owner": cookie})
+    assert r.status_code == 403 and "set-cookie" not in r.headers
