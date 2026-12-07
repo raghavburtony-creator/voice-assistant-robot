@@ -6,6 +6,9 @@ import { COMMANDS, isPage, type CommandName } from '../otto.config'
 import { GUIDE_TASK_MOVES, type GuideTaskMove } from './guidance/task'
 import { isRuntimeId } from './runtimeId'
 
+// The same six kinds as server/app/voice/memory_consent.py (_MEMORY_KINDS); server/tests/test_voice.py checks they match.
+const MEMORY_KINDS = ['user_fact', 'preference', 'instruction', 'episodic', 'session', 'temporary'] as const
+
 const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ready'), limitSeconds: z.number().finite().positive().optional().catch(undefined) }),
   z.object({ type: z.literal('transcript'), role: z.enum(['user', 'assistant']), text: z.string() }),
@@ -20,8 +23,10 @@ const messageSchema = z.discriminatedUnion('type', [
     content: z.string().max(600)
       .transform(value => value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim())
       .pipe(z.string().min(1)),
-    kind: z.enum(['episodic', 'semantic']),
+    kind: z.enum(MEMORY_KINDS),
     redacted: z.boolean(),
+    operation: z.enum(['add', 'update', 'forget']).default('add'),
+    record_id: z.string().regex(/^[0-9a-f-]{36}$/).optional(),
   }),
   z.object({
     type: z.literal('memory_result'),
@@ -35,6 +40,27 @@ const messageSchema = z.discriminatedUnion('type', [
 export type ServerMessage = z.infer<typeof messageSchema>
 export type MemoryProposal = Extract<ServerMessage, { type: 'memory_proposal' }>
 export type MemoryProposalStatus = 'pending' | 'saving' | 'discarding' | 'saved' | 'discarded' | 'expired' | 'unavailable' | 'failed'
+
+/** The words for one proposal. A forget must never read as a save: its confirm button deletes. */
+export function memoryProposalCopy(operation: MemoryProposal['operation']) {
+  switch (operation) {
+    case 'update': return {
+      title: 'Update this memory to…?', confirm: 'Update', busy: 'Updating this memory…', done: 'Memory updated.',
+      why: "This memory will be changed only after you press Update.",
+      redactedWhy: 'Private-looking details have been replaced. The updated entry will be marked sensitive and left out of memory recall by default.',
+    }
+    case 'forget': return {
+      title: 'Forget this memory?', confirm: 'Forget', busy: 'Forgetting this memory…', done: 'Memory forgotten.',
+      why: 'This memory will be deleted, and Otto will not learn it again, only after you press Forget.',
+      redactedWhy: 'Private-looking details have been replaced. This memory will be deleted only after you press Forget.',
+    }
+    default: return {
+      title: 'Save this to memory?', confirm: 'Save', busy: 'Saving this memory…', done: 'Saved to this app profile.',
+      why: "This detail will be saved to this app's memory profile only after you press Save.",
+      redactedWhy: 'Private-looking details have been replaced. This entry will be marked sensitive and left out of memory recall by default.',
+    }
+  }
+}
 
 /** The message in a text frame, or null for invalid JSON, an unknown type or a shape that does not fit. */
 export function parseServerMessage(text: string): ServerMessage | null {

@@ -383,6 +383,16 @@ def test_action_kinds_match_on_both_ends():
     assert sent and sent == declared == checked, (sent, declared, checked)
 
 
+def test_memory_kinds_and_operations_match_on_both_ends():
+    """The browser drops a proposal whose kind or operation it does not know, so the lists must be the same."""
+    from app.voice import memory_consent
+    text = (WEB_CONFIG.parent / "otto" / "messages.ts").read_text(encoding="utf-8")
+    kinds = re.search(r"MEMORY_KINDS = \[([^\]]*)\]", text)
+    assert kinds and set(re.findall(r"'([a-z_]+)'", kinds.group(1))) == set(memory_consent._MEMORY_KINDS)
+    ops = re.search(r"operation: z\.enum\(\[([^\]]*)\]\)", text)
+    assert ops and set(re.findall(r"'([a-z]+)'", ops.group(1))) == set(memory_consent._MEMORY_OPERATIONS)
+
+
 def test_show_target_refuses_hidden_and_flags_disabled_targets():
     sink.open("tool-test")
     ctx = _context()

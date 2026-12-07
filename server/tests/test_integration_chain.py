@@ -189,3 +189,36 @@ def test_a_session_without_a_host_identity_gets_no_memory_even_when_records_exis
     session = live("no-identity", None)
     Bridge(Socket(), session, store=SQLiteContinuityStore(tmp_path / "c.sqlite3"))
     assert session.state["memory_context"] == "[]"
+
+
+def _type_text(memory, monkeypatch, live, session_id, text):
+    monkeypatch.setattr(bridge_module, "memory_service", memory)
+    session = live(session_id, ContinuityContext(scope="demo", identity="visitor-1", memory_opt_in=True))
+    bridge = Bridge(Socket({"type": "text", "text": text}), session, store=None)
+    asyncio.run(bridge.browser_to_model())
+    return session.state["memory_context"]
+
+
+def test_typing_keeps_standing_memory_and_adds_matches(tmp_path, monkeypatch, live):
+    memory = SQLiteMemoryService(tmp_path / "memory.sqlite3")
+    memory.remember("demo", "visitor-1", "Always answer in French", kind="instruction", provenance="said so", explicit=True)
+    memory.remember("demo", "visitor-1", "Lives near the harbour", kind="user_fact", provenance="said so", explicit=True)
+    memory.remember("demo", "visitor-1", "Owns a blue bicycle", kind="user_fact", provenance="said so", explicit=True)
+    plain = _type_text(memory, monkeypatch, live, "typed-1", "hello there")
+    assert "Always answer in French" in plain and "harbour" in plain
+    matched = _type_text(memory, monkeypatch, live, "typed-2", "bicycle")
+    assert "blue bicycle" in matched and "Always answer in French" in matched
+
+
+def test_a_failed_context_load_leaves_no_session_binding(tmp_path, monkeypatch, live):
+    from app.voice import memory_service as ms
+
+    class Broken(SQLiteMemoryService):
+        def get_context(self, *args, **kwargs):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(bridge_module, "memory_service", Broken(tmp_path / "m.sqlite3"))
+    session = live("leaky", ContinuityContext(scope="demo", identity="visitor-1", memory_opt_in=True))
+    with pytest.raises(RuntimeError):
+        Bridge(Socket(), session, store=SQLiteContinuityStore(tmp_path / "c.sqlite3"))
+    assert "leaky" not in ms._SESSION_OWNERS

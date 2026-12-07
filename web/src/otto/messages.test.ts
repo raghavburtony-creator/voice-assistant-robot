@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseServerMessage, toAssistantAction } from './messages'
+import { memoryProposalCopy, parseServerMessage, toAssistantAction } from './messages'
 
 describe('navigation actions', () => {
   it('accepts a static page or a live reported destination, as an id only', () => {
@@ -75,8 +75,35 @@ describe('visitor-confirmed memory messages', () => {
     const requestId = 'a'.repeat(32)
     expect(parseServerMessage(JSON.stringify({
       type: 'memory_proposal', request_id: requestId, content: 'Prefers concise answers',
-      kind: 'semantic', redacted: false,
+      kind: 'user_fact', redacted: false,
     }))).toMatchObject({ type: 'memory_proposal', request_id: requestId, content: 'Prefers concise answers' })
+  })
+
+  it('accepts all six server kinds and defaults the operation to add', () => {
+    for (const kind of ['user_fact', 'preference', 'instruction', 'episodic', 'session', 'temporary']) {
+      expect(parseServerMessage(JSON.stringify({
+        type: 'memory_proposal', request_id: 'd'.repeat(32), content: 'x', kind, redacted: false,
+      }))).toMatchObject({ kind, operation: 'add' })
+    }
+    expect(parseServerMessage(JSON.stringify({
+      type: 'memory_proposal', request_id: 'd'.repeat(32), content: 'x', kind: 'semantic', redacted: false,
+    }))).toBeNull()
+  })
+
+  it('carries the operation and record id, and rejects an unknown operation or malformed record id', () => {
+    const base = { type: 'memory_proposal', request_id: 'e'.repeat(32), content: 'x', kind: 'preference', redacted: false }
+    const record_id = '12345678-1234-4234-8234-123456789abc'
+    for (const operation of ['update', 'forget']) {
+      expect(parseServerMessage(JSON.stringify({ ...base, operation, record_id }))).toMatchObject({ operation, record_id })
+    }
+    expect(parseServerMessage(JSON.stringify({ ...base, operation: 'delete' }))).toBeNull()
+    expect(parseServerMessage(JSON.stringify({ ...base, operation: 'forget', record_id: '../x' }))).toBeNull()
+  })
+
+  it('words each operation so a forget never reads as a save', () => {
+    expect(memoryProposalCopy('add')).toMatchObject({ title: 'Save this to memory?', confirm: 'Save' })
+    expect(memoryProposalCopy('update')).toMatchObject({ title: 'Update this memory to…?', confirm: 'Update' })
+    expect(memoryProposalCopy('forget')).toMatchObject({ title: 'Forget this memory?', confirm: 'Forget' })
   })
 
   it('sanitizes proposal text and rejects malformed ids, kinds and empty content', () => {

@@ -35,7 +35,7 @@ describe('the current page on the voice protocol', () => {
 describe('the server\'s answer to a memory proposal', () => {
   const id = 'a'.repeat(32)
   const entry = (status: MemoryProposalEntry['status']): MemoryProposalEntry =>
-    ({ type: 'memory_proposal', request_id: id, content: 'Prefers short answers', kind: 'semantic', redacted: false, status })
+    ({ type: 'memory_proposal', request_id: id, content: 'Prefers short answers', kind: 'user_fact', redacted: false, operation: 'add', status })
 
   it('moves an open proposal to the answered status', () => {
     for (const open of ['pending', 'saving', 'discarding'] as const) {

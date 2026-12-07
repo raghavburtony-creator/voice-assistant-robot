@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ASSISTANT_NAME } from '../otto.config'
 import type { AnswerLength } from './consent'
-import type { AssistantCard, MemoryProposalStatus } from './messages'
+import { memoryProposalCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry } from './useVoiceAssistant'
 import ScreenShare, { canShare } from './ScreenShare'
 import SignInput from './sign/SignInput'
@@ -46,12 +46,13 @@ export function VoiceCard({ card, onAsk }: { card: AssistantCard; onAsk: (text: 
   </article>
 }
 
-function memoryProposalStatusText(status: MemoryProposalStatus): string {
+function memoryProposalStatusText(status: MemoryProposalStatus, operation: MemoryProposal['operation']): string {
+  const copy = memoryProposalCopy(operation)
   switch (status) {
-    case 'saving': return 'Saving this memory…'
-    case 'discarding': return 'Not saving this memory…'
-    case 'saved': return 'Saved to this app profile.'
-    case 'discarded': return 'Not saved.'
+    case 'saving': return copy.busy
+    case 'discarding': return operation === 'add' ? 'Not saving this memory…' : 'Leaving this memory as it is…'
+    case 'saved': return copy.done
+    case 'discarded': return operation === 'add' ? 'Not saved.' : 'No change made.'
     case 'expired': return 'This request expired. Ask Otto again to create a new one.'
     case 'unavailable': return 'Memory is no longer enabled for this session.'
     case 'failed': return 'The memory could not be saved.'
@@ -64,21 +65,20 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
   onResolve: (requestId: string, accepted: boolean) => boolean
 }) {
   const pending = proposal.status === 'pending'
+  const copy = memoryProposalCopy(proposal.operation)
   return <article className="voice-assistant__memory" aria-label="Memory request">
-    <h3 className="voice-assistant__card-title">Save this to memory?</h3>
+    <h3 className="voice-assistant__card-title">{copy.title}</h3>
     <p className="voice-assistant__card-body">{proposal.content}</p>
     <p className="voice-assistant__why">
-      {proposal.redacted
-        ? 'Private-looking details have been replaced. This entry will be marked sensitive and left out of memory recall by default.'
-        : "This detail will be saved to this app's memory profile only after you press Save."}
+      {proposal.redacted ? copy.redactedWhy : copy.why}
       {' '}The request expires after 2 minutes.
     </p>
     {pending
       ? <div className="voice-assistant__consent-actions">
-          <Button variant="tonal" onClick={() => onResolve(proposal.request_id, true)}>Save</Button>
+          <Button variant="tonal" onClick={() => onResolve(proposal.request_id, true)}>{copy.confirm}</Button>
           <Button variant="text" onClick={() => onResolve(proposal.request_id, false)}>Not now</Button>
         </div>
-      : <p className="voice-assistant__memory-status" role="status">{memoryProposalStatusText(proposal.status)}</p>}
+      : <p className="voice-assistant__memory-status" role="status">{memoryProposalStatusText(proposal.status, proposal.operation)}</p>}
   </article>
 }
 

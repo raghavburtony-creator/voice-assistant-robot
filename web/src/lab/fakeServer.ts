@@ -95,7 +95,7 @@ export class FakeVoiceServer {
   private memoryRequestCounter = 0
   /** The ids of the background tasks the lab's "server" has said are working, so a Stop can end one. */
   private workingTasks = new Set<string>()
-  private pendingMemory: { request_id: string; content: string; kind: 'episodic' | 'semantic' } | null = null
+  private pendingMemory: { request_id: string; content: string; kind: 'user_fact' | 'preference'; operation?: 'update' | 'forget'; record_id?: string } | null = null
   private resolvedMemory: string[] = []
   private readonly savedMemories: string[] = []
   private continuitySaved: { task: string; step: string; savedAt: number } | null = (() => {
@@ -201,14 +201,20 @@ export class FakeVoiceServer {
       const text = (message.text ?? '').trim()
       const ask = /^(show me|where is) /i.exec(text)
       const remember = /^(?:please\s+)?remember(?:\s+that)?\s+(.{1,600})$/i.exec(text)
-      if (remember) {
+      // Update and forget act on one fixed lab record; the real server stages them from a recalled record id.
+      const change = /^(update|forget)\s+(?:that\s+)?(.{1,600})$/i.exec(text)
+      const staged = remember ?? change
+      if (staged) {
         const request_id = (++this.memoryRequestCounter).toString(16).padStart(32, '0')
-        const pending = { request_id, content: remember[1].trim(), kind: 'semantic' as const }
+        const pending = remember
+          ? { request_id, content: remember[1].trim(), kind: 'user_fact' as const }
+          : { request_id, content: change![2].trim(), kind: 'preference' as const,
+              operation: change![1].toLowerCase() as 'update' | 'forget', record_id: '11111111-1111-4111-8111-111111111111' }
         this.pendingMemory = pending
         this.later(() => {
           if (this.pendingMemory?.request_id !== request_id) return
           this.send({ type: 'memory_proposal', ...pending, redacted: false })
-          this.reply('I can save that to this app profile. Please review the memory request in the panel.')
+          this.reply('Please review the memory request in the panel.')
         }, 400)
       } else if (/\bcard\b|how do i install/i.test(text)) {
         this.later(() => {

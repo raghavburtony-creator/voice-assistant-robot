@@ -1,4 +1,4 @@
-"""Ephemeral visitor-confirmed proposals for persistent memory."""
+"""Ephemeral visitor-confirmed add/update/forget proposals for persistent memory."""
 from __future__ import annotations
 
 import time
@@ -8,18 +8,21 @@ from typing import Any
 from app.voice.privacy import CATEGORIES, redact_text
 
 PENDING_MEMORY_KEY = "memory_pending"
-#: The last few proposal ids that already got an answer, so a repeat of one stays silent while an id that was pruned or
-#: never existed gets `expired` (otherwise the panel waits for an answer that never comes).
 RESOLVED_MEMORY_KEY = "memory_resolved"
 MAX_RESOLVED_MEMORY = 16
 MAX_PENDING_MEMORY = 3
 MEMORY_PROPOSAL_TTL_SECONDS = 120
 MEMORY_PROPOSAL_MAX_CHARS = 600
-_MEMORY_KINDS = frozenset({"episodic", "semantic"})
+_MEMORY_KINDS = frozenset({"user_fact", "preference", "instruction", "episodic", "session", "temporary"})
+_MEMORY_OPERATIONS = frozenset({"add", "update", "forget"})
 
 
 def _valid_request_id(value: object) -> bool:
     return isinstance(value, str) and len(value) == 32 and all(char in "0123456789abcdef" for char in value)
+
+
+def _valid_record_id(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 36 and all(char in "0123456789abcdef-" for char in value)
 
 
 def _supports_state(state: object) -> bool:
@@ -33,7 +36,6 @@ def _pending(state: object) -> dict[str, dict[str, Any]]:
 
 
 def _write_pending(state: object, pending: dict[str, dict[str, Any]]) -> None:
-    # Assign a new nested mapping so ADK State records the update as a state delta.
     state[PENDING_MEMORY_KEY] = pending  # type: ignore[index]
 
 
@@ -61,9 +63,23 @@ def _prune(state: object, now: float) -> dict[str, dict[str, Any]]:
     return clean
 
 
-def stage_memory_proposal(state: object, content: object, kind: object, *, now: float | None = None) -> dict[str, Any] | None:
-    """Create a bounded pending proposal and return only its browser-safe fields."""
-    if not _supports_state(state) or not isinstance(kind, str) or kind not in _MEMORY_KINDS or not isinstance(content, str):
+def stage_memory_proposal(
+    state: object, content: object, kind: object, *,
+    operation: str = "add", record_id: object = None,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """Stage a bounded, redacted proposal; it never writes persistent memory."""
+    if (
+        not _supports_state(state)
+        or not isinstance(kind, str) or kind not in _MEMORY_KINDS
+        or operation not in _MEMORY_OPERATIONS
+    ):
+        return None
+    if operation == "add" and record_id is not None:
+        return None
+    if operation in {"update", "forget"} and not _valid_record_id(record_id):
+        return None
+    if not isinstance(content, str):
         return None
     cleaned = "".join(" " if ord(char) < 0x20 and char not in "\n\t" else char for char in content).strip()
     if not cleaned or len(cleaned) > MEMORY_PROPOSAL_MAX_CHARS:
@@ -72,6 +88,7 @@ def stage_memory_proposal(state: object, content: object, kind: object, *, now: 
     cleaned = " ".join(cleaned.split())
     if not cleaned or len(cleaned) > MEMORY_PROPOSAL_MAX_CHARS:
         return None
+
     timestamp = time.time() if now is None else now
     pending = _prune(state, timestamp)
     if len(pending) >= MAX_PENDING_MEMORY:
@@ -80,9 +97,13 @@ def stage_memory_proposal(state: object, content: object, kind: object, *, now: 
     pending[request_id] = {
         "content": cleaned, "kind": kind, "sensitive": bool(categories),
         "redacted_categories": list(categories), "created_at": timestamp,
+        "operation": operation, "record_id": record_id,
     }
     _write_pending(state, pending)
-    return {"request_id": request_id, "content": cleaned, "kind": kind, "redacted": bool(categories)}
+    result = {"request_id": request_id, "content": cleaned, "kind": kind, "redacted": bool(categories)}
+    if operation != "add":
+        result.update({"operation": operation, "record_id": record_id})
+    return result
 
 
 def pending_memory_proposal(state: object, request_id: object, *, now: float | None = None) -> dict[str, Any] | None:
@@ -91,14 +112,30 @@ def pending_memory_proposal(state: object, request_id: object, *, now: float | N
         return None
     pending = _prune(state, time.time() if now is None else now)
     item = pending.get(request_id)
-    if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or item.get("kind") not in _MEMORY_KINDS or not isinstance(item.get("content"), str):
+    if (
+        not isinstance(item, dict)
+        or not isinstance(item.get("kind"), str) or item.get("kind") not in _MEMORY_KINDS
+        or not isinstance(item.get("content"), str)
+    ):
         pending.pop(request_id, None)
         _write_pending(state, pending)
         return None
-    return {
+    operation = item.get("operation", "add")
+    if operation not in _MEMORY_OPERATIONS:
+        pending.pop(request_id, None)
+        _write_pending(state, pending)
+        return None
+    result = {
         "request_id": request_id, "content": item["content"], "kind": item["kind"],
         "redacted": item.get("sensitive") is True,
     }
+    if operation != "add":
+        if not _valid_record_id(item.get("record_id")):
+            pending.pop(request_id, None)
+            _write_pending(state, pending)
+            return None
+        result.update({"operation": operation, "record_id": item["record_id"]})
+    return result
 
 
 def discard_memory_proposal(state: object, request_id: object, *, now: float | None = None) -> None:
@@ -108,17 +145,16 @@ def discard_memory_proposal(state: object, request_id: object, *, now: float | N
         _write_pending(state, pending)
 
 
-def consume_memory_proposal(state: object, request_id: object, accepted: object, *, now: float | None = None) -> tuple[str | None, dict[str, Any] | None]:
-    """Consume one matching proposal once. Model/tool input cannot call this operation."""
+def consume_memory_proposal(
+    state: object, request_id: object, accepted: object, *, now: float | None = None,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Consume one matching proposal exactly once. Model/tool input cannot invoke this operation."""
     if not _supports_state(state) or not _valid_request_id(request_id) or type(accepted) is not bool:
         return None, None
     timestamp = time.time() if now is None else now
-    original_pending = _pending(state)
-    original_item = original_pending.get(request_id)
+    original_item = _pending(state).get(request_id)
     if not isinstance(original_item, dict):
         _prune(state, timestamp)
-        # A repeat of an id that was already answered stays silent. Any other well-formed id (pruned by a newer proposal,
-        # or never staged here) is answered the same way, so the panel is never left waiting and nothing is revealed.
         return (None, None) if request_id in _resolved(state) else ("expired", None)
     created = original_item.get("created_at")
     age = timestamp - created if type(created) in (int, float) else None
@@ -131,18 +167,29 @@ def consume_memory_proposal(state: object, request_id: object, accepted: object,
     item = pending.pop(request_id, None)
     _write_pending(state, pending)
     _mark_resolved(state, request_id)
-    if not isinstance(item, dict):
-        return None, None
-    if not isinstance(item.get("kind"), str) or item.get("kind") not in _MEMORY_KINDS or not isinstance(item.get("content"), str):
+    if (
+        not isinstance(item, dict)
+        or item.get("kind") not in _MEMORY_KINDS
+        or not isinstance(item.get("content"), str)
+    ):
         return "expired", None
     if not accepted:
         return "discarded", None
+
     categories = item.get("redacted_categories", [])
     if not isinstance(categories, list):
         categories = []
     categories = tuple(sorted({value for value in categories if isinstance(value, str) and value in CATEGORIES}))
-    return "accepted", {
+    operation = item.get("operation", "add")
+    if operation not in _MEMORY_OPERATIONS:
+        return "expired", None
+    result = {
         "content": item["content"], "kind": item["kind"],
         "sensitive": item.get("sensitive") is True or bool(categories),
         "redacted_categories": categories,
     }
+    if operation != "add":
+        if not _valid_record_id(item.get("record_id")):
+            return "expired", None
+        result.update({"operation": operation, "record_id": item["record_id"]})
+    return "accepted", result

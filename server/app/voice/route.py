@@ -16,8 +16,9 @@
                              {"type":"action","action":"card","card":{"title":...,"body":...,"code"?:...,"follow_ups"?:[...]}}
                              {"type":"interrupted"} | {"type":"turn_complete"}
                              {"type":"environmental","generation":...,"proposal":{"topic":"object"|"activity"|"scene_change"|"potential_hazard","message":...}}   (bounded camera awareness proposal, D-30)
-                             {"type":"memory_proposal","request_id":...,"content":...,"kind":"episodic"|"semantic","redacted":true|false}   (ephemeral proposal, not yet stored)
-                             {"type":"memory_result","request_id":...,"status":"saved"|"discarded"|"expired"|"unavailable"|"failed"}   (outcome of one visitor-confirmed request)\n                             {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are
+                             {"type":"memory_proposal","request_id":...,"content":...,"kind":"user_fact"|"preference"|"instruction"|"episodic"|"session"|"temporary","redacted":true|false,"operation"?:"update"|"forget","record_id"?:...}   (ephemeral proposal, not yet stored; operation absent means add)
+                             {"type":"memory_result","request_id":...,"status":"saved"|"discarded"|"expired"|"unavailable"|"failed"}   (outcome of one visitor-confirmed request)
+                             {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are
                               going, for Otto's face and body; presentation only. Kinds: thinking, listening, speaking, working, waiting,
                               permission {id,state}, success, failure, interruption, emotion, gesture, movement)
                              (everything goes out in the order the model made it, through one writer. "interrupted" first
