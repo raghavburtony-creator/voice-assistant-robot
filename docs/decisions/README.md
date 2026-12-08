@@ -74,9 +74,7 @@ This is the single index for Otto's accepted decisions (`D-xx`) and open/resolve
 
 ## Rules for entries
 
-## Rules for entries
-
-- Take the next free number. Next free: **D-36**, **Q-16**. Before using one, check `main` and the open PRs for the same number. `server/tests/test_docs.py` (checks all topic files and this index) fails if a number repeats, if this line is wrong, or if the index below misses an entry.
+- Take the next free number. Next free: **D-36**, **Q-16**. Before using one, check `main` and the open PRs for the same number. `server/tests/test_docs.py` (checks all topic files and this index) fails if a number repeats, if this line is wrong, or if the index above misses an entry.
 - A decision is a `## D-xx` section with **Decision**, **Why** and **Where** (the code or test that enforces it). Change one only in a PR that says so in its title.
 - A decision's status is in the index: `current`, `amended by D-xx` (the newer record says what changed; the old one stays), or `superseded by D-xx`. Never delete a decision or reuse its number.
 - An open question is a row in the table at the end: ID, question, what it blocks, owner, status (`open`, `answered by D-xx`, `dropped`). An issue that waits on one gets the `status: needs-decision` label and links the `Q-xx`. Use the **Question** issue template to investigate one.

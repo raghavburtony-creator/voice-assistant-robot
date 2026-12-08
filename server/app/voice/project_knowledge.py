@@ -19,9 +19,29 @@ REPOSITORY_URL = "https://github.com/raghavburtony-creator/voice-assistant-robot
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 PROJECT_DOCUMENTS = (
     "README.md",
-    "docs/architecture.md",
-    "docs/decisions.md",
-    "docs/roadmap.md",
+    "docs/architecture/README.md",
+    "docs/architecture/overview.md",
+    "docs/architecture/backend.md",
+    "docs/architecture/frontend.md",
+    "docs/architecture/voice-session.md",
+    "docs/architecture/tools-and-actions.md",
+    "docs/architecture/extensions-and-tasks.md",
+    "docs/architecture/memory-and-privacy.md",
+    "docs/architecture/contracts.md",
+    "docs/architecture/deployment.md",
+    "docs/architecture/testing.md",
+    "docs/architecture/risks.md",
+    "docs/architecture/glossary.md",
+    "docs/architecture/plan.md",
+    "docs/decisions/README.md",
+    "docs/decisions/architecture-boundaries.md",
+    "docs/decisions/contracts-and-protocol.md",
+    "docs/decisions/extensions-and-tasks.md",
+    "docs/decisions/frontend-and-packaging.md",
+    "docs/decisions/memory-and-privacy.md",
+    "docs/decisions/scope-and-process.md",
+    "docs/decisions/tools-and-permissions.md",
+    "docs/decisions/voice-and-sessions.md",
 )
 MAX_DOCUMENT_BYTES = 256 * 1024
 MAX_CANDIDATE_CHARS = 1_600

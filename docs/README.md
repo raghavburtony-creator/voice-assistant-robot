@@ -19,7 +19,6 @@ If two current authoritative documents disagree, do not choose silently. Add a `
 | Plan | Epics, work slices, dependencies and retired roadmap work | [architecture/plan.md](architecture/plan.md) |
 | System map | Existing implementation objects, execution processes and change effects | [../map/AGENTS.md](../map/AGENTS.md) |
 ## Archived work (not active roadmap tasks)
-## Archived work (not active roadmap tasks)
 
 | Retired area | Historical decisions and records |
 |---|---|

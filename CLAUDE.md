@@ -25,7 +25,7 @@ The owner has authorised this: when a PR the agent opened is done, the agent run
    - the local checks pass on the exact head being merged;
    - the PR has no merge conflict;
    - CI is green on that head, or no CI applies to the changed paths. A pending result counts as not green. If CI is red, merge only when the failure is shown not to come from the PR: it is red on `main` too, or the job never got a runner. Link the evidence (the `main` run or the job record) on the PR. A red check the diff could cause blocks the merge;
-   - the PR does not add or change a decision record or question answer in `docs/decisions/*.md` or the `docs/decisions/README.md` index,, and does not edit this "Review and merge" section or the matching step in `CONTRIBUTING.md`. Those are the owner's (D-19), and a person merges them;
+   - the PR does not add or change a decision record or question answer in `docs/decisions/*.md` or the `docs/decisions/README.md` index, and does not edit this "Review and merge" section or the matching step in `CONTRIBUTING.md`. Those are the owner's (D-19), and a person merges them;
    - the issue does not carry `status: needs-decision`.
 4. **Merge** with a squash, pinned to the head SHA that was tested (`expectedHeadSha`), and unsubscribe from the PR. Do not skip, disable or weaken a test to pass the gate.
 5. **Otherwise stop** and report what blocks the merge. Never merge while the reviewer reports a blocking issue (a "FIX FIRST" verdict), and never force-push or rewrite history on a branch to get past the gate.
@@ -119,7 +119,7 @@ web/             React 19 + TypeScript + Vite                                   
   e2e/                 Playwright browser tests (lab, mascot, guidance)
   scripts/             check-dist.mjs: proves the library's entry points stay separate
 ml/sign/         archived sign-language training workspace (retired; not active work)
-docs/            routing table, decisions (with index), architecture, roadmap
+docs/            routing table, decisions/ (index + topics), architecture/ (incl. plan.md), uml/
 .github/         issue and PR templates, labels.json, milestones.json, CI, the label sync workflow
 .claude/         agents/ and skills/ (the /otto-* commands), settings.json
 .mcp.json        the jCodeMunch code index server
