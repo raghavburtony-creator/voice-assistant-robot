@@ -4,7 +4,7 @@ cluster: session-wire
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/route.py
 description: Every message type, both directions; docstring in route.py, checked by messages.ts
 ---
@@ -20,9 +20,9 @@ The protocol has two ends and no schema file: the docstring is the server's stat
 ## Shape
 
 - Client to server list: [`server/app/voice/route.py:3-11`](../../../server/app/voice/route.py).
-- Server to client list and the `ended` and `error` codes: [`server/app/voice/route.py:12-30`](../../../server/app/voice/route.py).
-- Browser check of server messages (`messageSchema`, `parseServerMessage`): [`web/src/otto/messages.ts:12`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:66`](../../../web/src/otto/messages.ts).
-- Server reads client messages in `browser_to_model`; frames over 64 KB and text over 2000 chars are cut or dropped: [`server/app/voice/bridge.py:535`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:44`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:45`](../../../server/app/voice/bridge.py).
+- Server to client list and the `ended` and `error` codes: [`server/app/voice/route.py:14-34`](../../../server/app/voice/route.py).
+- Browser check of server messages (`messageSchema`, `parseServerMessage`): [`web/src/otto/messages.ts:12`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:88`](../../../web/src/otto/messages.ts).
+- Server reads client messages in `browser_to_model`; frames over 64 KB and text over 2000 chars are cut or dropped: [`server/app/voice/bridge.py:647`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:46`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:47`](../../../server/app/voice/bridge.py).
 - The lab's fake server speaks the same protocol: [`web/src/lab/fakeServer.ts`](../../../web/src/lab/fakeServer.ts).
 
 ## Connected to

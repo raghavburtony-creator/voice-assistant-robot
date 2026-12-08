@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Open a session: origin check, busy check, start message, pumps
 consumes: [../objects/session-wire/voice-route.md, ../objects/session-wire/wire-protocol.md, ../objects/session-wire/adk-bridge.md, ../objects/session-wire/server-app.md]
 produces: [../objects/session-wire/adk-bridge.md]

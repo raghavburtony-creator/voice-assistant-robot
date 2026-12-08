@@ -4,7 +4,7 @@ cluster: memory-privacy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 entity: web/src/otto/VoiceAssistant.tsx
 description: Web memory panel: proposal cards, the Use-memory switch, the list and Forget; state in useVoiceAssistant
 ---

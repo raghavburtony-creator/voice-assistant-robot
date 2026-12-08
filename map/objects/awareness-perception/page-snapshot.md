@@ -4,7 +4,7 @@ cluster: awareness-perception
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/awareness/collectPage.ts
 description: Privacy-filtered, budgeted page snapshot (D-17); page.ts, context.ts, contextBudget.ts
 ---
@@ -19,10 +19,10 @@ The model must never see a visitor's typed values or private regions, and no opt
 
 ## Shape
 
-- Privacy list (private subtree, Otto's own panel, password, hidden and payment fields, no typed values, no query string): [`web/src/otto/awareness/collectPage.ts:6-12`](../../../web/src/otto/awareness/collectPage.ts).
+- Privacy list (private subtree, Otto's own panel, password, hidden and payment fields, no typed values, no query string): [`web/src/otto/awareness/collectPage.ts:40`](../../../web/src/otto/awareness/collectPage.ts), [`web/src/otto/awareness/collectPage.ts:90`](../../../web/src/otto/awareness/collectPage.ts).
 - `collectPageContext` and `watchPageContext`: [`web/src/otto/awareness/collectPage.ts:179`](../../../web/src/otto/awareness/collectPage.ts), [`web/src/otto/awareness/collectPage.ts:203`](../../../web/src/otto/awareness/collectPage.ts); `isSensitiveField`: [`web/src/otto/awareness/collectPage.ts:40`](../../../web/src/otto/awareness/collectPage.ts).
 - Selected text is off unless `includeSelection`: [`web/src/otto/awareness/collectPage.ts:22`](../../../web/src/otto/awareness/collectPage.ts).
-- Priority budget (errors, open, targets, headings, landmarks, selection) and `truncated`: [`web/src/otto/awareness/page.ts:4-9`](../../../web/src/otto/awareness/page.ts), [`web/src/otto/awareness/page.ts:61`](../../../web/src/otto/awareness/page.ts).
+- Priority budget (errors, open, targets, headings, landmarks, selection) and `truncated`: [`web/src/otto/awareness/page.ts:61`](../../../web/src/otto/awareness/page.ts), [`web/src/otto/awareness/page.ts:61`](../../../web/src/otto/awareness/page.ts).
 - Published by `Otto.tsx`: [`web/src/otto/Otto.tsx`](../../../web/src/otto/Otto.tsx).
 
 ## Connected to

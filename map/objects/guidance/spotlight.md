@@ -4,7 +4,7 @@ cluster: guidance
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/guidance/spotlight.ts
 description: Highlighting a target on the page
 ---
@@ -20,8 +20,8 @@ It is decorative and never in the visitor's way: `pointer-events: none`, no focu
 ## Shape
 
 - `createSpotlight` and its options: [`web/src/otto/guidance/spotlight.ts:39`](../../../web/src/otto/guidance/spotlight.ts), [`web/src/otto/guidance/spotlight.ts:17`](../../../web/src/otto/guidance/spotlight.ts).
-- One fixed-position element made on first show and removed by `dispose()`; a frame loop runs only while the ring is up: [`web/src/otto/guidance/spotlight.ts:1-16`](../../../web/src/otto/guidance/spotlight.ts).
-- The runner rings a target only for point, approach or explain: [`web/src/otto/guidance/runner.ts:8`](../../../web/src/otto/guidance/runner.ts).
+- One fixed-position element made on first show and removed by `dispose()`; a frame loop runs only while the ring is up: [`web/src/otto/guidance/spotlight.ts:49`](../../../web/src/otto/guidance/spotlight.ts), [`web/src/otto/guidance/spotlight.ts:71`](../../../web/src/otto/guidance/spotlight.ts), [`web/src/otto/guidance/spotlight.ts:106`](../../../web/src/otto/guidance/spotlight.ts).
+- The runner rings a target only for point, approach or explain: [`web/src/otto/guidance/runner.ts:93`](../../../web/src/otto/guidance/runner.ts).
 - Created in `Otto.tsx`: [`web/src/otto/Otto.tsx:166`](../../../web/src/otto/Otto.tsx).
 
 ## Connected to

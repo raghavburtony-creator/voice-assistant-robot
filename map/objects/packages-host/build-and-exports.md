@@ -4,7 +4,7 @@ cluster: packages-host
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/package.json
 description: package exports, vite configs, check-dist (D-12, D-15)
 ---

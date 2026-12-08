@@ -4,7 +4,7 @@ cluster: guidance
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/guidance/runner.ts
 description: Runs a guided task against the page
 ---
@@ -20,7 +20,7 @@ The judgement is core and the doing is shell. A new command cancels the plan in 
 ## Shape
 
 - `attachGuide(guide, deps)` returns a detach function: [`web/src/otto/guidance/runner.ts:55`](../../../web/src/otto/guidance/runner.ts); dependencies (stage, gesture, face, speak, settings, situation): [`web/src/otto/guidance/runner.ts:22`](../../../web/src/otto/guidance/runner.ts).
-- The target carries `data-otto-guiding` while shown: [`web/src/otto/guidance/runner.ts:6`](../../../web/src/otto/guidance/runner.ts).
+- The target carries `data-otto-guiding` while shown: [`web/src/otto/guidance/runner.ts:51`](../../../web/src/otto/guidance/runner.ts).
 - It asks `planGuide` for each request: [`web/src/otto/guidance/runner.ts:16`](../../../web/src/otto/guidance/runner.ts).
 - Attached by `Otto.tsx` with a spotlight: [`web/src/otto/Otto.tsx:166`](../../../web/src/otto/Otto.tsx), [`web/src/otto/Otto.tsx:167`](../../../web/src/otto/Otto.tsx).
 

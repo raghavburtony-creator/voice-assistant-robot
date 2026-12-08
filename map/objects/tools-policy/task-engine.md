@@ -4,7 +4,7 @@ cluster: tools-policy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/tasks.py
 description: Long work beside the live session, never inside it; worker adapters
 ---
@@ -22,8 +22,8 @@ A slow job must not stall the voice loop, and it must not become a second event 
 - Lifecycle and `TRANSITIONS`: [`server/app/voice/tasks.py:8-16`](../../../server/app/voice/tasks.py).
 - Bounds: [`server/app/voice/tasks.py:58`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:59`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:60`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:63`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:65`](../../../server/app/voice/tasks.py).
 - `TaskEngine`, `submit`, `cancel`, `close`: [`server/app/voice/tasks.py:177`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:196`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:248`](../../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:261`](../../../server/app/voice/tasks.py).
-- The one worker today (project docs search) is a leaf: [`server/app/voice/task_workers.py:1`](../../../server/app/voice/task_workers.py).
-- The bridge builds one engine per session and starts tasks from a sink request: [`server/app/voice/bridge.py:330`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:667`](../../../server/app/voice/bridge.py).
+- The one worker today (project docs search) is a leaf: [`server/app/voice/task_workers.py:40`](../../../server/app/voice/task_workers.py).
+- The bridge builds one engine per session and starts tasks from a sink request: [`server/app/voice/bridge.py:332`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:791`](../../../server/app/voice/bridge.py).
 - Visitor Stop is a `cancel_task` message, not a tool: [`server/app/voice/route.py:10`](../../../server/app/voice/route.py).
 
 ## Connected to

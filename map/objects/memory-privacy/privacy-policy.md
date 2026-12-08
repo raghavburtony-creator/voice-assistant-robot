@@ -4,7 +4,7 @@ cluster: memory-privacy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 entity: server/app/voice/privacy.py
 description: What may be stored, as a data-class table, and the redactor for stored text (D-17, D-21, D-26)
 ---

@@ -4,7 +4,7 @@ cluster: session-wire
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/events.py
 description: Typed model events and the one ordered writer to the browser
 ---

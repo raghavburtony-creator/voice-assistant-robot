@@ -4,7 +4,7 @@ cluster: robot-presence
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/movement/stage.ts
 description: Where Otto stands on the page; useStage
 ---
@@ -19,7 +19,7 @@ The app says what should happen and the stage decides how. One destination is ke
 
 ## Shape
 
-- Command list and the turning, walking, arriving cycle: [`web/src/otto/movement/stage.ts:6-22`](../../../web/src/otto/movement/stage.ts).
+- Command list and the turning, walking, arriving cycle: [`web/src/otto/movement/stage.ts:80-83`](../../../web/src/otto/movement/stage.ts), [`web/src/otto/movement/stage.ts:258`](../../../web/src/otto/movement/stage.ts), [`web/src/otto/movement/stage.ts:446`](../../../web/src/otto/movement/stage.ts).
 - `createStage` and the `StageController`: [`web/src/otto/movement/stage.ts:128`](../../../web/src/otto/movement/stage.ts), [`web/src/otto/movement/stage.ts:79`](../../../web/src/otto/movement/stage.ts).
 - `useStageHost` feeds size and obstacles and moves the element; `useOwnStage` is the default: [`web/src/otto/movement/useStage.ts:48`](../../../web/src/otto/movement/useStage.ts), [`web/src/otto/movement/useStage.ts:130`](../../../web/src/otto/movement/useStage.ts).
 - The runner walks him to guided targets: [`web/src/otto/guidance/runner.ts:22`](../../../web/src/otto/guidance/runner.ts).

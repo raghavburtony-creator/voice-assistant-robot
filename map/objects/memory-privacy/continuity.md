@@ -4,7 +4,7 @@ cluster: memory-privacy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 entity: server/app/voice/continuity.py
 description: Host-supplied identity, signed anonymous owner cookie, opt-in flags (D-20, D-34)
 ---

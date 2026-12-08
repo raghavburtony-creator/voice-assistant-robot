@@ -4,7 +4,7 @@ cluster: awareness-perception
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/awareness/events.ts
 description: Event bus, reactions and busy detection feeding Otto's body
 ---
@@ -20,7 +20,7 @@ The app says what happened and Otto decides whether and how to react, so hosts n
 ## Shape
 
 - `createOttoEvents` (`notify`, `task`, `subscribe`) and the event types: [`web/src/otto/awareness/events.ts:88`](../../../web/src/otto/awareness/events.ts), [`web/src/otto/awareness/events.ts:44`](../../../web/src/otto/awareness/events.ts).
-- Reaction sizes and the damping order (rules, hidden tab, asleep, talking, repeat, cooldown, per-minute cap): [`web/src/otto/awareness/reactions.ts:26`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:9-17`](../../../web/src/otto/awareness/reactions.ts); `createReactor`: [`web/src/otto/awareness/reactions.ts:194`](../../../web/src/otto/awareness/reactions.ts).
+- Reaction sizes and the damping order (rules, hidden tab, asleep, talking, repeat, cooldown, per-minute cap): [`web/src/otto/awareness/reactions.ts:26`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:276`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:290`](../../../web/src/otto/awareness/reactions.ts); `createReactor`: [`web/src/otto/awareness/reactions.ts:194`](../../../web/src/otto/awareness/reactions.ts).
 - `useAwareness` carries a reaction out through face, gesture, movement and voice: [`web/src/otto/awareness/useAwareness.ts:45`](../../../web/src/otto/awareness/useAwareness.ts).
 - `nextBusy` folds events into running and ended tasks; `Otto.tsx` publishes it as context key `app_tasks`: [`web/src/otto/awareness/busy.ts:33`](../../../web/src/otto/awareness/busy.ts), [`web/src/otto/Otto.tsx:239`](../../../web/src/otto/Otto.tsx).
 - Pure files are in `CORE`: [`web/src/otto/layers.test.ts:12`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:15`](../../../web/src/otto/layers.test.ts).

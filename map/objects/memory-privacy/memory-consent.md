@@ -4,7 +4,7 @@ cluster: memory-privacy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 entity: server/app/voice/memory_consent.py
 description: Visitor-confirmed add, update and forget proposals, staged in session state
 ---
@@ -23,7 +23,7 @@ The model may ask but not decide. A proposal lives in ADK session state, expires
 - Operations `add`, `update`, `forget`; an update or forget needs a valid record id, an add must have none: [`server/app/voice/memory_consent.py:17`](../../../server/app/voice/memory_consent.py), [`server/app/voice/memory_consent.py:78`](../../../server/app/voice/memory_consent.py).
 - `stage_memory_proposal` redacts the text and keeps only the redaction categories, then stores the proposal under `memory_pending`: [`server/app/voice/memory_consent.py:66`](../../../server/app/voice/memory_consent.py), [`server/app/voice/memory_consent.py:87`](../../../server/app/voice/memory_consent.py), [`server/app/voice/memory_consent.py:10`](../../../server/app/voice/memory_consent.py).
 - `pending_memory_proposal` re-reads a proposal so the Bridge can confirm what it is about to show: [`server/app/voice/memory_consent.py:109`](../../../server/app/voice/memory_consent.py).
-- `consume_memory_proposal` is one-use: it returns `accepted` with the data, `discarded`, or `expired`, and a repeat of a resolved id returns nothing: [`server/app/voice/memory_consent.py:148`](../../../server/app/voice/memory_consent.py), [`server/app/voice/memory_consent.py:151`](../../../server/app/voice/memory_consent.py).
+- `consume_memory_proposal` is one-use: it returns `accepted` with the data, `discarded`, or `expired`, and a repeat of a resolved id returns nothing: [`server/app/voice/memory_consent.py:148`](../../../server/app/voice/memory_consent.py), [`server/app/voice/memory_consent.py:152`](../../../server/app/voice/memory_consent.py).
 - Callers: tools stage ([`server/app/voice/tools.py:298`](../../../server/app/voice/tools.py)); only the Bridge consumes ([`server/app/voice/bridge.py:441`](../../../server/app/voice/bridge.py)).
 
 ## Connected to

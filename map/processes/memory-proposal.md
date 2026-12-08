@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Propose, confirm and save, update or forget one memory (D-26)
 consumes: [../objects/memory-privacy/memory-consent.md, ../objects/memory-privacy/memory-service.md, ../objects/memory-privacy/memory-panel.md, ../objects/memory-privacy/privacy-policy.md]
 produces: [../objects/memory-privacy/memory-service.md]
@@ -30,9 +30,9 @@ The model proposes and the visitor decides (D-22, D-26). The tool can only stage
 6. The browser checks the message, keeps the last 3 and shows a card with Save or Not now (Update or Forget for those operations): [`web/src/otto/messages.ts:21`](../../web/src/otto/messages.ts), [`web/src/otto/useVoiceAssistant.ts:608`](../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/VoiceAssistant.tsx:63`](../../web/src/otto/VoiceAssistant.tsx).
 7. The visitor's button sends `memory_consent` with the request id and a boolean: [`web/src/otto/useVoiceAssistant.ts:794`](../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:802`](../../web/src/otto/useVoiceAssistant.ts).
 8. `consume_memory_proposal` removes the proposal and returns `accepted`, `discarded` or `expired`; a repeated id returns nothing: [`server/app/voice/bridge.py:441`](../../server/app/voice/bridge.py), [`server/app/voice/memory_consent.py:148`](../../server/app/voice/memory_consent.py).
-9. If accepted, the Bridge checks again that the owner is opted in, memory is enabled and the session is still bound to that owner, else the status is `unavailable`: [`server/app/voice/bridge.py:450`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:455`](../../server/app/voice/bridge.py).
+9. If accepted, the Bridge checks again that the owner is opted in, memory is enabled and the session is still bound to that owner, else the status is `unavailable`: [`server/app/voice/bridge.py:451-455`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:455`](../../server/app/voice/bridge.py).
 10. It then writes off the event loop with `explicit=True` and the provenance "visitor approved in voice panel": `remember` for add, `update`, or `forget` (which keeps a hash so the fact is not relearned): [`server/app/voice/bridge.py:465`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:470`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:477`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:488`](../../server/app/voice/bridge.py).
-11. On success the stored context in state is refreshed. The open model connection keeps the prompt it started with, so the new context shows in the next session; the recall tools read the store directly: [`server/app/voice/bridge.py:504`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:701`](../../server/app/voice/bridge.py).
+11. On success the stored context in state is refreshed. The open model connection keeps the prompt it started with, so the new context shows in the next session; the recall tools read the store directly: [`server/app/voice/bridge.py:504`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:700-703`](../../server/app/voice/bridge.py).
 12. The Bridge sends `memory_result` with `saved`, `discarded`, `expired`, `unavailable` or `failed`; the card shows it: [`server/app/voice/bridge.py:513`](../../server/app/voice/bridge.py), [`web/src/otto/useVoiceAssistant.ts:614`](../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:86`](../../web/src/otto/useVoiceAssistant.ts).
 
 ## Stops

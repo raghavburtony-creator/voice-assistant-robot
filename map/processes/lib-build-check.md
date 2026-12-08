@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Build the three packages and prove their entry points stay separate
 consumes: [../objects/packages-host/build-and-exports.md, ../objects/packages-host/element-package.md, ../objects/packages-host/react-package.md, ../objects/packages-host/gemini-package.md]
 produces: [../objects/packages-host/build-and-exports.md]

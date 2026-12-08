@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Camera frame to checked proposal to a minor attention event (D-21, D-30)
 consumes: [../objects/awareness-perception/perception-gateway.md, ../objects/awareness-perception/environmental-awareness.md]
 produces: [../objects/awareness-perception/awareness-events.md]

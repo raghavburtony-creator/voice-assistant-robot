@@ -4,7 +4,7 @@ cluster: guidance
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/guidance/friction.ts
 description: Friction signals and their observer (D-16)
 ---
@@ -21,7 +21,7 @@ Proactive help is quiet and off by default. An offer is the smallest helpful thi
 
 - Signals `failedSubmit`, `stalled`, `fixed` and the rules: [`web/src/otto/guidance/friction.ts:1-13`](../../../web/src/otto/guidance/friction.ts); `createFrictionJudge`: [`web/src/otto/guidance/friction.ts:24`](../../../web/src/otto/guidance/friction.ts).
 - Offer text: [`web/src/otto/guidance/friction.ts:22`](../../../web/src/otto/guidance/friction.ts).
-- `observeFriction` listens to forms; private forms and fields are never looked at; off unless `proactiveHelpEnabled`: [`web/src/otto/guidance/frictionObserver.ts:41`](../../../web/src/otto/guidance/frictionObserver.ts), [`web/src/otto/guidance/frictionObserver.ts:10-13`](../../../web/src/otto/guidance/frictionObserver.ts).
+- `observeFriction` listens to forms; private forms and fields are never looked at; off unless `proactiveHelpEnabled`: [`web/src/otto/guidance/frictionObserver.ts:41`](../../../web/src/otto/guidance/frictionObserver.ts), [`web/src/otto/guidance/frictionObserver.ts:48`](../../../web/src/otto/guidance/frictionObserver.ts).
 - Started from `observeGuidance`: [`web/src/otto/guidance/observe.ts:27`](../../../web/src/otto/guidance/observe.ts).
 
 ## Connected to

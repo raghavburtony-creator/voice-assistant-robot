@@ -1,6 +1,6 @@
 # Otto system map
 
-A walkable catalog of what exists in this repo (objects), how it moves (processes) and what else moves when you change one thing (effects). The code and `docs/` stay the source of truth; the map points at them and never restates them. Status: catalog and stub cards only (slice 1); cards are filled in later slices.
+A walkable catalog of what exists in this repo (objects), how it moves (processes) and what else moves when you change one thing (effects). The code and `docs/` stay the source of truth; the map points at them and never restates them. Status: 77 verified cards (objects and processes) and the effects index, checked against `main` on 2026-12-08.
 
 ## Where things live
 
@@ -18,6 +18,7 @@ A walkable catalog of what exists in this repo (objects), how it moves (processe
 | If you want | Go to |
 |---|---|
 | to understand one thing | the cluster's `_index.md` under `objects/<cluster>/`, then its card |
+| to see how something runs, step by step | [processes/_index.md](processes/_index.md) |
 | to know what a change hits | [effects/CONTEXT.md](effects/CONTEXT.md) |
 | the rules, decisions or task routing | `CLAUDE.md`, `docs/decisions.md`, `docs/README.md` (the map never overrides them) |
 

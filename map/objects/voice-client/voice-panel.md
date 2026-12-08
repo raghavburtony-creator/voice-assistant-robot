@@ -4,7 +4,7 @@ cluster: voice-client
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/VoiceAssistant.tsx
 description: Panel UI, ui.tsx, voice.css, consent.ts
 ---

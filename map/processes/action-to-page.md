@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Server action to checked message to host onAction
 consumes: [../objects/tools-policy/action-sink.md, ../objects/session-wire/event-output.md, ../objects/voice-client/message-schema.md, ../objects/voice-client/use-voice-assistant.md, ../objects/packages-host/demo-app.md]
 produces: [../objects/voice-client/message-schema.md]

@@ -4,7 +4,7 @@ cluster: packages-host
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/lab.tsx
 description: Keyless sandbox with fakeServer.ts speaking the real protocol
 ---
@@ -20,7 +20,7 @@ The lab needs no server and no Gemini key, yet runs the real `useVoiceAssistant`
 ## Shape
 
 - What the lab covers (movement, idle, body, voice, guidance, embodied, awareness): [`web/src/lab.tsx:1-20`](../../../web/src/lab.tsx).
-- `FakeVoiceServer` and its stated protocol source: [`web/src/lab/fakeServer.ts:79`](../../../web/src/lab/fakeServer.ts), [`web/src/lab/fakeServer.ts:2`](../../../web/src/lab/fakeServer.ts).
+- `FakeVoiceServer` and its stated protocol source: [`web/src/lab/fakeServer.ts:108`](../../../web/src/lab/fakeServer.ts), [`web/src/lab/fakeServer.ts:2`](../../../web/src/lab/fakeServer.ts).
 - The lab passes it as `createSocket`: [`web/src/lab.tsx:180`](../../../web/src/lab.tsx), [`web/src/lab.tsx:592`](../../../web/src/lab.tsx).
 - Playwright serves `lab.html`: [`web/playwright.config.ts:24`](../../../web/playwright.config.ts).
 - The kit never imports the lab: [`web/src/otto/layers.test.ts:80`](../../../web/src/otto/layers.test.ts).

@@ -4,7 +4,7 @@ cluster: repo-governance
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: docs/README.md
 description: Which files to load for a task
 ---

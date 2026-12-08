@@ -4,7 +4,7 @@ cluster: session-wire
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/model.py
 description: The only place the Gemini key is used (D-01)
 ---
@@ -20,7 +20,7 @@ ADK's `Gemini` has no key field and otherwise reads environment variables. The k
 ## Shape
 
 - `keyed_model(name)` returns `Gemini` with `api_key` and `api_version` in `client_kwargs`: [`server/app/voice/model.py:14`](../../../server/app/voice/model.py), [`server/app/voice/model.py:18`](../../../server/app/voice/model.py).
-- Only caller is `connect_adk`: [`server/app/voice/bridge.py:217`](../../../server/app/voice/bridge.py).
+- Only caller is `connect_adk`: [`server/app/voice/bridge.py:219`](../../../server/app/voice/bridge.py).
 - Model id and API version are settings: [`server/app/config.py:48`](../../../server/app/config.py), [`server/app/config.py:50`](../../../server/app/config.py).
 
 ## Connected to

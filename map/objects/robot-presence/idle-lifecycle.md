@@ -4,7 +4,7 @@ cluster: robot-presence
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/idle.ts
 description: Idle rules; useIdleLifecycle
 ---
@@ -19,7 +19,7 @@ A pure state machine on a clock the caller passes in, so tests and the lab can f
 
 ## Shape
 
-- States and diagram: [`web/src/otto/idle.ts:1-10`](../../../web/src/otto/idle.ts); `IdleState`: [`web/src/otto/idle.ts:13`](../../../web/src/otto/idle.ts).
+- States and diagram: [`web/src/otto/idle.ts:13`](../../../web/src/otto/idle.ts); `IdleState`: [`web/src/otto/idle.ts:13`](../../../web/src/otto/idle.ts).
 - `createIdleLifecycle(times, now)` with `activity`, `wake`: [`web/src/otto/idle.ts:39`](../../../web/src/otto/idle.ts).
 - The hook feeds it the cursor, scroll, clicks and keys: [`web/src/otto/useIdleLifecycle.ts:22`](../../../web/src/otto/useIdleLifecycle.ts).
 - Used from the stage: [`web/src/otto/OttoStage.tsx:86`](../../../web/src/otto/OttoStage.tsx).

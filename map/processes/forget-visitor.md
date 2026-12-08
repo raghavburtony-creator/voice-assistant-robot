@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Delete one record, or everything stored for one owner, from the memory panel (D-26, D-34)
 consumes: [../objects/memory-privacy/forget-identity.md, ../objects/memory-privacy/memory-service.md, ../objects/memory-privacy/continuity-store.md]
 produces: [../objects/memory-privacy/forget-identity.md]

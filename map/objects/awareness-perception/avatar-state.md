@@ -4,7 +4,7 @@ cluster: awareness-perception
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/avatar.py
 description: The avatar message server side and awareness/avatar.ts client side
 ---
@@ -20,7 +20,7 @@ An avatar event says what is happening, never what Otto should decide. It reuses
 ## Shape
 
 - Server kinds and clean-up: [`server/app/voice/avatar.py:16`](../../../server/app/voice/avatar.py), [`server/app/voice/avatar.py:43`](../../../server/app/voice/avatar.py); kinds match the browser: [`server/tests/test_avatar.py:22`](../../../server/tests/test_avatar.py).
-- Only server code can send it; it is not a tool: [`server/app/voice/bridge.py:735`](../../../server/app/voice/bridge.py).
+- Only server code can send it; it is not a tool: [`server/app/voice/bridge.py:859`](../../../server/app/voice/bridge.py).
 - Browser kinds and `parseAvatarEvent`: [`web/src/otto/awareness/avatar.ts:26`](../../../web/src/otto/awareness/avatar.ts), [`web/src/otto/awareness/avatar.ts:69`](../../../web/src/otto/awareness/avatar.ts).
 - `toOttoEvents` maps to existing events; `listening`, `speaking`, `interruption` map to nothing because session status already drives them: [`web/src/otto/awareness/avatar.ts:108`](../../../web/src/otto/awareness/avatar.ts).
 - Wired in `Otto.tsx`: [`web/src/otto/Otto.tsx:126`](../../../web/src/otto/Otto.tsx).

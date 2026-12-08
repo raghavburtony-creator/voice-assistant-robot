@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Start, run, save and resume a guided task, by voice or by the page
 consumes: [../objects/guidance/guided-task.md, ../objects/guidance/task-runner.md, ../objects/guidance/guide-targets.md, ../objects/memory-privacy/continuity-store.md]
 produces: [../objects/guidance/guided-task.md, ../objects/memory-privacy/continuity-store.md]
@@ -26,7 +26,7 @@ The model can start only what the page reported and the browser repeats the chec
 2. The server keeps it in session state; the model reads it through `get_screen_context`: [`server/app/voice/bridge.py:352`](../../server/app/voice/bridge.py), [`server/app/voice/tools.py:109`](../../server/app/voice/tools.py).
 3. `start_guided_task` accepts only an id the page reported and queues a `task` action: [`server/app/voice/tools.py:159`](../../server/app/voice/tools.py), [`server/app/voice/tools.py:167`](../../server/app/voice/tools.py).
 4. The browser checks the action against the live registry and starts it: [`web/src/otto/messages.ts:133`](../../web/src/otto/messages.ts), [`web/src/otto/Otto.tsx:115`](../../web/src/otto/Otto.tsx).
-5. The task is a state machine: each step names a target, and `observe` moves it on from what the visitor does, or `complete` does when the host says so: [`web/src/otto/guidance/task.ts:111`](../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:10`](../../web/src/otto/guidance/task.ts). The runner shows the target and speaks the step: [`web/src/otto/guidance/runner.ts:55`](../../web/src/otto/guidance/runner.ts).
+5. The task is a state machine: each step names a target, and `observe` moves it on from what the visitor does, or `complete` does when the host says so: [`web/src/otto/guidance/task.ts:111`](../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:162`](../../web/src/otto/guidance/task.ts). The runner shows the target and speaks the step: [`web/src/otto/guidance/runner.ts:55`](../../web/src/otto/guidance/runner.ts).
 6. Otto publishes the running task as `guide_task_running` (ids, step number, say text) and clears it when it ends: [`web/src/otto/Otto.tsx:212`](../../web/src/otto/Otto.tsx), [`web/src/otto/guidance/task.ts:84`](../../web/src/otto/guidance/task.ts).
 7. Server save: `_persist_running_task` runs on each update, and writes only for an owner with `tasks_opt_in` who has not withdrawn, and only when the task and step are in the registry the page offered: [`server/app/voice/bridge.py:354`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:371`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:405`](../../server/app/voice/bridge.py).
 8. The store keeps scope, task, step and time, for 7 days: [`server/app/voice/continuity_store.py:21`](../../server/app/voice/continuity_store.py), [`server/app/voice/continuity_store.py:16`](../../server/app/voice/continuity_store.py). The tab also keeps its own copy in session storage for 30 minutes: [`web/src/otto/guidance/task.ts:93`](../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:90`](../../web/src/otto/guidance/task.ts).

@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Snapshot, budget and send page context while talking (D-17, D-23)
 consumes: [../objects/awareness-perception/page-snapshot.md, ../objects/voice-client/page-context.md, ../objects/tools-policy/runtime-page-context.md]
 produces: [../objects/tools-policy/runtime-page-context.md]

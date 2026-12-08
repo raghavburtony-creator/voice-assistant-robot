@@ -4,7 +4,7 @@ cluster: repo-governance
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: .github/workflows/web.yml
 description: server, web, sign-ml and label-sync workflows
 ---

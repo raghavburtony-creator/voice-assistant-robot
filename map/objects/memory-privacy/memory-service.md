@@ -4,7 +4,7 @@ cluster: memory-privacy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 entity: server/app/voice/memory_service.py
 description: Identity-scoped SQLite memory: six kinds, retention, FTS5, never-relearn hashes, audit (D-26)
 ---
@@ -24,7 +24,7 @@ Every write is a visitor decision and every record belongs to one hashed owner. 
 - Key is SHA-256 of scope and identity, so the identity is never written to disk: [`server/app/voice/memory_service.py:92`](../../../server/app/voice/memory_service.py).
 - Tables `memories`, `memory_audit` (metadata only), `memory_never_relearn` (content hashes only) and the FTS5 index `memories_fts`; expired rows are purged on start and before each operation: [`server/app/voice/memory_service.py:156`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:181`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:192`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:199`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:136`](../../../server/app/voice/memory_service.py).
 - `remember`, `update` and `forget` raise unless `explicit=True`; `remember` redacts text, marks redacted records sensitive, refuses a hash-excluded fact and refuses at the record cap: [`server/app/voice/memory_service.py:248`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:272`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:305`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:308`](../../../server/app/voice/memory_service.py).
-- `recall` leaves out sensitive records unless asked and searches with quoted FTS5 tokens, so a model cannot pass search operators: [`server/app/voice/memory_service.py:363`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:326`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:344`](../../../server/app/voice/memory_service.py).
+- `recall` leaves out sensitive records unless asked and searches with quoted FTS5 tokens, so a model cannot pass search operators: [`server/app/voice/memory_service.py:363`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:326`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:345`](../../../server/app/voice/memory_service.py).
 - `forget` deletes one record and keeps its hash; `forget_identity_data` deletes records and hashes and keeps the metadata audit. `forget_all` keeps hashes too but nothing in `server/app` calls it: [`server/app/voice/memory_service.py:457`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:491`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:477`](../../../server/app/voice/memory_service.py).
 - `get_context` builds the JSON the model prompt carries, cut to 1200 characters: [`server/app/voice/memory_service.py:528`](../../../server/app/voice/memory_service.py).
 - A process-local map from the live session id to (scope, identity) keeps the identity out of ADK state; tools resolve it by the session id ADK injects: [`server/app/voice/memory_service.py:47`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:51`](../../../server/app/voice/memory_service.py), [`server/app/voice/memory_service.py:64`](../../../server/app/voice/memory_service.py).

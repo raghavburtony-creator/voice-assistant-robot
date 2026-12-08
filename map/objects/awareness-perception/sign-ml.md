@@ -4,7 +4,7 @@ cluster: awareness-perception
 universe: leftover
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: ml/sign/README.md
 description: Retired training pipeline kept under ml/sign
 ---

@@ -4,7 +4,7 @@ cluster: awareness-perception
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/capture.ts
 description: Screen share lifecycle and stop rules (D-21); useScreenShare, ScreenShare
 ---
@@ -23,8 +23,8 @@ A share sends still frames only while the visitor shares, never keeps them, and 
 - At most one frame a second (client interval 1100 ms), 768 px long side: [`web/src/otto/capture.ts:10`](../../../web/src/otto/capture.ts), [`web/src/otto/capture.ts:11`](../../../web/src/otto/capture.ts); `maskBoxes` masks private regions: [`web/src/otto/capture.ts:47`](../../../web/src/otto/capture.ts).
 - `useScreenShare` phases off, notice, starting, on: [`web/src/otto/useScreenShare.ts:13`](../../../web/src/otto/useScreenShare.ts); private elements to mask: [`web/src/otto/useScreenShare.ts:36`](../../../web/src/otto/useScreenShare.ts).
 - `ScreenShare` shows the notice and sends `capture` and `frame` messages: [`web/src/otto/ScreenShare.tsx:33`](../../../web/src/otto/ScreenShare.tsx).
-- The server checks again: [`server/app/voice/bridge.py:510`](../../../server/app/voice/bridge.py).
-- Generation counter for stale shares: [`web/src/otto/useVoiceAssistant.ts:224`](../../../web/src/otto/useVoiceAssistant.ts).
+- The server checks again: [`server/app/voice/bridge.py:622`](../../../server/app/voice/bridge.py).
+- Generation counter for stale shares: [`web/src/otto/useVoiceAssistant.ts:228`](../../../web/src/otto/useVoiceAssistant.ts).
 
 ## Connected to
 

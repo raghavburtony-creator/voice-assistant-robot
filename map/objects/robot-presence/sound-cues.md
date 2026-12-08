@@ -4,7 +4,7 @@ cluster: robot-presence
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: web/src/otto/sound.ts
 description: Synthesised, gesture-gated sound (D-11); soundCues, useGestureSounds
 ---
@@ -19,7 +19,7 @@ No audio files. Cues are oscillator notes under 0.6 s so they never talk over Ot
 
 ## Shape
 
-- Autoplay rule: [`web/src/otto/sound.ts:3-7`](../../../web/src/otto/sound.ts).
+- Autoplay rule: [`web/src/otto/sound.ts:83`](../../../web/src/otto/sound.ts).
 - `CUE_NOTES` and `SoundController`: [`web/src/otto/sound.ts:17`](../../../web/src/otto/sound.ts), [`web/src/otto/sound.ts:50`](../../../web/src/otto/sound.ts).
 - Cue names: [`web/src/otto/soundCues.ts:3`](../../../web/src/otto/soundCues.ts).
 - `useGestureSounds` maps gestures to cues from settings: [`web/src/otto/useGestureSounds.ts:15`](../../../web/src/otto/useGestureSounds.ts); used in [`web/src/otto/Otto.tsx:133`](../../../web/src/otto/Otto.tsx).

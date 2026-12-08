@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Model tool call to checked arguments, policy, tool and result envelope (D-22)
 consumes: [../objects/tools-policy/tool-implementations.md, ../objects/tools-policy/tool-registry.md, ../objects/tools-policy/policy-gate.md, ../objects/tools-policy/action-sink.md]
 produces: [../objects/tools-policy/action-sink.md]

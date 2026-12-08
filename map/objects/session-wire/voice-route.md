@@ -4,7 +4,7 @@ cluster: session-wire
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/route.py
 description: The /api/v1/voice/live WebSocket: origin check, session caps, start timeout, scrub
 ---
@@ -19,13 +19,13 @@ Every cost and trust check runs before any ADK work: origin, key present, `busy`
 
 ## Shape
 
-- Origin check, refused with 1008: [`server/app/voice/route.py:128`](../../../server/app/voice/route.py), used at [`server/app/voice/route.py:187`](../../../server/app/voice/route.py).
-- Order after accept: `not_configured`, `busy`, then the start timeout: [`server/app/voice/route.py:193`](../../../server/app/voice/route.py), [`server/app/voice/route.py:196`](../../../server/app/voice/route.py), [`server/app/voice/route.py:200`](../../../server/app/voice/route.py).
-- Start fields are sanitised (language, page, title, detail) before use: [`server/app/voice/route.py:206`](../../../server/app/voice/route.py).
-- `_active` increment and its one `finally` decrement: [`server/app/voice/route.py:215`](../../../server/app/voice/route.py), [`server/app/voice/route.py:226`](../../../server/app/voice/route.py).
-- `_run` opens the ADK session, sends `ready`, runs three pumps under `_wait`, which stops at `max_session_seconds`: [`server/app/voice/route.py:110`](../../../server/app/voice/route.py), [`server/app/voice/route.py:90`](../../../server/app/voice/route.py).
-- `_scrub` redacts the key (exact match), bounds length, then pattern-redacts, for error logs (D-01): [`server/app/voice/route.py:66`](../../../server/app/voice/route.py).
-- `POST`/`DELETE /owner` set and clear the anonymous owner cookie: [`server/app/voice/route.py:160`](../../../server/app/voice/route.py).
+- Origin check, refused with 1008: [`server/app/voice/route.py:132`](../../../server/app/voice/route.py), used at [`server/app/voice/route.py:191`](../../../server/app/voice/route.py).
+- Order after accept: `not_configured`, `busy`, then the start timeout: [`server/app/voice/route.py:197`](../../../server/app/voice/route.py), [`server/app/voice/route.py:200`](../../../server/app/voice/route.py), [`server/app/voice/route.py:204`](../../../server/app/voice/route.py).
+- Start fields are sanitised (language, page, title, detail) before use: [`server/app/voice/route.py:210`](../../../server/app/voice/route.py).
+- `_active` increment and its one `finally` decrement: [`server/app/voice/route.py:219`](../../../server/app/voice/route.py), [`server/app/voice/route.py:230`](../../../server/app/voice/route.py).
+- `_run` opens the ADK session, sends `ready`, runs three pumps under `_wait`, which stops at `max_session_seconds`: [`server/app/voice/route.py:114`](../../../server/app/voice/route.py), [`server/app/voice/route.py:94`](../../../server/app/voice/route.py).
+- `_scrub` redacts the key (exact match), bounds length, then pattern-redacts, for error logs (D-01): [`server/app/voice/route.py:70`](../../../server/app/voice/route.py).
+- `POST`/`DELETE /owner` set and clear the anonymous owner cookie: [`server/app/voice/route.py:164`](../../../server/app/voice/route.py).
 
 ## Connected to
 

@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Start, run and cancel a server task beside the live session (TASK-01)
 consumes: [../objects/tools-policy/task-engine.md, ../objects/tools-policy/research-retrieval.md, ../objects/tools-policy/tool-implementations.md]
 produces: [../objects/tools-policy/task-engine.md]

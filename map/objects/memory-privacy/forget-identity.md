@@ -4,7 +4,7 @@ cluster: memory-privacy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 entity: server/app/voice/forget.py
 description: Forgetting one owner across the memory and continuity stores (D-17, D-26)
 ---

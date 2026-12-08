@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified: 2026-12-08
-commit: aaf7a44
+commit: 8bb3488
 description: Mic audio up, speech and transcripts down, barge-in
 consumes: [../objects/voice-client/audio-pipeline.md, ../objects/voice-client/speech-gate.md, ../objects/session-wire/adk-bridge.md, ../objects/session-wire/event-output.md]
 produces: [../objects/session-wire/event-output.md]

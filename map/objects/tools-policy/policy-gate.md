@@ -4,7 +4,7 @@ cluster: tools-policy
 universe: live
 status: verified
 verified: 2026-12-08
-commit: 8a30570
+commit: 8bb3488
 entity: server/app/voice/policy.py
 description: Risk, permission decisions, consent receipts, bounded session audit (D-22)
 ---
