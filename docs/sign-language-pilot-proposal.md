@@ -87,7 +87,7 @@ Which family fits depends on the language, the data and the device budget, so no
 
 ## 8. What would close Q-09
 
-Q-09 could close, and a decision be recorded in `docs/decisions.md`, once there is:
+Q-09 could close, and a decision be recorded in `docs/decisions/README.md`, once there is:
 1. community confirmation of the language and intended users;
 2. an agreed intent list and the community's chosen signs;
 3. a written data route from section 4, with rights confirmed;

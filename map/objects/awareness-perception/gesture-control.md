@@ -47,4 +47,4 @@ Hand control is independently consented and stays on the device: video and landm
 ## See
 
 - Source: [`web/src/otto/gesture-control/gesture.ts`](../../../web/src/otto/gesture-control/gesture.ts)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)

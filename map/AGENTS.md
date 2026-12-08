@@ -20,7 +20,7 @@ A walkable catalog of what exists in this repo (objects), how it moves (processe
 | to understand one thing | the cluster's `_index.md` under `objects/<cluster>/`, then its card |
 | to see how something runs, step by step | [processes/_index.md](processes/_index.md) |
 | to know what a change hits | [effects/CONTEXT.md](effects/CONTEXT.md) |
-| the rules, decisions or task routing | `CLAUDE.md`, `docs/decisions.md`, `docs/README.md` (the map never overrides them) |
+| the rules, decisions or task routing | `CLAUDE.md`, `docs/decisions/README.md` and its topic files, `docs/architecture/README.md`, `docs/README.md` (the map never overrides them) |
 
 ## The one rule
 

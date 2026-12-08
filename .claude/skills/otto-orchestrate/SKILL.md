@@ -16,7 +16,7 @@ If the task touches one or two files and needs no specialist, do it yourself (or
 
 ## 1. Plan (no agents yet)
 
-1. Read `CLAUDE.md`, `docs/decisions.md` and the task's rows in the routing table of `docs/README.md`.
+1. Read `CLAUDE.md` and `docs/README.md`; use the task route to load the relevant decision topic file(s), architecture fragment(s), and any UML/map references. The decisions README is an index, not the full decision log.
 2. Split the task into **units**. Each unit has:
    - a name and a one-line goal;
    - the **files it owns**. No two units running at the same time may own the same file;

@@ -1,0 +1,41 @@
+# Scope and decision process
+> This topic file is the authoritative home for the decision/question records listed here. The index at [../README.md](README.md) owns global lookup; record contents and statuses remain unchanged from the previous flat decision log.
+> **Architecture:** [overview.md](../architecture/overview.md)
+## Accepted decisions
+## D-19 New capabilities extend the existing pipeline
+
+**Decision:** A new capability (task awareness, continuity, cross-application, multimodal input, sign language, environmental intelligence, spatial presence) attaches to the parts that exist. It does not run beside them:
+- Model actions go through a checked tool in `tools.py` and through `toAssistantAction` (D-02). Widening what the model can do means a list the page reports, not a free-form string.
+- What the model learns about the page goes through the context channel (`publishContext` and the session's `screens`), within a budget. Nothing opens a second channel.
+- New rules are core modules with tests, and their adapters are shell (D-13). Task state belongs to the guide (`guidance/task.ts`), and app events to `createOttoEvents`.
+- Everything Otto shows, says or signs is also text in the panel (D-06), and every new input keeps the privacy exclusions of D-17.
+- Runtime authority is the chain in [../architecture/tools-and-actions.md](../architecture/tools-and-actions.md#a6-tool-execution-and-runtime-authority) (D-22): the model proposes, the server checks, the browser checks, the host executes, Otto decides how. Engineering agents have no runtime or architectural authority. They work within this log. A person reviews their pull requests, except that the owner has authorised an agent to review and squash-merge a PR it opened for them under the gate in [CLAUDE.md](../../CLAUDE.md#review-and-merge); decisions, answers to a `Q-xx` and edits to that gate stay with a person.
+
+**Why:** The checks in D-02, D-14, D-16 and D-17 hold only if every path goes through them. A parallel system for a new capability would need the same checks again, and would drift from them. The owner set this rule in issue #6.
+**Where:** [../architecture/README.md](../architecture/README.md); enforced by the existing tests for D-02, D-13 and D-17 (`server/tests/test_voice.py`, `web/src/otto/layers.test.ts`, `web/src/otto/messages.test.ts`, `web/src/otto/awareness/collectPage.test.ts`) and by review (CLAUDE.md, "Review guidelines").
+
+## D-28 Defer spatial/AR renderer selection until a target is specified
+
+**Decision:** Q-06 is answered by deferring a renderer choice, not by selecting one of its proposed implementation options. D-12 remains current: the supported web mascot continues to use its single WebGL 2 shader and does not acquire a 3D library or a second renderer as part of the current product. The project has not specified a concrete spatial/AR target, such as a required device class, browser/runtime, interaction model, placement/occlusion needs, or minimum capability set. Until a product issue defines those requirements, Otto will not add a spatial renderer or commit to extending the existing shader. When a target is defined, evaluate a separate presentation adapter that consumes the existing renderer-independent robot and gesture rules before considering changes to the web renderer. The existing robot state and gesture modules remain the reusable source of behaviour; a spatial presentation must not create a second robot state machine.
+
+**Why:** "Spatial/AR" alone does not identify a rendering environment or its constraints. WebXR-capable mobile browsers, headset runtimes and platform-native AR have materially different support, input, tracking, deployment and rendering requirements. Choosing a renderer now would guess at those constraints and risk either weakening D-12 or building an unused abstraction. The code already has a useful seam: `robot.ts` and `gestures.ts` hold renderer-independent expression and gesture data, while `ClayScene.tsx` adapts that data to the Clay Robot's `ClayControl` and WebGL implementation. A future target can use that seam without making the web renderer responsible for spatial presentation.
+
+**Where:** D-12; `web/src/otto/robot/robot.ts` (expressions and face data); `web/src/otto/robot/gestures.ts` (pure gesture definitions/controller); `web/src/otto/robot/ClayScene.tsx` (current React/WebGL presentation adapter); `web/src/components/originkit/ui/clay-robot.tsx` (single WebGL 2 renderer); and issue #12, which must be refined with a named target and user-facing requirements before implementation. Q-06 is answered by D-28; this decision does not claim that spatial/AR support has shipped.
+
+## D-32 Otto is web-only
+
+**Decision:**
+- The repo ships only the website assistant: the React/Vite kit in `web/` and the FastAPI Gemini Live server in `server/`.
+- The Tauri desktop host, the desktop tools (`get_desktop_context`, `desktop_action`, `move_desktop`), the `desktop_result` protocol message, the GNOME Shell extension and epic E7 (desktop assistant) are removed. D-24 and D-25 are superseded.
+- Persistent personal memory for a web visitor needs an owner identity the kit does not have. That is Q-15, open; until it is answered, D-26 stands as written (identity comes from a trusted host proxy, and nothing is stored without it).
+
+**Why:** The desktop brief widened the trust boundary far past a web page (native window control, a Shell extension, on-disk state) and pulled the kit away from what it is for. One surface keeps the authority chain (D-22) small enough to check.
+
+**Where:** The removal itself; `docs/architecture/README.md`, `docs/architecture/plan.md`, and the absence of `web/src-tauri/` and the desktop tools in `server/app/voice/tools.py`.
+## Open questions
+
+| ID | Question | Blocks | Owner | Status |
+|---|---|---|---|---|
+| Q-06 | How does Otto appear in spatial or AR interfaces, given D-12 (one WebGL 2 shader, no 3D library)? D-28 answers this by deferring renderer selection until a target device/runtime and concrete rendering and interaction requirements are specified; issue #12 is the place to define them before implementation. | Spatial / AR epic | unassigned | answered by D-28 |
+| Q-11 | Dropped with D-32 (the desktop is removed). May Otto read and arrange other applications' windows on the desktop? D-24 allows only the foreground app's name and title, and D-25 allows only a closed list of nine actions on Otto's own window, each behind a native dialog. The desktop-assistant brief needs Otto to list every normal window (app, title, position, size, workspace, focus, state), monitors and workspaces, and to focus, move, resize, minimise, maximise, restore, close and move windows between workspaces, then verify the result. On GNOME Wayland this needs a GNOME Shell extension exposing a D-Bus API, which becomes part of the trust boundary. Proposed answer (amends D-24 and D-25): during an opted-in conversation, metadata only for normal windows (titles capped, no contents, process ids or paths); actions take an opaque window id from the latest observation and a closed layout vocabulary, never coordinates from free text; risk tiers replace a dialog on every action (focus, move, resize, minimise, maximise, restore and workspace switches are allowed once desktop control is on; close and app launch ask natively every time; anything else is denied); every action is observed, verified and audited. Also decides whether the launch allow-list may be built at runtime from installed `.desktop` entries (#144) and whether window top edges may be read for roaming (#143). | Milestone 0.5 window management, #143, #144 | project owner | dropped |
+| Q-13 | Dropped with D-32 (the desktop is removed). May hand control drive the desktop pointer and drag windows? D-31 limits hand control to swipes between host-listed destinations and forbids window operations. Proposed answer (amends D-31): in the desktop companion only, with its own consent and still local-only, the index finger may move an on-screen pointer and a pinch may select or drag a window; every resulting window change goes through the same checked desktop actions and verification as voice (Q-11), never raw input injection. | Milestone 0.8 hand pointer | project owner | dropped |

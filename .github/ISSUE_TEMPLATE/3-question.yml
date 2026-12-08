@@ -1,11 +1,11 @@
 name: Architecture question
-description: Investigate an open question (Q-xx in docs/decisions.md) and propose a decision (D-xx).
+description: Investigate an open question (Q-xx in docs/decisions/README.md) and propose a decision (D-xx).
 labels: ["type: question"]
 body:
   - type: markdown
     attributes:
       value: |
-        A new question first gets a row in the table at the end of [docs/decisions.md](../blob/main/docs/decisions.md), with the next free Q number. This issue is the investigation. It closes when a PR adds the answering `D-xx`, or when the row is marked `dropped`.
+        A new question first gets a row in the table at the end of [docs/decisions/README.md](../blob/main/docs/decisions/README.md), with the next free Q number. This issue is the investigation. It closes when a PR adds the answering `D-xx`, or when the row is marked `dropped`.
   - type: input
     id: question-id
     attributes:
@@ -40,7 +40,7 @@ body:
       label: Done when
       value: |
         - [ ] A PR adds the answering D-xx (Decision, Why, Where) or marks the question `dropped`, with the reason.
-        - [ ] The Q-xx row and the index in docs/decisions.md show the new status.
+        - [ ] The Q-xx row and the index in docs/decisions/README.md show the new status.
         - [ ] Issues labelled `status: needs-decision` for this question are unblocked or updated.
     validations:
       required: true

@@ -15,7 +15,7 @@ A ChatGPT web chat can't see the repo, can't read CLAUDE.md and can't run tests.
    - If it carries `status: blocked`, name the blocker and stop.
 2. **Make or enter the feature branch** for the issue (CLAUDE.md, "Branch and Workspace Workflow"), so the return trip has somewhere to land. Record the base commit (`git rev-parse HEAD`).
 3. **Collect the context.** Collect only what the task needs; ChatGPT does worse with a wall of text.
-   - The task's row in the `docs/README.md` routing table, and the full text of each `D-xx` / `Q-xx` it names, copied from `docs/decisions.md`.
+   - The task's row in `docs/README.md`, the relevant full decision topic file(s), the architecture fragment(s) and any diagram/map entries the route names.
    - From CLAUDE.md: "Rules for code", plus only the "Review guidelines" bullets that touch the files involved.
    - From `server/CLAUDE.md` or `web/CLAUDE.md`: the module-map rows and recipe for the area.
    - The code:
@@ -40,7 +40,7 @@ A ChatGPT web chat can't see the repo, can't read CLAUDE.md and can't run tests.
    5. Then fill in this PR description: <the contents of .github/pull_request_template.md>.
    ````
 
-5. **Keep it pasteable.** Count the brief's size. If it's over about 60 KB, cut code to outlines plus the symbols being changed, and say what was cut. Suggest the owner keep CLAUDE.md, `docs/architecture.md` and `docs/decisions.md` as ChatGPT *project files*, so the brief can drop the long rules and decision text.
+5. **Keep it pasteable.** Count the brief's size. If it's over about 60 KB, cut code to outlines plus the symbols being changed, and say what was cut. Suggest the owner keep CLAUDE.md, `docs/README.md`, `docs/architecture/README.md` and `docs/decisions/README.md` as ChatGPT *project files*; include only the routed decision topic and architecture fragment in the issue brief.
 6. **Report** the file's absolute path, its size, the branch and the base commit.
 
 ## Back: `/otto-handoff <n> --return`

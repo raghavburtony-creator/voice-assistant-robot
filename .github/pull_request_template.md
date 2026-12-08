@@ -42,4 +42,4 @@ Closes #<n>
 
 - [ ] README section updated, or no behaviour change
 - [ ] `docs/README.md` routing row added or updated, or no new area
-- [ ] `docs/decisions.md` (section and index row), or no decision changed
+- [ ] `docs/decisions/README.md` (section and index row), or no decision changed

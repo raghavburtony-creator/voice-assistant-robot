@@ -61,7 +61,7 @@ Explicit non-goals for any initial pilot unless separately validated:
 2. Present the questions in section 4 without presuming the language or pilot.
 3. Ask each resource owner for written terms covering the exact intended uses; record resource-level decisions and evidence.
 4. Co-design the pilot task, consent/governance plan and signer-independent evaluation.
-5. Only then record a decision in `docs/decisions.md` and define the live recognition implementation slice.
+5. Only then record a decision in `docs/decisions/README.md` and define the live recognition implementation slice.
 
 A concrete, language-agnostic pilot for the community to react to is in [sign-language-pilot-proposal.md](sign-language-pilot-proposal.md).
 

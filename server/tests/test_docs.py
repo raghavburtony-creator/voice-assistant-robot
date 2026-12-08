@@ -1,4 +1,4 @@
-"""The decision log, the labels, the milestones and the issue templates stay consistent (docs/decisions.md, CONTRIBUTING.md)."""
+"""The indexed topic-based decision register, labels, milestones and issue templates stay consistent."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,11 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DECISIONS = (ROOT / "docs" / "decisions.md").read_text(encoding="utf-8")
+DECISION_DIR = ROOT / "docs" / "decisions"
+INDEX_TEXT = (DECISION_DIR / "README.md").read_text(encoding="utf-8")
+TOPIC_FILES = sorted(p for p in DECISION_DIR.glob("*.md") if p.name != "README.md")
+TOPIC_TEXTS = {p: p.read_text(encoding="utf-8") for p in TOPIC_FILES}
+DECISIONS = "\n".join(TOPIC_TEXTS.values())
 CONTRIBUTING = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
 LABELS = json.loads((ROOT / ".github" / "labels.json").read_text(encoding="utf-8"))
 MILESTONES = json.loads((ROOT / ".github" / "milestones.json").read_text(encoding="utf-8"))
@@ -27,52 +31,84 @@ def _section(text: str, heading: str) -> str:
 
 
 def _table(text: str) -> list[list[str]]:
-    """The body rows of the first markdown table in `text`, as stripped cells."""
+    """The body rows of the first markdown table in text, as stripped cells."""
     rows = [line for line in text.splitlines() if line.startswith("|")]
     return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows[2:]]
 
 
-def _numbers(prefix: str, ids: list[str]) -> list[int]:
-    return [int(i[2:]) for i in ids if i.startswith(prefix)]
+def _sort_ids(ids: list[str]) -> list[str]:
+    return sorted(ids, key=lambda value: int(value[2:]))
 
 
-DECISION_IDS = re.findall(r"^## (D-\d{2}) ", DECISIONS, flags=re.M)
-QUESTION_IDS = [row[0] for row in _table(_section(DECISIONS, "## Open questions"))]
-INDEX = _table(_section(DECISIONS, "## Index"))
+DECISION_IDS = _sort_ids(re.findall(r"^## (D-\d{2}) ", DECISIONS, flags=re.M))
+QUESTION_ROWS = {
+    row[0]: row
+    for topic_text in TOPIC_TEXTS.values()
+    if "## Open questions" in topic_text
+    for row in _table(_section(topic_text, "## Open questions"))
+    if row and row[0].startswith("Q-")
+}
+QUESTION_IDS = _sort_ids(list(QUESTION_ROWS))
+INDEX = _table(_section(INDEX_TEXT, "## Complete ID index"))
+
+
+def _decision_blocks():
+    for path, topic_text in TOPIC_TEXTS.items():
+        lines = topic_text.splitlines()
+        for index, line in enumerate(lines):
+            if not re.match(r"^## D-\d{2} ", line):
+                continue
+            end = index + 1
+            while end < len(lines) and not lines[end].startswith("## "):
+                end += 1
+            yield line.split()[1], "\n".join(lines[index:end]), path
 
 
 def test_decision_and_question_numbers_are_unique_and_have_no_gaps():
     for prefix, ids in (("D-", DECISION_IDS), ("Q-", QUESTION_IDS)):
-        numbers = _numbers(prefix, ids)
-        assert numbers == list(range(1, len(numbers) + 1)), f"{prefix} numbers repeat, skip or are out of order: {ids}"
+        numbers = [int(item[2:]) for item in ids]
+        assert len(numbers) == len(set(numbers)), f"{prefix} numbers repeat: {ids}"
+        assert numbers == list(range(1, len(numbers) + 1)), f"{prefix} numbers skip or are out of order: {ids}"
 
 
 def test_next_free_numbers_are_right():
-    match = re.search(r"Next free: \*\*D-(\d{2})\*\*, \*\*Q-(\d{2})\*\*", DECISIONS)
-    assert match, "the 'Next free' line is missing from Rules for entries"
+    match = re.search(r"Next free: \*\*D-(\d{2})\*\*, \*\*Q-(\d{2})\*\*", INDEX_TEXT)
+    assert match, "the Next free line is missing from decision register rules"
     assert int(match[1]) == len(DECISION_IDS) + 1
     assert int(match[2]) == len(QUESTION_IDS) + 1
 
 
 def test_index_lists_every_decision_and_question_once_with_a_known_status():
-    assert [row[0] for row in INDEX] == DECISION_IDS + QUESTION_IDS
+    expected = DECISION_IDS + QUESTION_IDS
+    assert [row[0] for row in INDEX] == expected
     for row in INDEX:
         pattern = D_STATUS if row[0].startswith("D-") else Q_STATUS
         assert pattern.match(row[-1]), f"{row[0]} has an unknown status: {row[-1]!r}"
 
 
-def test_index_status_of_a_question_matches_its_row():
-    questions = {row[0]: row[-1] for row in _table(_section(DECISIONS, "## Open questions"))}
+def test_every_decision_and_question_is_indexed_in_exactly_one_topic_file():
     for row in INDEX:
-        if row[0] in questions:
-            assert row[-1] == questions[row[0]], f"{row[0]}: index says {row[-1]!r}, the table says {questions[row[0]]!r}"
+        match = re.search(r"\]\(([^)]+\.md)\)", row[3])
+        assert match, f"{row[0]} has no topic-file link"
+        topic_path = (DECISION_DIR / match[1]).resolve()
+        assert topic_path.is_relative_to(DECISION_DIR.resolve()) and topic_path.is_file(), row
+        topic_text = topic_path.read_text(encoding="utf-8")
+        assert len(re.findall(rf"^## {re.escape(row[0])} ", topic_text, flags=re.M)) == (1 if row[0].startswith("D-") else 0), row
+        assert row[0] in topic_text, f"{row[0]} is not recorded in {topic_path.name}"
+
+
+def test_index_status_of_a_question_matches_its_topic_row():
+    for row in INDEX:
+        if row[0] in QUESTION_ROWS:
+            assert row[-1] == QUESTION_ROWS[row[0]][-1], f"{row[0]} index and topic status differ"
 
 
 def test_every_decision_has_decision_why_and_where():
-    for number, body in zip(DECISION_IDS, re.split(r"^## D-\d{2} .*$", DECISIONS, flags=re.M)[1:]):
-        body = body.split("\n## ")[0]
+    blocks = list(_decision_blocks())
+    assert len(blocks) == len(DECISION_IDS)
+    for number, body, path in blocks:
         for part in ("**Decision:**", "**Why:**", "**Where:**"):
-            assert part in body, f"{number} has no {part}"
+            assert part in body, f"{number} in {path.name} has no {part}"
 
 
 def test_amended_or_superseded_decisions_point_at_a_real_one():

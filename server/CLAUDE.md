@@ -1,6 +1,6 @@
 # server/CLAUDE.md — the backend
 
-Python 3.11+, FastAPI, pydantic-settings, Google ADK and `google-genai` (both pinned exactly in `requirements.txt`). Every rule in the root [CLAUDE.md](../CLAUDE.md) still applies. This file adds the map. For a task, start from its row in the [routing table](../docs/README.md).
+Python 3.11+, FastAPI, pydantic-settings, Google ADK and `google-genai` (both pinned exactly in `requirements.txt`). Every rule in the root [CLAUDE.md](../CLAUDE.md) still applies. This file adds the map. For a task, start from its row in the [routing table](../docs/README.md). Load only the decision topic files and architecture fragments named there; use its UML and map links when the change affects a flow or implementation dependency.
 
 ## Commands
 

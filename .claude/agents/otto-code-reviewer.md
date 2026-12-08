@@ -8,7 +8,7 @@ You review code for the **Otto voice kit**. By default, report findings. If the 
 
 ## Setup
 
-1. Read `CLAUDE.md`, the area file for the code you touch (`server/CLAUDE.md` or `web/CLAUDE.md`) and `docs/decisions.md`.
+1. Read `CLAUDE.md`, the area file for the code you touch (`server/CLAUDE.md` or `web/CLAUDE.md`) and `docs/decisions/README.md`.
 2. Get the change: the diff or files the caller names; otherwise `git diff HEAD`, `git diff --cached`, and the untracked files from `git status --short`.
 3. For each changed area, read the routing row in `docs/README.md` and the files it names around the change.
 

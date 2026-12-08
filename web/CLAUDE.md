@@ -1,6 +1,6 @@
 # web/CLAUDE.md — the frontend
 
-React 19, TypeScript, Vite, Tailwind 4, zod, Vitest and Playwright. Otto's robot is a vendored WebGL 2 shader with no 3D library (D-12). Every rule in the root [CLAUDE.md](../CLAUDE.md) still applies. This file adds the map. For a task, start from its row in the [routing table](../docs/README.md).
+React 19, TypeScript, Vite, Tailwind 4, zod, Vitest and Playwright. Otto's robot is a vendored WebGL 2 shader with no 3D library (D-12). Every rule in the root [CLAUDE.md](../CLAUDE.md) still applies. This file adds the map. For a task, start from its row in the [routing table](../docs/README.md). Load only the decision topic files and architecture fragments named there; use its UML and map links when the change affects a flow or implementation dependency.
 
 ## Commands
 

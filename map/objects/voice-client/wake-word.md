@@ -47,4 +47,4 @@ It uses the browser's own speech recognition, which in Chrome and Edge sends sou
 ## See
 
 - Source: [`web/src/otto/wakeWord.ts`](../../../web/src/otto/wakeWord.ts)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)

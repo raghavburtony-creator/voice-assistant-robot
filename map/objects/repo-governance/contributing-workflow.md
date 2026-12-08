@@ -48,4 +48,4 @@ Work moves one way: an issue from a template, dependencies checked, code on a fe
 ## See
 
 - Source: [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)
-- [`docs/roadmap.md`](../../../docs/roadmap.md)
+- [`docs/architecture/plan.md`](../../../docs/architecture/plan.md)
