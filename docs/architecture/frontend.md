@@ -26,9 +26,13 @@ Otto's clay robot is a presentation layer, not a source of authority. Its WebGL 
 
 The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The direct Gemini transport in `web/src/otto/gemini/transports.ts` is not the production app voice path; see [A4](voice-session.md) and Q-01.
 
-## Local hand control
+## Local hand control (D-31)
 
-`web/src/otto/gesture-control/` handles visitor-started local hand control. D-31 keeps it separately consented and on-device; it does not become part of the voice session or a server tool path. Implementation navigation is in [map/objects/awareness-perception/gesture-control.md](../../map/objects/awareness-perception/gesture-control.md).
+Hand navigation is a separate browser-side input mode. The visitor opens the panel and presses **Start hand control** even when no voice conversation is running; microphone consent is not involved. The browser then requests camera permission, shows a local preview and active status, and runs MediaPipe Hand Landmarker over video frames. The first slice accepts one index-pointing hand and a filtered horizontal swipe. A host-supplied ordered destination list maps left/right to an adjacent safe id; the host owns route resolution. No URL, selector, click, scroll, keyboard or other-application operation is produced.
+
+Frames, landmarks and gesture history remain in transient browser memory. They are not sent through the voice WebSocket, session context, server, Gemini, logs or storage. The MediaPipe runtime/WASM and model are downloaded from jsDelivr and Google when the visitor starts the feature; MediaPipe's privacy notice says input images are processed on-device and not sent to Google, while the SDK may send usage/performance metrics. The panel discloses that distinction. Stop, panel close/unmount, tab hidden, track end or processing failure cancels the frame loop, releases the camera and closes the task; a new Start press is required to resume.
+
+This is direct visitor input to one host callback for a host-owned id, not a model action path or event bus. D-21 continues to govern camera/screen frames shared with the voice session.
 
 ## Interfaces and traceability
 
