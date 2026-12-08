@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/otto/gemini/bridge.ts
 description: otto-mascot/gemini: bridge, channels, prompt, transports (refuses raw keys, D-01)
 ---

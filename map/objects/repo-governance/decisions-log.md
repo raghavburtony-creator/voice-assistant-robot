@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: docs/decisions.md
 description: D-xx decisions and Q-xx questions; wins over every doc
 ---

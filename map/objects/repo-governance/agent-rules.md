@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: CLAUDE.md
 description: CLAUDE.md rules; AGENTS.md pointer; area CLAUDE.md files
 ---

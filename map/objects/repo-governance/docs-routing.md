@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: docs/README.md
 description: Which files to load for a task
 ---

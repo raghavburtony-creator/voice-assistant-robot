@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/otto/layers.test.ts
 description: Core vs shell dependency direction (D-13)
 ---

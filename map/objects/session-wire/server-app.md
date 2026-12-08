@@ -5,10 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/main.py
 description: FastAPI app, CORS (D-09), health, settings (config.py)
 ---

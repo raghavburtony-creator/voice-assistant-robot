@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/runtime.py
 description: Runtime page ids, labels and page-scoped context rules (D-23)
 ---

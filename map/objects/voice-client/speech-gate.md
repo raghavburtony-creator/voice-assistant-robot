@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/otto/speechGate.ts
 description: Turn gate, barge-in gate, noise floor (D-05); micFramePolicy, micDiagnostic
 ---

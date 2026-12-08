@@ -5,8 +5,6 @@ universe: leftover
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/otto/sign/sign.ts
 description: Retired sign-language input; sign/, signRecognition.ts, fakeSignRecognizer
 ---

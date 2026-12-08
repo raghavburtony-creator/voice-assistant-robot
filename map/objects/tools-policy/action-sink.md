@@ -5,10 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/sink.py
 description: Checked actions waiting for one browser session, outside serialisable ADK state
 ---

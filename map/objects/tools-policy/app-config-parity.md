@@ -5,10 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/app_config.py
 description: Pages, commands, system_instruction; must match web/src/otto.config.ts (D-03)
 ---

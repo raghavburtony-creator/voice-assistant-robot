@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/otto/guidance/task.ts
 description: The only task state: steps, persistence, resume (D-16)
 ---

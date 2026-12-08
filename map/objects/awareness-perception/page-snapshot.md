@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/otto/awareness/collectPage.ts
 description: Privacy-filtered, budgeted page snapshot (D-17); page.ts, context.ts, contextBudget.ts
 ---

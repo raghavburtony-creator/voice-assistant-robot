@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/package.json
 description: package exports, vite configs, check-dist (D-12, D-15)
 ---

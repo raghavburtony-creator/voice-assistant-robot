@@ -5,8 +5,6 @@ universe: leftover
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: ml/sign/README.md
 description: Retired training pipeline kept under ml/sign
 ---

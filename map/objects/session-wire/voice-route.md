@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/route.py
 description: The /api/v1/voice/live WebSocket: origin check, session caps, start timeout, scrub
 ---

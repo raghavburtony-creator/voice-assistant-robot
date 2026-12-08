@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/environmental.py
 description: Camera-awareness proposals (D-30); awareness/environmental.ts
 ---

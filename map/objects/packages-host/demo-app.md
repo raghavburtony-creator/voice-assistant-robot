@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/App.tsx
 description: App.tsx, main.tsx, otto.config.ts: the host the kit never imports
 ---

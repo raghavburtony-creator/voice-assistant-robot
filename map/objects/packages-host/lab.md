@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: web/src/lab.tsx
 description: Keyless sandbox with fakeServer.ts speaking the real protocol
 ---

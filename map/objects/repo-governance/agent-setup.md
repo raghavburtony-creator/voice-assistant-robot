@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: .claude/agents/otto-code-reviewer.md
 description: Project agents, /otto-* skills, .mcp.json
 ---

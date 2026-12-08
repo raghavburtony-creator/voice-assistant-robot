@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/tools.py
 description: Otto's checked tools and TOOL_FUNCTIONS; PageId and Command literals
 ---

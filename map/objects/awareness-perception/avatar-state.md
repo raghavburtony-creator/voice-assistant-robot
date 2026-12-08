@@ -5,8 +5,6 @@ universe: live
 status: verified
 verified: 2026-12-08
 commit: 8a30570
-verified: 2026-12-08
-commit: 8a30570
 entity: server/app/voice/avatar.py
 description: The avatar message server side and awareness/avatar.ts client side
 ---
