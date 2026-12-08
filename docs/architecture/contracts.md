@@ -14,7 +14,7 @@ Every registered tool returns the same envelope. The envelope separates what the
 
 | Field | Meaning |
 |---|---|
-| `status` | Tool invocation outcome: `success` or `error`. It does not claim that an external side effect was verified. |
+| `status` | Tool invocation outcome: `success`, `error`, or `pending` (a high-risk call waiting for the visitor; the tool has not run). It does not claim that an external side effect was verified. |
 | `data` | The tool's original structured result. |
 | `evidence` | Explicit evidence supplied by the tool, such as an observed state or returned artifact. Empty when none was produced; never inferred from a model statement. |
 | `provenance` | Source attribution. Defaults to the registered tool name and execution source; a tool may provide more specific provenance. |

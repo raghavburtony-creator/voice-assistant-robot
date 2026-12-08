@@ -175,6 +175,13 @@ describe('card actions', () => {
 })
 
 describe('durable background work messages (TASK-02, #172)', () => {
+  it('parses approval_request and drops one with a bad id or risk', () => {
+    const base = { type: 'approval_request', request_id: 'a'.repeat(32), tool_label: 'Run it', risk: 'high', expires_at: 1700000120 }
+    expect(parseServerMessage(JSON.stringify(base))).toMatchObject({ type: 'approval_request', request_id: 'a'.repeat(32), risk: 'high' })
+    expect(parseServerMessage(JSON.stringify({ ...base, request_id: 'nope' }))).toBeNull()
+    expect(parseServerMessage(JSON.stringify({ ...base, risk: 'low' }))).toBeNull()
+  })
+
   it('parses work_state and rejects one with a wrong type', () => {
     expect(parseServerMessage(JSON.stringify({ type: 'work_state', available: true, enabled: false })))
       .toMatchObject({ type: 'work_state', available: true, enabled: false })

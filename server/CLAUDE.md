@@ -22,7 +22,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `voice/events.py`, `output.py` | Typed model events, and the one ordered writer to the browser (`interrupted` drops queued speech) |
 | `voice/tools.py` | Otto's checked tools and `TOOL_FUNCTIONS`. Every argument is checked against a `Literal` or an allow-list (D-02). The `PageId` and `Command` literals live here |
 | `voice/tool_registry.py` | Tool metadata, the policy gate, schemas, validation, the result envelope |
-| `voice/policy.py` | Risk, permission decisions, consent receipts, the bounded session audit (D-22) |
+| `voice/policy.py` | Risk, permission decisions, consent receipts, the bounded session audit (D-22); a high-risk tool asks `approvals` |
+| `voice/approvals.py` | `ApprovalCenter`: one row per request, bound to an argument hash, allow-once, 120 s; the durable policy audit (D-35). Only `Bridge` calls `decide` |
 | `voice/sink.py` | Checked actions waiting for one browser session, kept out of the serialisable ADK state |
 | `voice/app_config.py` | **Edit per project:** pages, commands, languages, `system_instruction`. Must match `web/src/otto.config.ts` (D-03) |
 | `voice/runtime.py`, `context.py` | Checks for runtime page ids and labels, and page-scoped context rules (D-23) |
@@ -61,6 +62,7 @@ When you change this flow, keep every rule in "Session caps" and "Async in the s
 | `test_voice_split.py` | Typed events, the one output writer, interruption |
 | `test_architecture.py`, `test_integration_chain.py`, `test_orchestration_contract.py` | The D-22 authority chain: dependency direction, tool → policy → host receipt → model |
 | `test_tool_registry.py`, `test_adk_state.py` | Registry envelopes; tools working on ADK's `State` |
+| `test_approvals.py` | Approval expiry, argument binding, allow-once, restart, audit retention, and that only the browser's answer approves |
 | `test_durable_tasks.py` | Restart recovery, pause and resume, inputs, retention, consent and the wire for durable work |
 | `test_tasks.py`, `test_task_start.py`, `test_task_cancel.py` | Task engine lifecycle, bounds, cancellation; starting a task by voice, its worker, its card, and the voice loop turning meanwhile; the visitor's `cancel_task` |
 | `test_privacy.py`, `test_memory_*.py`, `test_continuity*.py` | Storage, redaction, consent, forgetting, continuity |

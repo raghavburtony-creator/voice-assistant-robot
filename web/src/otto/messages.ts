@@ -34,6 +34,15 @@ const messageSchema = z.discriminatedUnion('type', [
     status: z.enum(['saved', 'discarded', 'expired', 'unavailable', 'failed']),
   }),
   z.object({ type: z.literal('memory_state'), available: z.boolean(), enabled: z.boolean() }),
+  // A high-risk tool is waiting for the visitor. The Approve and Deny buttons arrive with #174; until then the paired
+  // `avatar` permission/asking event is what the page shows.
+  z.object({
+    type: z.literal('approval_request'),
+    request_id: z.string().regex(/^[0-9a-f]{32}$/),
+    tool_label: z.string().max(80),
+    risk: z.literal('high'),
+    expires_at: z.number().int().nonnegative(),
+  }),
   z.object({ type: z.literal('work_state'), available: z.boolean(), enabled: z.boolean() }),
   // The items are checked one by one in `toTaskListItems`, so one bad item drops itself and not the whole list.
   z.object({ type: z.literal('task_list'), items: z.array(z.unknown()).max(20) }),

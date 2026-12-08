@@ -11,6 +11,8 @@ from dataclasses import replace
 import base64
 import json
 import logging
+import re
+import sqlite3
 import tempfile
 from pathlib import Path
 import uuid
@@ -31,6 +33,8 @@ from app.voice.avatar import clean_avatar_event
 from app.voice.runtime import is_runtime_id, runtime_title
 from app.voice.sink import sink
 from app.voice import work_db
+from app.voice.approvals import Approvals
+from app.voice.policy import POLICY_ENGINE
 from app.voice.work_db import bind_work_session, unbind_work_session
 from app.voice.privacy import redact_text
 from app.voice.task_store import SQLiteTaskStore
@@ -103,6 +107,7 @@ ANNOUNCE_GAP_SECONDS = 4.0
 CAPTURE_SOURCES = ("camera", "screen")
 MAX_FRAME_BYTES = 256 * 1024
 FRAME_GAP_SECONDS = 1.0
+APPROVAL_ID = re.compile(r"[0-9a-f]{32}")  # the form `uuid4().hex` gives an approval request id
 #: At least this long between two "a background task ended" messages to the model. Each one costs a model turn (D-04), and a
 #: model that can start tasks could otherwise make one per ending. Endings that land inside the gap are held and go out as
 #: one message, listing at most `TASK_UPDATE_LINES` of them and counting the rest.
@@ -137,6 +142,10 @@ except Exception as exc:  # noqa: BLE001 - a corrupt store must not stop the ser
     logger.error("Durable work store unavailable, tasks are session-only: %s", type(exc).__name__)
     task_store = None
 task_engine = TaskEngine(store=task_store, kinds=WORKER_KINDS)
+#: Visitor approvals and the policy audit (#173). The policy engine is a leaf, so the bridge hands it this. A corrupt durable
+#: file leaves the approvals session-only instead of stopping the boot. `main.py`'s lifespan runs `approvals.start()`.
+approvals = Approvals(settings.work_store_path)
+POLICY_ENGINE.approvals = approvals
 
 def context_bytes(data: object) -> int:
     """The UTF-8 length of `data` as compact JSON, as `contextBytes` in web/src/otto/contextBudget.ts measures it.
@@ -794,6 +803,8 @@ class Bridge:
                 self.pause_task(event.get("id"))
             elif kind == "resume_task":
                 self.resume_task(event.get("id"))
+            elif kind == "approval_answer":
+                self.answer_approval(event)
             elif kind == "work_settings":
                 await self.set_work_enabled(event.get("enabled"))
             elif kind == "memory_consent":
@@ -895,6 +906,39 @@ class Bridge:
             return
         if self.tasks.cancel(task_id) == "not_cancellable":
             self.avatar({"kind": "waiting", "message": "That can't be stopped safely right now."})
+
+    def answer_approval(self, event: dict) -> None:
+        """The visitor pressed Approve or Deny (`approval_answer` on the wire). This is the only caller of
+        `ApprovalCenter.decide` (D-22): no tool, transcript or model text reaches it. A bad id or type is ignored."""
+        request_id, approved = event.get("request_id"), event.get("approved")
+        if not isinstance(request_id, str) or not APPROVAL_ID.fullmatch(request_id) or type(approved) is not bool:
+            return
+        session_id = self.live.session_id
+        try:
+            center, owner = approvals.target(session_id)
+            status = center.decide(request_id, approved=approved, owner_key=owner, session_id=session_id)
+        except sqlite3.Error as exc:
+            logger.warning("Approval answer failed: %s", type(exc).__name__)
+            return
+        if status in ("approved", "denied"):
+            self.avatar({"kind": "permission", "id": request_id, "state": "granted" if status == "approved" else "denied"})
+
+    def _send_approval_request(self, request: object) -> None:
+        """Forwards a tool's approval request to the page, only if it is a real, open row of this session."""
+        request_id = request.get("request_id") if isinstance(request, dict) else None
+        label = request.get("tool_label") if isinstance(request, dict) else None
+        if not isinstance(request_id, str) or not isinstance(label, str):
+            return
+        try:
+            center, _ = approvals.target(self.live.session_id)
+            row = center.get(request_id)
+        except sqlite3.Error as exc:
+            logger.warning("Approval lookup failed: %s", type(exc).__name__)
+            return
+        if row is None or row.state != "pending":
+            return
+        self.out.control({"type": "approval_request", "request_id": row.request_id, "tool_label": label[:80], "risk": row.risk, "expires_at": row.expires_at})
+        self.avatar({"kind": "permission", "id": row.request_id, "state": "asking", "topic": label})
 
     def pause_task(self, task_id: object) -> None:
         """The visitor pressed Pause (`pause_task` on the wire; visitor-only like Stop, D-22). The task stops and frees its
@@ -1020,6 +1064,7 @@ class Bridge:
         finally:
             session_id = getattr(self.live, "session_id", None)
             if isinstance(session_id, str):
+                approvals.end_session(session_id)
                 unbind_memory_session(session_id)
                 unbind_work_session(session_id)
 
@@ -1059,6 +1104,9 @@ class Bridge:
                         confirmed = pending_memory_proposal(self.live.state, proposal.get("request_id"))
                         if confirmed == proposal:
                             self.out.control({"type": "memory_proposal", **confirmed})
+                    continue
+                if isinstance(action, dict) and "approval_request" in action:
+                    self._send_approval_request(action.get("approval_request"))
                     continue
                 if isinstance(action, dict) and "task_request" in action:
                     self._start_task(action.get("task_request"))

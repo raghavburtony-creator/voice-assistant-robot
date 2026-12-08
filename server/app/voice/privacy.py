@@ -101,6 +101,19 @@ _POLICIES = (
         "switch goes off or on Forget all (D-34, D-35).",
         _NO_TEXT,
     ),
+    DataClassPolicy(
+        "approval_request", True, "normal",
+        "Only while durable background work is on (D-35; otherwise in memory only): the tool name, risk, a hash of its "
+        "arguments (never the arguments), state and times. A blocking approval lasts 120 seconds and expires at restart; a "
+        "waiting task's lasts 24 hours and must be approved again after a restart. Deleted when the switch goes off or on Forget all.",
+        _NO_TEXT,
+    ),
+    DataClassPolicy(
+        "policy_audit", True, "normal",
+        "Only while durable background work is on (D-35): tool, decision, risk, outcome and time, never arguments or scope. "
+        "The newest 1000 rows per owner, deleted 30 days after they are written, and when the switch goes off or on Forget all.",
+        _NO_TEXT,
+    ),
 )
 
 DATA_CLASSES: dict[str, DataClassPolicy] = {item.name: item for item in _POLICIES}

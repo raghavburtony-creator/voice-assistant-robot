@@ -5,11 +5,15 @@ It never executes actions or treats a model proposal as consent.
 """
 from __future__ import annotations
 
+import logging
+import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
+
+logger = logging.getLogger(__name__)
 
 AUDIT_STATE_KEY = "tool_policy_audit"
 MAX_AUDIT_RECORDS = 50
@@ -175,6 +179,9 @@ class PolicyEngine:
         self.consent = ConsentManager()
         self.verification = VerificationPolicy()
         self.audit_log = AuditLog()
+        #: Set by the bridge (this module stays a leaf): `approvals.Approvals`, duck-typed as `target(session_id)` and
+        #: `audit(session_id, record)`. Without it a high-risk tool is denied, never approvable.
+        self.approvals: Any = None
 
     @staticmethod
     def _scope(metadata: Any, arguments: dict[str, Any]) -> str | None:
@@ -184,6 +191,25 @@ class PolicyEngine:
             if isinstance(value, str) and 0 < len(value) <= 80:
                 return f"{key}:{value}"
         return None
+
+    def _visitor_approval(self, metadata: Any, context: Any, arguments: dict[str, Any], request_id: str) -> tuple[str, str, str]:
+        """A high-risk tool the permission allows runs once per visitor approval of these exact arguments (D-35). The model
+        cannot answer: only the browser's `approval_answer` reaches `ApprovalCenter.decide`. Any store failure denies."""
+        deny = ("deny", "High-risk tools must use the explicit host approval boundary.", request_id)
+        if self.approvals is None:
+            return deny
+        name = str(getattr(metadata, "name", ""))
+        session_id = context.session.id  # the permission check has already required it
+        try:
+            center, owner = self.approvals.target(session_id)
+            who = {"owner_key": owner, "session_id": session_id}
+            if center.consume(tool=name, arguments=arguments, **who):
+                return "allow", "Approved once by the visitor.", request_id
+            pending = center.request(tool=name, arguments=arguments, risk="high", context="session", **who)
+        except (sqlite3.Error, ValueError) as exc:  # unbindable arguments or an unreadable store: fail closed
+            logger.error("Approval check failed, denying: %s", type(exc).__name__)
+            return "deny", "Approvals are unavailable.", request_id
+        return "confirmation_required", "The visitor must approve this action first.", pending.request_id
 
     def evaluate(self, metadata: Any, context: Any, arguments: dict[str, Any]) -> PolicyDecision:
         risk = self.risk.classify(metadata)
@@ -195,7 +221,9 @@ class PolicyEngine:
 
         permission_decision, reason = self.permissions.evaluate(permission, context)
         decision = self.consent.decision(permission_decision)
-        if risk == "high" and decision != "confirmation_required":
+        if risk == "high" and decision == "allow":
+            decision, reason, request_id = self._visitor_approval(metadata, context, arguments, request_id)
+        elif risk == "high" and decision != "confirmation_required":
             decision = "deny"
             reason = "High-risk tools must use the explicit host approval boundary."
         return PolicyDecision(
@@ -228,7 +256,14 @@ class PolicyEngine:
         )
 
     def audit(self, context: Any, metadata: Any, decision: PolicyDecision, execution_status: str) -> AuthorizationRecord:
-        return self.audit_log.record(context, metadata=metadata, decision=decision, execution_status=execution_status)
+        record = self.audit_log.record(context, metadata=metadata, decision=decision, execution_status=execution_status)
+        session_id = getattr(getattr(context, "session", None), "id", None)
+        if self.approvals is not None and isinstance(session_id, str) and session_id:
+            try:
+                self.approvals.audit(session_id, record)
+            except sqlite3.Error as exc:  # the durable trail is best effort; a tool result must not depend on it
+                logger.warning("Policy audit write failed: %s", type(exc).__name__)
+        return record
 
 
 POLICY_ENGINE = PolicyEngine()

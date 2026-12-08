@@ -20,6 +20,7 @@ from google.adk.tools import FunctionTool, ToolContext
 from pydantic import TypeAdapter, ValidationError
 
 from app.voice.policy import POLICY_ENGINE, clear_state_key, supports_state
+from app.voice.sink import sink
 
 
 logger = logging.getLogger(__name__)
@@ -188,7 +189,7 @@ class ToolRegistry:
         return {
             "type": "object",
             "properties": {
-                "status": {"type": "string", "enum": ["success", "error"]},
+                "status": {"type": "string", "enum": ["success", "error", "pending"]},
                 "data": {"type": "object"},
                 "policy": {
                     "type": "object",
@@ -334,6 +335,14 @@ class ToolRegistry:
                     error={"code": "permission_denied", "message": "The tool request was not permitted by session policy."},
                     policy=decision.as_dict(),
                 )
+            if decision.decision == "confirmation_required":
+                # Nothing runs while the visitor has not answered. The bridge sends the question; the model asks again after.
+                POLICY_ENGINE.audit(context, metadata, decision, "awaiting_confirmation")
+                sink.put(context.session.id, {"approval_request": {"request_id": decision.request_id, "tool_label": metadata.description[:80]}})
+                return cls._envelope(
+                    metadata=metadata, status="pending", data={"approval_request_id": decision.request_id}, started_at=started_at,
+                    policy=decision.as_dict(),
+                )
             state = getattr(context, "state", None)
             previous_policy = state.get("_active_policy_decision") if supports_state(state) else None
             if supports_state(state):
@@ -379,7 +388,6 @@ class ToolRegistry:
             provenance = result.get("provenance") if isinstance(result.get("provenance"), dict) else None
             execution_status = (
                 "failed" if failed_result else
-                "awaiting_confirmation" if decision.decision == "confirmation_required" else
                 "returned"
             )
             POLICY_ENGINE.audit(context, metadata, decision, execution_status)
