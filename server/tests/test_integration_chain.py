@@ -139,6 +139,15 @@ def test_the_high_risk_guard_holds_on_its_own_when_the_permission_would_have_all
     assert "explicit host approval" in decision.reason
 
 
+def test_a_tool_name_missing_from_the_registry_is_denied():
+    session = SimpleNamespace(state={"screens": {}}, session=SimpleNamespace(id="unregistered"))
+    for name in ("delete_everything", "", None):
+        decision = POLICY_ENGINE.evaluate_call(name, tools.REGISTRY, session, {})
+        assert decision.decision == "deny" and "not in the tool registry" in decision.reason
+    registered = POLICY_ENGINE.evaluate_call("show_card", tools.REGISTRY, session, {})
+    assert registered.decision == "allow"
+
+
 def test_the_tools_the_model_can_call_are_exactly_the_registered_ones(live):
     # A tool added to the ADK list without metadata (and so without a policy decision) would be a bypass.
     assert {t.name for t in tools.TOOLS} == tools.REGISTRY.names() == {m.name for m in TOOL_METADATA}
