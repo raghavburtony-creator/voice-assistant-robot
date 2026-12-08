@@ -17,7 +17,10 @@ async def lifespan(_: FastAPI):
     # Lazy, like route.py: the bridge opens the durable stores when it is imported. Recover first, then serve.
     from app.voice.bridge import task_engine
 
-    await task_engine.start()
+    try:
+        await task_engine.start()
+    except Exception as exc:  # noqa: BLE001 - an unreadable durable store must not stop the live voice guide from serving
+        logging.getLogger(__name__).error("Durable task recovery failed: %s", type(exc).__name__)
     try:
         yield
     finally:

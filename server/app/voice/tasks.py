@@ -32,12 +32,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Literal, Mapping
 
 from app.voice.runtime import is_runtime_id, runtime_title
+
+logger = logging.getLogger(__name__)
 
 State = Literal[
     "created", "queued", "running", "waiting", "verifying", "paused", "interrupted", "completed", "failed", "cancelled",
@@ -624,6 +627,8 @@ class TaskEngine:
             if record.state not in TERMINAL:
                 self._cancel(record)
             self._records.pop(record.id, None)
+        for owner in {r.owner for r in self._records.values() if r.durable}:
+            self._forget_old(owner)  # rows read back at start may already be past MAX_KEPT
         return self._store.purge()
 
     # ---- the run ----
@@ -823,8 +828,8 @@ class TaskEngine:
                 "stage": record.stage, "result": record.result, "cancellable": record.cancellable,
                 "created_at": record.created_at, "expires_at": record.expires_at,
             })
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Task store write failed: %s", type(exc).__name__)  # the type only: no task text in a log
 
     def _ended(self, record: _Record) -> None:
         if record.durable and self._hook is not None and not self._closed:
@@ -841,8 +846,8 @@ class TaskEngine:
             if record.durable and self._store is not None:
                 try:
                     self._store.delete_task(task_id)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Task store delete failed: %s", type(exc).__name__)
 
     @staticmethod
     def _number(value: object) -> bool:

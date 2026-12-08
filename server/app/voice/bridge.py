@@ -907,7 +907,11 @@ class Bridge:
         if type(enabled) is not bool or identity is None or not self.engine.has_store:
             self.out.control({"type": "work_state", "available": False, "enabled": False})
             return
-        key = work_db.owner_key(identity.scope, identity.identity)
+        try:
+            key = work_db.owner_key(identity.scope, identity.identity)
+        except ValueError:
+            self.out.control({"type": "work_state", "available": False, "enabled": False})
+            return
         if enabled and self.work_key is None:
             self.engine.store.enable_consent(key)
             self.continuity_store.enable(identity.scope, identity.identity)
