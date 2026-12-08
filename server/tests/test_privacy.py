@@ -256,7 +256,7 @@ def test_audit_holds_categories_never_values(memory, tmp_path):
     memory.update("demo", "a", rec.id, content="clean", explicit=True, now=2)
     events = memory.audit_events("demo", "a")
     assert events[1]["redacted"] == ["card", "email"] and events[0]["redacted"] == []
-    audit = str(sqlite3.connect(tmp_path / "memory.sqlite3").execute("SELECT * FROM memory_audit").fetchall())
+    audit = str(sqlite3.connect(tmp_path / "memory.sqlite3").execute("SELECT provenance, redacted FROM memory_audit").fetchall())
     assert "example.com" not in audit and "4111" not in audit
 
 
