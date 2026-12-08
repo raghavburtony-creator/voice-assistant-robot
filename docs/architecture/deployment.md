@@ -21,7 +21,12 @@ The project has two deployable surfaces: a WebSocket-capable FastAPI server and 
 - `MAX_SESSION_SECONDS` and `MAX_SESSIONS` bound live-session cost (D-04).
 - `CONTINUITY_TRUST_PROXY` is off by default. Continuity requires a trusted proxy boundary and opaque identity headers (D-26).
 - `OWNER_COOKIE_SECRET` is separately used for anonymous per-browser owner identity; an empty secret leaves that owner-cookie feature disabled (D-34).
+- `WORK_STORE_PATH` is the SQLite file for durable background work (tasks and their inputs, kept 30 days; D-35). It must be on storage that survives a restart, or recovery has nothing to read.
 - `OTTO_ENABLED_EXTENSIONS` and `OTTO_MCP_SERVERS` are deployment-controlled opt-in capabilities; the default configuration enables none.
+
+## Single process
+
+The server assumes one process: run one uvicorn worker. The live-session counter (`route._active`) is already a process global, and the durable task engine (`bridge.task_engine`, started and closed by the lifespan in `main.py`) holds its running tasks and the visitor's attached sessions in memory. Two workers on one `WORK_STORE_PATH` would each re-run the other's interrupted tasks at start. Scale by sharding visitors across processes with separate store files, not by adding workers to one.
 
 ## Deployment lifecycle
 

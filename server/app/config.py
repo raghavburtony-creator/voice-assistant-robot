@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     # The browser cannot set these WebSocket handshake headers itself.
     continuity_trust_proxy: bool = False
     continuity_store_path: str = str(SERVER_DIR / "data" / "continuity.sqlite3")
+    # Durable background work (D-35): tasks and their inputs, kept 30 days. One process only; see docs/architecture/deployment.md.
+    work_store_path: str = str(SERVER_DIR / "data" / "work.sqlite3")
     # Anonymous per-browser owner cookie (D-34). Empty secret = off; otherwise at least 32 characters.
     owner_cookie_secret: SecretStr = SecretStr("")
     owner_cookie_samesite: str = "lax"

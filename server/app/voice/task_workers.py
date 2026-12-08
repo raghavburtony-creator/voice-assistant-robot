@@ -12,7 +12,7 @@ import re
 from typing import Awaitable, Callable, Protocol
 
 from app.voice.research import ResearchRequest
-from app.voice.tasks import TaskContext
+from app.voice.tasks import KindSpec, TaskContext
 
 #: The server-set label of this task. Never built from the query: a title reaches the model, and a query is model text.
 PROJECT_RESEARCH_TITLE = "Search the project docs"
@@ -56,6 +56,20 @@ def project_research_worker(service: _Searches, query: str) -> Callable[[TaskCon
         return " | ".join(parts) if parts else NO_MATCH
 
     return work
+
+
+def project_research_kind(get_service: Callable[[], _Searches]) -> KindSpec:
+    """The durable form of the project search: rebuilt from `{"query": str}` after a restart. Read-only, so running it again
+    is safe (`resumable`). The service is looked up on each build, not held, so a swapped service (tests) is honoured."""
+    return KindSpec(
+        title=PROJECT_RESEARCH_TITLE,
+        build=lambda spec: project_research_worker(get_service(), str(spec.get("query", ""))),
+        verify=has_summary,
+        timeout=PROJECT_RESEARCH_TIMEOUT,
+        resumable=True,
+        spec_keys=frozenset({"query"}),
+        card=True,
+    )
 
 
 async def has_summary(result: str | None) -> bool:

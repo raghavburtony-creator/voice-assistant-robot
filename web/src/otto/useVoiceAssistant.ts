@@ -21,8 +21,8 @@ import { parseAvatarEvent, type AvatarEvent } from './awareness/avatar'
 import { toEnvironmentalAttention } from './awareness/environmental'
 import type { OttoEvent } from './awareness/events'
 import {
-  parseServerMessage, toAssistantAction,
-  type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult,
+  parseServerMessage, toAssistantAction, toTaskListItems,
+  type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult, type TaskState,
 } from './messages'
 import { isRuntimeId } from './runtimeId'
 
@@ -92,7 +92,7 @@ export function applyMemoryResult(
 }
 
 /** A background task the server is running (TASK-01, #49), as the panel lists it: its id and the label the server set. */
-export type BackgroundTask = { id: string; label: string }
+export type BackgroundTask = { id: string; label: string; state?: TaskState }
 /** More than this many are not listed; the server runs at most four at once (MAX_ACTIVE in tasks.py). */
 export const MAX_BACKGROUND_TASKS = 8
 
@@ -109,6 +109,20 @@ export function applyBackgroundTask(tasks: BackgroundTask[], event: AvatarEvent)
   }
   return tasks
 }
+
+/** Replaces the panel's list from the server's `task_list` (sent on connect and after the durable-work switch or a Pause or
+ *  Resume): unfinished tasks only, so a reconnected page sees its owner's running, paused and interrupted work. */
+export function backgroundTasksFromList(items: readonly unknown[]): BackgroundTask[] {
+  return toTaskListItems(items)
+    .filter(item => item.state !== 'completed' && item.state !== 'failed' && item.state !== 'cancelled')
+    .slice(0, MAX_BACKGROUND_TASKS)
+    .map(item => ({ id: item.id, label: item.title, state: item.state }))
+}
+
+/** The visitor pressed Pause or Resume on one background task, or flipped the durable-work switch. Visitor-only; the server checks again. */
+export function pauseTaskMessage(id: string): { type: 'pause_task'; id: string } { return { type: 'pause_task', id } }
+export function resumeTaskMessage(id: string): { type: 'resume_task'; id: string } { return { type: 'resume_task', id } }
+export function workSettingsMessage(enabled: boolean): { type: 'work_settings'; enabled: boolean } { return { type: 'work_settings', enabled } }
 
 /** The visitor pressed Stop on one background task. Only the visitor sends it; the server checks the id again. */
 export function cancelTaskMessage(id: string): { type: 'cancel_task'; id: string } {
@@ -206,6 +220,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const [memoryItems, setMemoryItems] = useState<MemoryItem[]>([])
   const [memoryManageResult, setMemoryManageResult] = useState<MemoryManageResult | null>(null)
   const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTask[]>([])
+  const [workAvailable, setWorkAvailable] = useState(false)
+  const [workEnabled, setWorkEnabledState] = useState(false)
   const [micMuted, setMicMuted] = useState(false)
   const [micSilent, setMicSilent] = useState(false)
   const [micNote, setMicNote] = useState('')
@@ -394,7 +410,9 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     sharing.current = null
     sharingGeneration.current += 1
     lastFrameAt.current = null
-    setBackgroundTasks([])  // the server ends its tasks with the session (the engine is closed), so none is left to stop
+    setBackgroundTasks([])  // a session's own tasks end with it; the owner's durable ones come back in `task_list` on the next connect
+    setWorkAvailable(false)
+    setWorkEnabledState(false)
     setMemoryAvailable(false)
     setMemoryEnabledState(false)
     setMemoryItems([])
@@ -618,6 +636,13 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             setMemoryAvailable(message.available)
             setMemoryEnabledState(message.enabled)
             if (!message.enabled) setMemoryItems([])
+            break
+          case 'work_state':
+            setWorkAvailable(message.available)
+            setWorkEnabledState(message.enabled)
+            break
+          case 'task_list':
+            setBackgroundTasks(backgroundTasksFromList(message.items))
             break
           case 'memory_items':
             setMemoryItems(message.items)
@@ -862,6 +887,28 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     return true
   }, [])
 
+  /** The visitor's Pause or Resume on one background task. The list changes when the server answers with `task_list`. */
+  const pauseBackgroundTask = useCallback((id: string) => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN || !isRuntimeId(id)) return false
+    ws.send(JSON.stringify(pauseTaskMessage(id)))
+    return true
+  }, [])
+  const resumeBackgroundTask = useCallback((id: string) => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN || !isRuntimeId(id)) return false
+    ws.send(JSON.stringify(resumeTaskMessage(id)))
+    return true
+  }, [])
+
+  /** The visitor's one switch for keeping background work between visits. Off deletes what the server stored for it. */
+  const setWorkEnabled = useCallback((enabled: boolean) => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN || typeof enabled !== 'boolean') return false
+    ws.send(JSON.stringify(workSettingsMessage(enabled)))
+    return true
+  }, [])
+
   /** Sends one base64 JPEG frame of the running share; a frame with no share, or sooner than a second after the last, is dropped. */
   const sendFrame = useCallback((data: string) => {
     const ws = socket.current
@@ -885,8 +932,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
 
   return {
     mouth, speech, interrupt, interruptions,
-    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, micMuted, micSilent, micNote, micReady, levelRef,
+    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, workAvailable, workEnabled, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking,
-    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
+    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, setWorkEnabled, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
   }
 }

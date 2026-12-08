@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memoryProposalCopy, parseServerMessage, toAssistantAction } from './messages'
+import { memoryProposalCopy, parseServerMessage, toAssistantAction, toTaskListItems } from './messages'
 
 describe('navigation actions', () => {
   it('accepts a static page or a live reported destination, as an id only', () => {
@@ -171,5 +171,29 @@ describe('card actions', () => {
   it('refuse a card with no title or body, or of the wrong shape', () => {
     for (const card of [undefined, null, 'x', {}, { title: 'T' }, { title: '  ', body: 'b' }, { title: 'T', body: 5 }, { title: 'T', body: 'b', follow_ups: 'no' }])
       expect(toAssistantAction({ action: 'card', card })).toBeNull()
+  })
+})
+
+describe('durable background work messages (TASK-02, #172)', () => {
+  it('parses work_state and rejects one with a wrong type', () => {
+    expect(parseServerMessage(JSON.stringify({ type: 'work_state', available: true, enabled: false })))
+      .toMatchObject({ type: 'work_state', available: true, enabled: false })
+    expect(parseServerMessage(JSON.stringify({ type: 'work_state', available: 'yes', enabled: false }))).toBeNull()
+  })
+
+  it('parses task_list and drops each bad item, never the whole list', () => {
+    const good = { id: 't-' + 'a'.repeat(32), title: 'Search the project docs', state: 'paused', progress: 0.5, reason: null }
+    const message = parseServerMessage(JSON.stringify({
+      type: 'task_list',
+      items: [good, { ...good, id: 'has space' }, { ...good, state: 'exploded' }, { ...good, progress: 2 }, { ...good, title: '' }, 'text', null],
+    }))
+    expect(message).toMatchObject({ type: 'task_list' })
+    if (message?.type !== 'task_list') throw new Error('unreachable')
+    expect(toTaskListItems(message.items)).toEqual([good])
+  })
+
+  it('refuses a task_list of more than twenty items', () => {
+    const item = { id: 'task-1', title: 'x', state: 'running', progress: 0, reason: null }
+    expect(parseServerMessage(JSON.stringify({ type: 'task_list', items: Array(21).fill(item) }))).toBeNull()
   })
 })

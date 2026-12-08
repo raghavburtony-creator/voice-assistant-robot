@@ -6,6 +6,9 @@ Layering: it sits above the two stores and imports both; neither store imports i
 """
 from __future__ import annotations
 
+import sqlite3
+
+from app.voice import work_db as work
 from app.voice.continuity_store import ContinuityStore
 from app.voice.memory_service import SQLiteMemoryService
 
@@ -22,6 +25,7 @@ class ForgetIncomplete(RuntimeError):
 
 def forget_identity(
     memory: SQLiteMemoryService, continuity: ContinuityStore, scope: str, identity: str, *, explicit: bool = False,
+    work_db: sqlite3.Connection | None = None,
 ) -> dict[str, int]:
     """Delete memory content, hash-only never-relearn entries and continuity for (scope, identity).
 
@@ -29,7 +33,8 @@ def forget_identity(
 
     Continuity is disabled, not just deleted. That is what a withdrawal already does (D-26: retention must not
     silently come back); a host that later passes the identity as enabled re-enables it, as for any session.
-    Another identity, or the same identity in another scope, is untouched. `explicit=True` is required, as for
+    Another identity, or the same identity in another scope, is untouched. When `work_db` (the durable work store's connection)
+    is given, every durable-work row for the owner goes too, reported as `work_rows`. `explicit=True` is required, as for
     every memory write. The two stores are separate databases, so this is not atomic: each part is tried even
     if the other fails, and a failure raises `ForgetIncomplete` saying which part is not done. Repeating the
     call is safe.
@@ -57,6 +62,11 @@ def forget_identity(
         done["continuity_records"] = 1 if had_continuity else 0
     except Exception:
         failed.append("continuity_records")
+    if work_db is not None:  # the durable work store (D-35): consent, tasks and their inputs, as a third independent part
+        try:
+            done["work_rows"] = sum(work.forget_owner(work_db, work.owner_key(scope, identity)).values())
+        except Exception:
+            failed.append("work_rows")
     if failed:
         raise ForgetIncomplete(done, tuple(failed))
     return done
