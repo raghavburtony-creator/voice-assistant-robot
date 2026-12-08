@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DESTINATIONS_CONTEXT_KEY, publishContext } from './context'
 import {
-  applyBackgroundTask, applyMemoryResult, backgroundTasksFromList, cancelTaskMessage, pauseTaskMessage, resumeTaskMessage, workSettingsMessage, currentPageInfo, MAX_BACKGROUND_TASKS, pageMessage, startMessage,
-  type BackgroundTask, type MemoryProposalEntry,
+  applyBackgroundTask, applyMemoryResult, backgroundTasksFromList, cancelTaskMessage, pauseTaskMessage, pendingAnswerMessage, pendingFromSnapshot, pendingWithApproval, resumeTaskMessage, workSettingsMessage, currentPageInfo, MAX_BACKGROUND_TASKS, pageMessage, startMessage,
+  type BackgroundTask, type MemoryProposalEntry, type PendingCard,
 } from './useVoiceAssistant'
 
 afterEach(() => publishContext(DESTINATIONS_CONTEXT_KEY, null))
@@ -107,5 +107,38 @@ describe('the background tasks the panel lets the visitor stop', () => {
       { id: 'task-1', label: 'Job task-1', state: 'running' }, { id: 'task-2', label: 'Job task-2', state: 'paused' },
     ])
     expect(backgroundTasksFromList([])).toEqual([])
+  })
+})
+
+describe('pending cards (TASK-03, #174)', () => {
+  const NOW = 1_700_000_000
+  const item = (id: string, over: Record<string, unknown> = {}) => ({
+    id: `p-${id.repeat(32)}`, task_id: `t-${id.repeat(32)}`, reason: 'confirmation', action: 'Archive the old reports', risk: 'low',
+    expires_at: NOW + 3600, token: `token-${id.repeat(16)}`, ...over,
+  })
+
+  it('replaces the task cards from each snapshot and keeps the approval cards', () => {
+    const approval = pendingWithApproval([], { request_id: 'c'.repeat(32), tool_label: 'Delete the draft', risk: 'high', expires_at: NOW + 120 })
+    const one = pendingFromSnapshot(approval, [item('a'), item('b'), 'junk'], NOW)
+    expect(one.map(card => [card.kind, card.reason])).toEqual([['approval', 'approval'], ['task', 'confirmation'], ['task', 'confirmation']])
+    const two = pendingFromSnapshot(one, [item('b')], NOW)  // 'a' was answered: it goes, with no "Expired"
+    expect(two.map(card => card.id)).toEqual(['c'.repeat(32), `p-${'b'.repeat(32)}`])
+  })
+
+  it('keeps an item that left the list because its time ran out, marked expired, until dismissed', () => {
+    const first = pendingFromSnapshot([], [item('a', { expires_at: NOW + 30 })], NOW)
+    const after = pendingFromSnapshot(first, [], NOW + 31)
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({ expired: true, reason: 'confirmation' })
+    expect(pendingFromSnapshot(after, [], NOW + 32)[0].expired).toBe(true)  // stays across later snapshots
+  })
+
+  it('sends a task answer with the item token and a tool approval as approval_answer, and nothing for a card it cannot answer', () => {
+    const task: PendingCard = { kind: 'task', id: 'p-1', reason: 'input', action: 'Name?', risk: 'low', expires_at: NOW, token: 'tok-tok-tok-tok-tok' }
+    expect(pendingAnswerMessage(task, { text: 'blue' })).toEqual({ type: 'pending_answer', id: 'p-1', token: 'tok-tok-tok-tok-tok', answer: { text: 'blue' } })
+    expect(pendingAnswerMessage({ ...task, token: undefined }, { text: 'blue' })).toBeNull()
+    const tool: PendingCard = { kind: 'approval', id: 'c'.repeat(32), reason: 'approval', action: 'Delete', risk: 'high', expires_at: NOW }
+    expect(pendingAnswerMessage(tool, { approved: false })).toEqual({ type: 'approval_answer', request_id: 'c'.repeat(32), approved: false })
+    expect(pendingAnswerMessage(tool, { text: 'yes' })).toBeNull()
   })
 })

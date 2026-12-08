@@ -34,8 +34,7 @@ const messageSchema = z.discriminatedUnion('type', [
     status: z.enum(['saved', 'discarded', 'expired', 'unavailable', 'failed']),
   }),
   z.object({ type: z.literal('memory_state'), available: z.boolean(), enabled: z.boolean() }),
-  // A high-risk tool is waiting for the visitor. The Approve and Deny buttons arrive with #174; until then the paired
-  // `avatar` permission/asking event is what the page shows.
+  // A high-risk tool is waiting for the visitor (#173). The panel shows it as a pending card with Approve and Deny (#174).
   z.object({
     type: z.literal('approval_request'),
     request_id: z.string().regex(/^[0-9a-f]{32}$/),
@@ -46,6 +45,8 @@ const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('work_state'), available: z.boolean(), enabled: z.boolean() }),
   // The items are checked one by one in `toTaskListItems`, so one bad item drops itself and not the whole list.
   z.object({ type: z.literal('task_list'), items: z.array(z.unknown()).max(20) }),
+  // Work that needs the visitor (#174): a full snapshot of at most four open items, checked one by one in `toPendingItems`.
+  z.object({ type: z.literal('pending_items'), items: z.array(z.unknown()).max(4) }),
   z.object({
     type: z.literal('memory_items'),
     items: z.array(z.object({
@@ -71,7 +72,7 @@ const messageSchema = z.discriminatedUnion('type', [
 
 export type ServerMessage = z.infer<typeof messageSchema>
 
-export const TASK_STATES = ['created', 'queued', 'running', 'waiting', 'verifying', 'paused', 'interrupted', 'completed', 'failed', 'cancelled'] as const
+export const TASK_STATES = ['created', 'queued', 'running', 'waiting', 'verifying', 'paused', 'interrupted', 'needs_you', 'completed', 'failed', 'cancelled'] as const
 export type TaskState = typeof TASK_STATES[number]
 const taskListItemSchema = z.object({
   id: z.string().refine(isRuntimeId),
@@ -91,6 +92,39 @@ export function toTaskListItems(items: readonly unknown[]): TaskListItem[] {
   }
   return out
 }
+export const PENDING_REASONS = ['approval', 'input', 'confirmation', 'retry'] as const
+export type PendingReason = typeof PENDING_REASONS[number]
+const pendingItemSchema = z.object({
+  id: z.string().refine(isRuntimeId),
+  task_id: z.string().refine(isRuntimeId),
+  reason: z.enum(PENDING_REASONS),
+  action: z.string().max(80).transform(value => value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()).pipe(z.string().min(1)),
+  risk: z.enum(['low', 'medium', 'high']),
+  expires_at: z.number().int().nonnegative(),
+  token: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+})
+export type PendingItem = z.infer<typeof pendingItemSchema>
+
+/** The items of a `pending_items` message that pass the check, at most four. One bad item drops itself, never the list. */
+export function toPendingItems(items: readonly unknown[]): PendingItem[] {
+  const out: PendingItem[] = []
+  for (const item of items.slice(0, 4)) {
+    const parsed = pendingItemSchema.safeParse(item)
+    if (parsed.success) out.push(parsed.data)
+  }
+  return out
+}
+
+/** The words on a pending card, one button set per reason (D-06: the card is text, and so are its buttons). */
+export function pendingCopy(reason: PendingReason): { heading: string; yes: string; no: string } {
+  switch (reason) {
+    case 'approval': return { heading: 'Needs your approval', yes: 'Approve', no: 'Deny' }
+    case 'confirmation': return { heading: 'Needs your confirmation', yes: 'Confirm', no: 'Cancel' }
+    case 'retry': return { heading: 'Something went wrong. Try again?', yes: 'Try again', no: 'Give up' }
+    default: return { heading: 'Needs your answer', yes: 'Send', no: '' }
+  }
+}
+
 export type MemoryProposal = Extract<ServerMessage, { type: 'memory_proposal' }>
 export type MemoryItem = Extract<ServerMessage, { type: 'memory_items' }>['items'][number]
 export type MemoryManageResult = Extract<ServerMessage, { type: 'memory_manage_result' }>

@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ASSISTANT_NAME } from '../otto.config'
 import type { AnswerLength } from './consent'
-import { memoryProposalCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
-import type { MemoryProposalEntry } from './useVoiceAssistant'
+import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
+import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
 import ScreenShare, { canShare } from './ScreenShare'
 import SignInput from './sign/SignInput'
 import GestureControl from './gesture-control/GestureControl'
@@ -43,6 +43,46 @@ export function VoiceCard({ card, onAsk }: { card: AssistantCard; onAsk: (text: 
         <button type="button" className="voice-assistant__chip" onClick={() => onAsk(question)}>{question}</button>
       </li>)}
     </ul>}
+  </article>
+}
+
+/**
+ * Work that needs the visitor, as text (D-06): why, what, how risky and until when, with the one set of buttons its reason
+ * needs. It never shows what a worker wrote beyond its short label, and a card whose time has passed says "Expired" and can
+ * only be dismissed. Used for a background task's pending item and for a high-risk tool's approval request alike.
+ */
+export function PendingCardView({ card, now, onAnswer, onDismiss }: {
+  card: PendingCard
+  now: number
+  onAnswer: (card: PendingCard, answer: { approved: boolean } | { confirmed: boolean } | { retry: boolean } | { text: string }) => unknown
+  onDismiss: (id: string) => void
+}) {
+  const [text, setText] = useState('')
+  const copy = pendingCopy(card.reason)
+  const expired = card.expired === true || card.expires_at <= now
+  const until = new Date(card.expires_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const answer = (yes: boolean) => onAnswer(card, card.reason === 'approval' ? { approved: yes }
+    : card.reason === 'confirmation' ? { confirmed: yes } : { retry: yes })
+  return <article className="voice-assistant__pending" aria-label={`Needs you: ${card.action}`}>
+    <h3 className="voice-assistant__card-title">{copy.heading}</h3>
+    <p className="voice-assistant__card-body">{card.action}</p>
+    <p className="voice-assistant__pending-meta">Risk: {card.risk}. {expired ? 'Expired.' : `Answer by ${until}.`}</p>
+    {expired
+      ? <Button variant="text" aria-label={`Dismiss: ${card.action}`} onClick={() => onDismiss(card.id)}>Dismiss</Button>
+      : card.reason === 'input'
+        ? <form className="voice-assistant__pending-form" onSubmit={(event: FormEvent) => {
+          event.preventDefault()
+          if (text.trim() && onAnswer(card, { text: text.trim().slice(0, 200) }) !== false) setText('')
+        }}>
+          <label className="ui-visually-hidden" htmlFor={`pending-${card.id}`}>Your answer</label>
+          <input id={`pending-${card.id}`} className="voice-assistant__pending-input" type="text" maxLength={200} value={text}
+            onChange={event => setText(event.target.value)} placeholder="Your answer" />
+          <Button type="submit" variant="text" disabled={!text.trim()}>Send</Button>
+        </form>
+        : <div className="voice-assistant__pending-buttons">
+          <Button variant="text" aria-label={`${copy.yes}: ${card.action}`} onClick={() => answer(true)}>{copy.yes}</Button>
+          <Button variant="text" aria-label={`${copy.no}: ${card.action}`} onClick={() => answer(false)}>{copy.no}</Button>
+        </div>}
   </article>
 }
 
@@ -90,9 +130,18 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
     memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
     setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
-    pauseBackgroundTask, resumeBackgroundTask, workAvailable, workEnabled, setWorkEnabled,
+    pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled, setWorkEnabled,
   } = assistant
   const [draft, setDraft] = useState('')
+  // A card shows "Expired" once its time has passed, so the clock is read while there is a card (every 5 s is enough).
+  const [now, setNow] = useState(() => Date.now() / 1000)
+  const hasPending = pendingCards.length > 0
+  useEffect(() => {
+    if (!hasPending) return
+    setNow(Date.now() / 1000)
+    const timer = window.setInterval(() => setNow(Date.now() / 1000), 5000)
+    return () => window.clearInterval(timer)
+  }, [hasPending])
   const [confirmForgetAll, setConfirmForgetAll] = useState(false)
   const [wakeOn, setWakeOn] = useWakeSetting()
   const canWake = recognitionCtor() !== null
@@ -262,6 +311,10 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
         <Button variant="text" aria-label={`Stop: ${task.label}`} onClick={() => stopBackgroundTask(task.id)}>Stop</Button>
       </li>)}
     </ul>}
+
+    {pendingCards.length > 0 && <section className="voice-assistant__pending-list" aria-label="Needs you" aria-live="polite">
+      {pendingCards.map(card => <PendingCardView key={card.id} card={card} now={now} onAnswer={answerPending} onDismiss={dismissPending} />)}
+    </section>}
 
     {memoryProposals.length > 0 && <section className="voice-assistant__memory-list" aria-label="Memory requests">
       {memoryProposals.map(proposal => <VoiceMemoryProposal

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memoryProposalCopy, parseServerMessage, toAssistantAction, toTaskListItems } from './messages'
+import { memoryProposalCopy, parseServerMessage, pendingCopy, toAssistantAction, toPendingItems, toTaskListItems } from './messages'
 
 describe('navigation actions', () => {
   it('accepts a static page or a live reported destination, as an id only', () => {
@@ -204,3 +204,36 @@ describe('durable background work messages (TASK-02, #172)', () => {
     expect(parseServerMessage(JSON.stringify({ type: 'task_list', items: Array(21).fill(item) }))).toBeNull()
   })
 })
+
+describe('pending items (TASK-03, #174)', () => {
+  const item = { id: 'p-' + 'a'.repeat(32), task_id: 't-' + 'b'.repeat(32), reason: 'approval', action: 'Send the email', risk: 'medium', expires_at: 1700086400, token: 'tok_' + 'x'.repeat(18) }
+
+  it('parses pending_items and drops each bad item, never the whole list', () => {
+    const message = parseServerMessage(JSON.stringify({
+      type: 'pending_items',
+      items: [item, { ...item, id: 'has space' }, { ...item, reason: 'sign_in' }, 'text'],
+    }))
+    expect(message).toMatchObject({ type: 'pending_items' })
+    if (message?.type !== 'pending_items') throw new Error('unreachable')
+    expect(toPendingItems(message.items)).toEqual([item])
+    expect(toPendingItems([{ ...item, risk: 'extreme' }, { ...item, action: '' }, { ...item, token: 'short' }, { ...item, expires_at: -1 }])).toEqual([])
+  })
+
+  it('refuses a snapshot of more than four items and cleans a label to one line', () => {
+    expect(parseServerMessage(JSON.stringify({ type: 'pending_items', items: Array(5).fill(item) }))).toBeNull()
+    expect(toPendingItems([{ ...item, action: ' Send\n the   email\u0000 ' }])[0].action).toBe('Send the email')
+  })
+
+  it('knows needs_you as a task state', () => {
+    const good = { id: 't-' + 'a'.repeat(32), title: 'Job', state: 'needs_you', progress: 0, reason: null }
+    expect(toTaskListItems([good])).toEqual([good])
+  })
+
+  it('words each reason with its own buttons', () => {
+    expect(pendingCopy('approval')).toMatchObject({ yes: 'Approve', no: 'Deny' })
+    expect(pendingCopy('confirmation')).toMatchObject({ yes: 'Confirm', no: 'Cancel' })
+    expect(pendingCopy('retry')).toMatchObject({ yes: 'Try again', no: 'Give up' })
+    expect(pendingCopy('input')).toMatchObject({ yes: 'Send', no: '' })
+  })
+})
+

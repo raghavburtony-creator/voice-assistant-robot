@@ -105,6 +105,11 @@ class FakeSocket {
   deliver(data: unknown) { if (this.readyState === 1) this.onmessage?.({ data }) }
 }
 
+export type PendingReasonName = 'approval' | 'input' | 'confirmation' | 'retry'
+const PENDING_ACTIONS: Record<PendingReasonName, string> = {
+  approval: 'Send the weekly report', input: 'Which name should the report use?', confirmation: 'Archive the old reports', retry: 'Fetch the project docs',
+}
+
 export class FakeVoiceServer {
   private socket: FakeSocket | null = null
   private streaming: number | undefined
@@ -126,6 +131,10 @@ export class FakeVoiceServer {
   private workingTasks = new Set<string>()
   private pausedTasks = new Set<string>()
   private workEnabled = false
+  /** The one pending item the lab's "server" is waiting on (#174), and the one tool approval it asked for. */
+  private pending: { id: string; token: string; task_id: string; reason: PendingReasonName; action: string; risk: string; expires_at: number } | null = null
+  private approval: string | null = null
+  private pendingCounter = 0
   private pendingMemory: { request_id: string; content: string; kind: 'user_fact' | 'preference'; operation?: 'update' | 'forget'; record_id?: string } | null = null
   private resolvedMemory: string[] = []
   private readonly savedMemories: FakeMemoryItem[] = loadFakeMemoryProfile()
@@ -145,8 +154,54 @@ export class FakeVoiceServer {
     this.log(`connect ${new URL(url).pathname}`)
     this.workingTasks.clear()
     this.pausedTasks.clear()
+    this.pending = null
+    this.approval = null
     this.later(() => { socket.readyState = 1; socket.onopen?.() }, 300)
     return socket as unknown as WebSocket
+  }
+
+  /** A background task needs the visitor (#174): the server sends the full `pending_items` snapshot, as the real one does. */
+  needsYou(reason: PendingReasonName = 'approval', expiresInSeconds = 3600) {
+    if (!this.socket || !this.connected) return false
+    const n = ++this.pendingCounter
+    this.pending = {
+      id: `p-${n.toString(16).padStart(32, '0')}`, token: `lab-resume-token-${n}`, task_id: 'lab-pending-task', reason,
+      action: PENDING_ACTIONS[reason], risk: reason === 'approval' ? 'high' : 'low', expires_at: Math.floor(Date.now() / 1000) + expiresInSeconds,
+    }
+    this.sendPending()
+    this.log(`needs you (${reason}): ${this.pending.action}`)
+    return true
+  }
+
+  /** A high-risk tool is waiting for Approve or Deny (#173's `approval_request`). */
+  approvalRequest() {
+    if (!this.socket || !this.connected) return false
+    this.approval = (++this.pendingCounter).toString(16).padStart(32, '0')
+    this.send({ type: 'approval_request', request_id: this.approval, tool_label: 'Delete the draft', risk: 'high', expires_at: Math.floor(Date.now() / 1000) + 120 })
+    this.log('approval request: Delete the draft')
+    return true
+  }
+
+  private sendPending() { this.send({ type: 'pending_items', items: this.pending ? [this.pending] : [] }) }
+
+  /** Like the server: the token must match, the answer must fit the reason, and one answer resumes the task. */
+  private answerPending(message: { id?: unknown; token?: unknown; answer?: unknown }) {
+    const item = this.pending
+    const answer = message.answer as Record<string, unknown> | null
+    const key = item ? ({ approval: 'approved', confirmation: 'confirmed', retry: 'retry', input: 'text' } as const)[item.reason] : null
+    const fits = item && key && answer && typeof answer === 'object' && Object.keys(answer).length === 1
+      && (key === 'text' ? typeof answer[key] === 'string' : typeof answer[key] === 'boolean')
+    if (!item || message.id !== item.id || message.token !== item.token || !fits) { this.sendPending(); this.log('pending answer refused'); return }
+    this.pending = null
+    this.sendPending()
+    const value = answer[key as string]
+    this.log(`resumed ${item.task_id} with ${JSON.stringify(answer)}`)
+    this.later(() => {
+      if (item.reason === 'retry' && value === false) { this.avatar({ kind: 'failure', id: item.task_id, message: 'Something went wrong.' }); return }
+      const body = item.reason === 'input' ? `Used the name "${String(value)}".`
+        : value ? `Done: ${item.action}.` : `Not done: ${item.action}. You said no.`
+      this.send({ type: 'action', action: 'card', card: { title: 'Task finished', body } })
+    }, 300)
   }
 
   /** The `task_list` items for the tasks the lab's "server" is running: closed fields only, as the real one sends. */
@@ -163,7 +218,7 @@ export class FakeVoiceServer {
     const message = JSON.parse(data) as {
       type: string; text?: string; key?: string; data?: unknown; source?: unknown; generation?: unknown;
       proposal?: unknown; request_id?: unknown; accepted?: unknown; id?: unknown;
-      enabled?: unknown; record_id?: unknown; all?: unknown;
+      enabled?: unknown; record_id?: unknown; all?: unknown; approved?: unknown; token?: unknown; answer?: unknown;
     }
     if (message.type === 'memory_consent') {
       const pending = this.pendingMemory
@@ -250,6 +305,14 @@ export class FakeVoiceServer {
       }
       return
     }
+    if (message.type === 'pending_answer') { this.answerPending(message); return }
+    if (message.type === 'approval_answer') {
+      if (message.request_id === this.approval && typeof message.approved === 'boolean') {
+        this.approval = null
+        this.avatar({ kind: 'permission', id: 'lab-approval', state: message.approved ? 'granted' : 'denied' })
+      }
+      return
+    }
     if (message.type === 'continuity_clear') { this.continuitySaved = null; try { localStorage.removeItem('otto-lab:continuity-task') } catch { /* ignored */ }; return }
     if (message.type === 'frame') { if (this.capture) this.imageFrames++; return }
     if (message.type === 'capture' && (message.source === 'camera' || message.source === 'screen' || message.source === null)) {
@@ -323,6 +386,10 @@ export class FakeVoiceServer {
           this.send({ type: 'memory_proposal', ...pending, redacted: false })
           this.reply('Please review the memory request in the panel.')
         }, 400)
+      } else if (/\bask me\b/i.test(text)) {
+        // "ask me to approve / confirm / retry / for a name": the server's task needs the visitor.
+        const reason = /\bconfirm/i.test(text) ? 'confirmation' : /\bretry|again/i.test(text) ? 'retry' : /\bname|input|answer/i.test(text) ? 'input' : 'approval'
+        this.later(() => { this.needsYou(reason); this.reply('I need your answer in the panel.') }, 400)
       } else if (/\bcard\b|how do i install/i.test(text)) {
         this.later(() => {
           this.send({ type: 'action', action: 'card', card: {

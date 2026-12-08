@@ -144,6 +144,45 @@ test('the visitor can stop a task the server is running, and only that task goes
   await expect(page.getByRole('region', { name: 'Simulated server' })).toContainText('"message":"Cancelled."')
 })
 
+test('work that needs the visitor shows as a text card and resumes on the answer (#174)', async ({ page }) => {
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Start talking' }).click()
+  await panel.getByRole('button', { name: 'Use text only' }).click()
+  await expect(panel.getByRole('textbox', { name: 'Type a question instead' })).toBeEnabled()
+
+  // The server says a task needs the visitor: a card of words, with the buttons for its reason.
+  await page.getByRole('button', { name: 'Server: a task needs your approval', exact: true }).click()
+  const card = panel.getByRole('article', { name: 'Needs you: Send the weekly report' })
+  await expect(card).toContainText('Needs your approval')
+  await expect(card).toContainText('Risk: high.')
+  await expect(card).toContainText('Answer by')
+  await expect(card.getByRole('button')).toHaveText(['Approve', 'Deny'])
+  await card.getByRole('button', { name: 'Approve: Send the weekly report' }).click()
+  // Answering resumes the task: the card goes and the finished work arrives as a card.
+  await expect(card).toHaveCount(0)
+  await expect(panel).toContainText('Done: Send the weekly report.')
+  await expect(page.getByRole('region', { name: 'Simulated server' })).toContainText('resumed lab-pending-task with {"approved":true}')
+
+  // An input takes text.
+  await page.getByRole('button', { name: 'Server: a task needs your answer' }).click()
+  const ask = panel.getByRole('article', { name: /^Needs you: Which name/ })
+  await ask.getByRole('textbox', { name: 'Your answer' }).fill('Ada')
+  await ask.getByRole('button', { name: 'Send' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(panel).toContainText('Used the name "Ada".')
+
+  // A high-risk tool's approval request uses the same card.
+  await page.getByRole('button', { name: 'Server: a high-risk tool asks' }).click()
+  const tool = panel.getByRole('article', { name: 'Needs you: Delete the draft' })
+  await expect(tool.getByRole('button')).toHaveText(['Approve', 'Deny'])
+  await tool.getByRole('button', { name: 'Deny: Delete the draft' }).click()
+  await expect(tool).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Simulated server' })).toContainText('"state":"denied"')
+})
+
 test('the microphone check reports which processing the browser applied and the input level (#145)', async ({ page }) => {
   // A stand-in microphone: a steady tone whose track says echo cancellation was not applied, as a webview may.
   await page.addInitScript(() => {
