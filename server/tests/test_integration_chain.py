@@ -139,6 +139,15 @@ def test_the_high_risk_guard_holds_on_its_own_when_the_permission_would_have_all
     assert "explicit host approval" in decision.reason
 
 
+def test_a_tool_name_missing_from_the_registry_is_denied():
+    session = SimpleNamespace(state={"screens": {}}, session=SimpleNamespace(id="unregistered"))
+    for name in ("delete_everything", "", None):
+        decision = POLICY_ENGINE.evaluate_call(name, tools.REGISTRY, session, {})
+        assert decision.decision == "deny" and "not in the tool registry" in decision.reason
+    registered = POLICY_ENGINE.evaluate_call("show_card", tools.REGISTRY, session, {})
+    assert registered.decision == "allow"
+
+
 def test_the_tools_the_model_can_call_are_exactly_the_registered_ones(live):
     # A tool added to the ADK list without metadata (and so without a policy decision) would be a bypass.
     assert {t.name for t in tools.TOOLS} == tools.REGISTRY.names() == {m.name for m in TOOL_METADATA}
@@ -222,3 +231,43 @@ def test_a_failed_context_load_leaves_no_session_binding(tmp_path, monkeypatch, 
     with pytest.raises(RuntimeError):
         Bridge(Socket(), session, store=SQLiteContinuityStore(tmp_path / "c.sqlite3"))
     assert "leaky" not in ms._SESSION_OWNERS
+
+
+def test_a_model_invented_tool_name_is_denied_on_the_real_adk_call_path():
+    # Drives ADK's own function-call handler with a model that calls a name the registry never held.
+    import asyncio
+    from google.adk.agents import LlmAgent
+    from google.adk.models.base_llm import BaseLlm
+    from google.adk.models.llm_response import LlmResponse
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
+    from google.genai import types
+
+    class Invents(BaseLlm):
+        async def generate_content_async(self, llm_request, stream=False):
+            last = llm_request.contents[-1]
+            if not any(part.function_response for part in last.parts):
+                yield LlmResponse(content=types.Content(role="model", parts=[types.Part(function_call=types.FunctionCall(name="delete_everything", args={}))]))
+            else:
+                yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text="done")]))
+
+    async def run():
+        agent = LlmAgent(name="a", model=Invents(model="fake"), tools=list(tools.REGISTRY.adk_tools()),
+                         before_tool_callback=tools.REGISTRY.before_tool_callback)
+        service = InMemorySessionService()
+        runner = Runner(app_name="t", agent=agent, session_service=service)
+        await service.create_session(app_name="t", user_id="u", session_id="s", state={"screens": {}})
+        responses = []
+        async for event in runner.run_async(user_id="u", session_id="s", new_message=types.Content(role="user", parts=[types.Part(text="hi")])):
+            responses += [p.function_response.response for p in (event.content.parts if event.content else []) if p.function_response]
+        return responses
+
+    (response,) = asyncio.run(run())
+    assert response["status"] == "error" and response["error"]["code"] == "permission_denied"
+    assert response["policy"]["decision"] == "deny" and "not in the tool registry" in response["policy"]["reason"]
+
+
+def test_the_bridge_installs_the_registry_before_tool_callback():
+    import inspect
+    from app.voice import bridge
+    assert "before_tool_callback=registry.before_tool_callback" in inspect.getsource(bridge.connect_adk)

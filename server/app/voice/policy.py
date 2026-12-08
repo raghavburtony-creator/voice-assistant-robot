@@ -208,6 +208,14 @@ class PolicyEngine:
             verification_status=verification,
         )
 
+    def evaluate_call(self, name: str, registry: Any, context: Any, arguments: dict[str, Any]) -> PolicyDecision:
+        """Decide a call by tool name. A name the registry does not hold is denied, never allowed by default.
+
+        `registry` is duck-typed (`in` and `[name].metadata`) because this module must not import the voice modules."""
+        if not isinstance(name, str) or name not in registry:
+            return PolicyDecision(uuid4().hex, "deny", "invalid", "", "The tool is not in the tool registry.", None, "not_required")
+        return self.evaluate(registry[name].metadata, context, arguments)
+
     def invalid_arguments(self, metadata: Any) -> PolicyDecision:
         return PolicyDecision(
             request_id=uuid4().hex,
