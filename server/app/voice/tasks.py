@@ -10,6 +10,12 @@ Lifecycle (`TRANSITIONS` is the only way a state changes):
     created -> queued -> running <-> waiting -> verifying -> completed
                   \\<-> paused  \\-> failed        \\-> failed
     any non-terminal state -> cancelled; running, waiting or verifying -> interrupted (a restart) -> queued or failed
+    running or waiting -> needs_you (a worker asked the visitor, #174) -> queued (answered), failed (expired) or cancelled
+
+A worker asks with `await ctx.ask(reason, action, ...)`. The first time, the engine opens a pending item (pending.py) and ends
+the coroutine, so nothing waits up to 24 hours; the task is `needs_you` and holds no slot. The visitor's answer is stored as an
+`answer` input and the task is queued: it re-runs by the same path as a restart (from `ctx.stage`), and `ask` now returns the
+answer. An item nobody answers in time is expired by the sweeper, and its task fails with the reason `expired`.
 
 One engine serves the whole process (#172, D-35). A task has an *owner*. A session owner's tasks live in memory and end with
 the session (`close_owner`). A durable owner's tasks are written through to a store on every step; on a restart the engine
@@ -34,6 +40,7 @@ import asyncio
 import json
 import logging
 import math
+import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Literal, Mapping
@@ -43,27 +50,28 @@ from app.voice.runtime import is_runtime_id, runtime_title
 logger = logging.getLogger(__name__)
 
 State = Literal[
-    "created", "queued", "running", "waiting", "verifying", "paused", "interrupted", "completed", "failed", "cancelled",
+    "created", "queued", "running", "waiting", "verifying", "paused", "interrupted", "needs_you", "completed", "failed", "cancelled",
 ]
-Reason = Literal["error", "timeout", "verification_failed", "cancelled", "preempted", "interrupted"]
+Reason = Literal["error", "timeout", "verification_failed", "cancelled", "preempted", "interrupted", "expired"]
 Priority = Literal["low", "normal", "high"]
 CancelOutcome = Literal["cancelled", "not_found", "already_finished", "not_cancellable"]
 
 TRANSITIONS: dict[str, frozenset[str]] = {
     "created": frozenset({"queued", "cancelled"}),
     "queued": frozenset({"running", "paused", "cancelled"}),
-    "running": frozenset({"waiting", "verifying", "completed", "failed", "cancelled", "paused", "interrupted"}),
-    "waiting": frozenset({"running", "failed", "cancelled", "paused", "interrupted"}),
+    "running": frozenset({"waiting", "verifying", "completed", "failed", "cancelled", "paused", "interrupted", "needs_you"}),
+    "waiting": frozenset({"running", "failed", "cancelled", "paused", "interrupted", "needs_you"}),
     "verifying": frozenset({"completed", "failed", "cancelled", "interrupted"}),
     "paused": frozenset({"queued", "cancelled"}),
     "interrupted": frozenset({"queued", "failed", "cancelled"}),
+    "needs_you": frozenset({"queued", "failed", "cancelled"}),
     "completed": frozenset(),
     "failed": frozenset(),
     "cancelled": frozenset(),
 }
 STATES = frozenset(TRANSITIONS)
 TERMINAL = frozenset({"completed", "failed", "cancelled"})
-REASONS = frozenset({"error", "timeout", "verification_failed", "cancelled", "preempted", "interrupted"})
+REASONS = frozenset({"error", "timeout", "verification_failed", "cancelled", "preempted", "interrupted", "expired"})
 #: Higher wins a free slot first; only "high" may push out lower-priority work (see `submit`).
 RANK: dict[str, int] = {"low": 0, "normal": 1, "high": 2}
 #: States that hold a running slot. `paused` and `interrupted` do not.
@@ -104,6 +112,7 @@ _FAILURE_MESSAGES = {
     "cancelled": "Cancelled.",
     "preempted": "Stopped to make room.",
     "interrupted": "Stopped when the server restarted.",
+    "expired": "No answer in time.",
 }
 
 
@@ -164,6 +173,18 @@ class TaskInput:
     payload: dict
 
 
+#: What a worker may ask the visitor (pending.REASONS) and how risky the thing is. The engine checks them itself: it is a leaf.
+ASK_REASONS = frozenset({"approval", "input", "confirmation", "retry"})
+ASK_RISKS = frozenset({"low", "medium", "high"})
+ANSWER_TEXT_CHARS = 200
+AnswerOutcome = Literal["ok", "not_found", "bad_token", "already_answered", "expired", "bad_answer"]
+
+
+class _NeedsYou(BaseException):
+    """Raised by `TaskContext.ask` to end the coroutine while the visitor decides. A BaseException, so a worker's own
+    `except Exception` cannot swallow it; `_run` is the only place that catches it."""
+
+
 Worker = Callable[["TaskContext"], Awaitable["str | None"]]
 Verifier = Callable[["str | None"], Awaitable[bool]]
 
@@ -217,6 +238,16 @@ class TaskContext:
         """Acknowledges an input this run was given: it is never delivered again."""
         self._engine._take(self._record, input_id)
 
+    async def ask(self, reason: str, action: str, risk: str = "low", expires_in: float = 24 * 3600,
+                  *, tool: str | None = None, arguments: dict | None = None) -> dict:
+        """Asks the visitor and returns the answer, a closed dict by reason: `approval` {"approved": bool}, `confirmation`
+        {"confirmed": bool}, `retry` {"retry": bool}, `input` {"text": str}. The first call ends this run (the task is
+        `needs_you`); the answer re-runs the worker from its stage, and this call then returns it. Do the work that must not
+        repeat before `set_stage`, and call `ask` again at the same point on the re-run. `action` is a server label, never
+        model text. For `approval` with a `tool` and `arguments`, an approval row is opened too: the worker calls
+        `ApprovalCenter.consume` with the same tool and arguments before it acts."""
+        return await self._engine._ask(self._record, reason, action, risk, expires_in, tool, arguments)
+
 
 @dataclass
 class _Record:
@@ -247,6 +278,7 @@ class _Record:
     created_at: int = 0
     expires_at: int = 0
     delivered: set = field(default_factory=set)  # input ids given to the current run
+    answers: list = field(default_factory=list)  # (id, payload) of a session task's answers not yet taken (never stored)
 
     def snapshot(self) -> TaskSnapshot:
         return TaskSnapshot(self.id, self.title, self.state, self.progress, self.note, self.result, self.reason, self.attempts,
@@ -270,6 +302,8 @@ class TaskEngine:
         store: Any = None,
         kinds: Mapping[str, KindSpec] | None = None,
         clock: Callable[[], float] = _unix_now,
+        pending_durable: Any = None,
+        pending_session: Any = None,
     ) -> None:
         """`emit` and `on_event` listen to the default owner `""`, as they always did. A bridge instead `attach`es to its
         own owner. `store` is a `SQLiteTaskStore` (or anything shaped like one): without it nothing is durable."""
@@ -281,6 +315,11 @@ class TaskEngine:
         if emit is not None or on_event is not None:
             self._listeners[""] = [(emit, on_event)]
         self._hook: Callable[[str, TaskSnapshot], Any] | None = None
+        #: `PendingStore`s by shape (this module imports none): a durable owner's lives beside its tasks, a session owner's in memory.
+        self._pending_durable = pending_durable
+        self._pending_session = pending_session
+        self._tokens: dict[str, str] = {}  # item id -> the raw resume token, kept in memory only
+        self._approval_hooks: tuple[Callable[..., Any], Callable[..., Any]] | None = None
         self._records: dict[str, _Record] = {}
         self._queue: list[str] = []
         self._count = 0
@@ -321,6 +360,11 @@ class TaskEngine:
     def set_listener_hook(self, hook: Callable[[str, TaskSnapshot], Any]) -> None:
         """`hook(owner, snapshot)` runs when a durable task ends, whether or not anyone is attached (the outbox, #175)."""
         self._hook = hook
+
+    def set_approval_hooks(self, request: Callable[..., Any], decide: Callable[..., Any]) -> None:
+        """How an `approval` item reaches the approval center (the bridge owns it, D-22). `request(owner, task_id, tool,
+        arguments, risk)` returns a request id or None; `decide(owner, request_id, approved)` records the visitor's answer."""
+        self._approval_hooks = (request, decide)
 
     # ---- starting and stopping ----
 
@@ -500,14 +544,145 @@ class TaskEngine:
             return None
         return self._store.add_input(task_id, owner, kind, payload)
 
+    # ---- pending items: work that needs the visitor (#174) ----
+
+    def _store_for(self, record: _Record) -> Any:
+        return self._pending_durable if record.durable else self._pending_session
+
+    def pending_items(self, owner: str) -> list[dict]:
+        """The owner's open items for the page: closed fields and the resume token. At most `pending.MAX_OPEN`. A store that
+        fails is an empty list, not an error: the page just shows nothing."""
+        out: list[dict] = []
+        for store in (self._pending_durable, self._pending_session):
+            if store is None:
+                continue
+            try:
+                for item in store.list_open(owner):
+                    record = self._records.get(item.task_id)
+                    if record is None or record.state != "needs_you":
+                        continue
+                    token = self._tokens.get(item.id) or store.reissue(item.id)  # after a restart only the hash is stored
+                    if token is None:
+                        continue
+                    self._tokens[item.id] = token
+                    out.append({"id": item.id, "task_id": item.task_id, "reason": item.reason, "action": item.action,
+                                "risk": item.risk, "expires_at": item.expires_at, "token": token})
+            except sqlite3.Error as exc:
+                logger.warning("Pending items unavailable: %s", type(exc).__name__)
+        return out
+
+    def answer(self, item_id: str, token: str, answer: object, *, owner: str) -> AnswerOutcome:
+        """The visitor's answer to an item: checked against the item's reason, then the task is queued and re-runs with it.
+        A wrong token, a second answer, an expired item or a wrong-shaped answer changes nothing. `retry: false` ends the
+        task (`error`). Only the bridge calls this, for the browser's `pending_answer` (D-22)."""
+        for store in (self._pending_durable, self._pending_session):
+            if store is None:
+                continue
+            try:
+                item = store.get(item_id, owner)
+                if item is None:
+                    continue
+                clean = self._clean_answer(item.reason, answer)
+                if clean is None:
+                    return "bad_answer"
+                record = self._records.get(item.task_id)
+                if record is None or record.state != "needs_you":
+                    return "not_found"
+                status = store.check(item_id, token, owner=owner)
+                if status != "ok":
+                    return status
+                if not self._store_answer(record, clean):
+                    return "not_found"
+                store.answer(item_id, token, owner=owner)
+            except sqlite3.Error as exc:
+                logger.warning("Pending answer failed: %s", type(exc).__name__)
+                return "not_found"
+            self._tokens.pop(item_id, None)
+            if item.reason == "approval" and item.approval_request_id and self._approval_hooks is not None:
+                self._approval_hooks[1](owner, item.approval_request_id, clean["approved"])
+            if item.reason == "retry" and clean["retry"] is False:
+                self._fail(record, "error")
+            else:
+                self._transition(record, "queued")
+                self._queue.append(record.id)
+            self._pump()
+            return "ok"
+        return "not_found"
+
+    @staticmethod
+    def _clean_answer(reason: str, answer: object) -> dict | None:
+        """The closed answer for a reason, or None when it does not fit. A boolean is a real boolean, never a string."""
+        if not isinstance(answer, dict):
+            return None
+        key = {"approval": "approved", "confirmation": "confirmed", "retry": "retry"}.get(reason)
+        if key is not None:
+            return {key: answer[key]} if set(answer) == {key} and type(answer[key]) is bool else None
+        text = answer.get("text")
+        if reason == "input" and set(answer) == {"text"} and isinstance(text, str):
+            return {"text": " ".join(text.split())[:ANSWER_TEXT_CHARS]}
+        return None
+
+    def _store_answer(self, record: _Record, payload: dict) -> bool:
+        """Keeps the answer for the re-run: in the store for a durable task (so a restart still has it), else in memory."""
+        if record.durable:
+            return self._store is not None and self._store.add_input(record.id, record.owner, "answer", payload) is not None
+        record.answers.append(("i-" + str(len(record.answers) + record.attempts), payload))
+        return True
+
+    def _untaken_answer(self, record: _Record) -> dict | None:
+        """The oldest answer this task has not taken, marked taken, or None."""
+        if record.durable:
+            if self._store is None:
+                return None
+            for input_id, kind, payload in self._store.untaken(record.id):
+                if kind == "answer" and isinstance(payload, dict):
+                    self._store.mark_taken(input_id)
+                    return payload
+            return None
+        return record.answers.pop(0)[1] if record.answers else None
+
+    async def _ask(self, record: _Record, reason: object, action: object, risk: object, expires_in: object,
+                   tool: object, arguments: object) -> dict:
+        answer = self._untaken_answer(record)
+        if answer is not None:
+            return answer
+        if reason not in ASK_REASONS or risk not in ASK_RISKS or not isinstance(action, str) or record.state not in ("running", "waiting"):
+            raise ValueError("A worker may ask only for approval, input, confirmation or retry, with a label and a known risk.")
+        store = self._store_for(record)
+        if store is None:
+            raise RuntimeError("No pending store for this task.")
+        try:
+            if record.durable and not self._store.has_consent(record.owner):  # switched off in another tab: write nothing
+                raise RuntimeError("Durable work is switched off for this owner.")
+        except sqlite3.Error as exc:
+            logger.warning("Consent check failed: %s", type(exc).__name__)
+            raise RuntimeError("The pending item could not be stored.") from exc
+        approval_id: str | None = None
+        if reason == "approval" and isinstance(tool, str) and isinstance(arguments, dict):
+            if self._approval_hooks is None:
+                raise RuntimeError("No approval center for this task.")
+            approval_id = self._approval_hooks[0](record.owner, record.id, tool, arguments, risk)
+            if not isinstance(approval_id, str):
+                raise RuntimeError("The approval could not be opened.")
+        try:
+            opened = store.open(owner=record.owner, task_id=record.id, reason=reason, action=runtime_title(action, "Needs you"),
+                                risk=risk, expires_in=expires_in, approval_request_id=approval_id)  # type: ignore[arg-type]
+        except sqlite3.Error as exc:
+            logger.warning("Pending item could not be stored: %s", type(exc).__name__)
+            raise RuntimeError("The pending item could not be stored.") from exc
+        if opened is None:
+            raise RuntimeError("Too many items are waiting for the visitor.")
+        self._tokens[opened[0].id] = opened[1]
+        raise _NeedsYou()
+
     async def start(self) -> None:
         """Brings durable work back after a restart, then starts the sweeper. A task left running by a crash is marked
         interrupted first; each interrupted task of a resumable kind goes back in the queue, and any other fails with the
         reason `interrupted`. A paused task stays paused. A no-op without a store."""
-        if self._store is None or self._closed:
+        if self._closed or (self._store is None and self._pending_session is None):
             return
         consent: dict[str, bool] = {}
-        for row in self._store.load_live():
+        for row in self._store.load_live() if self._store is not None else []:
             owner = row["owner_key"]
             if owner not in consent:
                 consent[owner] = self._store.has_consent(owner)
@@ -537,6 +712,21 @@ class TaskEngine:
             record.verify, record.timeout = info.verify, min(max(float(info.timeout), 0.001), MAX_TIMEOUT)
         self._records[record.id] = record
         if record.state in TERMINAL or record.state == "paused":
+            return
+        if record.state == "needs_you":
+            # The item survives the restart. A crash between storing the answer and queueing the task is finished here; a task
+            # whose item is gone (swept, or the store was reset) cannot be answered, so it fails instead of waiting for ever.
+            try:
+                answered = any(kind == "answer" for _, kind, _ in self._store.untaken(record.id))
+                has_item = self._pending_durable is not None and self._pending_durable.open_for_task(record.id) is not None
+            except sqlite3.Error as exc:
+                logger.warning("Pending recovery failed: %s", type(exc).__name__)
+                answered, has_item = False, False
+            if answered:
+                self._transition(record, "queued")
+                self._queue.append(record.id)
+            elif not has_item:
+                self._fail(record, "expired")
             return
         if record.state in _RUNNING:  # a crash: no `close` ran
             record.state = "interrupted"
@@ -632,9 +822,10 @@ class TaskEngine:
 
     def sweep(self) -> int:
         """Deletes what is past its retention (every durable table) and drops the matching tasks from memory. Returns the rows deleted."""
+        now = int(self._clock())
+        self._expire_pending(now)  # first: a task whose item expired is failed before its rows can be purged
         if self._store is None:
             return 0
-        now = int(self._clock())
         for record in [r for r in self._records.values() if r.durable and r.expires_at <= now]:
             if record.state not in TERMINAL:
                 self._cancel(record)
@@ -642,6 +833,24 @@ class TaskEngine:
         for owner in {r.owner for r in self._records.values() if r.durable}:
             self._forget_old(owner)  # rows read back at start may already be past MAX_KEPT
         return self._store.purge()
+
+    def _expire_pending(self, now: float) -> None:
+        """An item past its time is `expired` and its task fails with the reason `expired` ("No answer in time.")."""
+        for store in (self._pending_durable, self._pending_session):
+            if store is None:
+                continue
+            try:
+                due = store.expire_due(now)
+                if store is not self._pending_durable:
+                    store.purge(now)  # the in-memory store is not part of `work_db.purge_expired`
+            except sqlite3.Error as exc:
+                logger.warning("Pending expiry failed: %s", type(exc).__name__)
+                continue
+            for item in due:
+                self._tokens.pop(item.id, None)
+                record = self._records.get(item.task_id)
+                if record is not None and record.state == "needs_you":
+                    self._fail(record, "expired")
 
     # ---- the run ----
 
@@ -747,6 +956,10 @@ class TaskEngine:
             record.result = _clip(result, RESULT_CHARS) if info is None or info.card else None
             record.progress = 1.0
             self._transition(record, "completed")
+        except _NeedsYou:
+            if record.runner is me and record.state in ("running", "waiting"):
+                record.runner = None  # the coroutine ends here; the answer queues a fresh run
+                self._transition(record, "needs_you")
         except asyncio.CancelledError:
             if record.runner is me:  # not one `pause` or a restart detached on purpose
                 self._cancel(record)  # a no-op when cancel() or close() already marked it
@@ -767,6 +980,7 @@ class TaskEngine:
         self._announce(record, first)
         self._notify(record)
         if new in TERMINAL:
+            self._end_pending(record)
             self._ended(record)
             self._forget_old(record.owner)
 
@@ -842,6 +1056,15 @@ class TaskEngine:
             })
         except Exception as exc:  # noqa: BLE001
             logger.warning("Task store write failed: %s", type(exc).__name__)  # the type only: no task text in a log
+
+    def _end_pending(self, record: _Record) -> None:
+        store = self._store_for(record)
+        if store is None:
+            return
+        try:
+            store.cancel_for_task(record.id)
+        except sqlite3.Error as exc:
+            logger.warning("Pending cleanup failed: %s", type(exc).__name__)
 
     def _ended(self, record: _Record) -> None:
         if record.durable and self._hook is not None and not self._closed:
@@ -937,6 +1160,18 @@ class OwnerTasks:
 
     def get(self, task_id: str) -> TaskSnapshot | None:
         return self._engine.get(task_id) if self._owner_of(task_id) is not None else None
+
+    def pending_items(self) -> list[dict]:
+        return [item for owner in self._owners() for item in self._engine.pending_items(owner)]
+
+    def answer(self, item_id: str, token: str, answer: object) -> AnswerOutcome:
+        """The visitor's answer, tried against each owner this session may see (an item belongs to exactly one)."""
+        outcome: AnswerOutcome = "not_found"
+        for owner in self._owners():
+            outcome = self._engine.answer(item_id, token, answer, owner=owner)
+            if outcome != "not_found":
+                break
+        return outcome
 
     def snapshots(self) -> list[TaskSnapshot]:
         return [t for t in self._engine.snapshots() if t.owner in self._owners()]

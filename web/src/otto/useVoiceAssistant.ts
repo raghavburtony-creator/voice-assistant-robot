@@ -21,7 +21,7 @@ import { parseAvatarEvent, type AvatarEvent } from './awareness/avatar'
 import { toEnvironmentalAttention } from './awareness/environmental'
 import type { OttoEvent } from './awareness/events'
 import {
-  parseServerMessage, toAssistantAction, toTaskListItems,
+  parseServerMessage, toAssistantAction, toPendingItems, toTaskListItems, type PendingItem,
   type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult, type TaskState,
 } from './messages'
 import { isRuntimeId } from './runtimeId'
@@ -117,6 +117,34 @@ export function backgroundTasksFromList(items: readonly unknown[]): BackgroundTa
     .filter(item => item.state !== 'completed' && item.state !== 'failed' && item.state !== 'cancelled')
     .slice(0, MAX_BACKGROUND_TASKS)
     .map(item => ({ id: item.id, label: item.title, state: item.state }))
+}
+
+/** One card in the panel for work that needs the visitor: a pending item of a background task (`kind: 'task'`, answered with its
+ *  token) or a high-risk tool's approval request (`kind: 'approval'`, #173). Both are text with the buttons their reason needs. */
+export type PendingCard = Pick<PendingItem, 'id' | 'reason' | 'action' | 'risk' | 'expires_at'> & { kind: 'task' | 'approval'; token?: string; expired?: boolean }
+/** An item that vanished from the server's list this close to its expiry (seconds, clock skew) is shown as "Expired". */
+const EXPIRY_SLACK_SECONDS = 2
+
+/** Replaces the task items from the server's `pending_items` snapshot, keeping approval requests. An item that left the list
+ *  because its time ran out stays, marked expired, until the visitor dismisses it; any other that left (answered, cancelled) goes. */
+export function pendingFromSnapshot(current: PendingCard[], items: readonly unknown[], nowSeconds: number): PendingCard[] {
+  const fresh = toPendingItems(items).map((item): PendingCard => ({ ...item, kind: 'task' }))
+  const gone = current.filter(card => card.kind === 'task' && !fresh.some(item => item.id === card.id)
+    && (card.expired || card.expires_at <= nowSeconds + EXPIRY_SLACK_SECONDS)).map(card => ({ ...card, expired: true }))
+  return [...current.filter(card => card.kind === 'approval'), ...fresh, ...gone].slice(-8)
+}
+
+/** Adds (or refreshes) the card for a high-risk tool's `approval_request`. */
+export function pendingWithApproval(current: PendingCard[], message: { request_id: string; tool_label: string; risk: 'high'; expires_at: number }): PendingCard[] {
+  const card: PendingCard = { kind: 'approval', id: message.request_id, reason: 'approval', action: message.tool_label.trim() || 'A tool', risk: message.risk, expires_at: message.expires_at }
+  return [...current.filter(c => c.id !== card.id), card].slice(-8)
+}
+
+/** The visitor's answer to a pending card: Approve or Deny of a tool call (`approval_answer`) or an answer to a task's item
+ *  (`pending_answer`, with the item's own token). Visitor-only; the server checks it again (D-22). */
+export function pendingAnswerMessage(card: PendingCard, answer: { approved: boolean } | { confirmed: boolean } | { retry: boolean } | { text: string }): object | null {
+  if (card.kind === 'approval') return 'approved' in answer ? { type: 'approval_answer', request_id: card.id, approved: answer.approved } : null
+  return card.token ? { type: 'pending_answer', id: card.id, token: card.token, answer } : null
 }
 
 /** The visitor pressed Pause or Resume on one background task, or flipped the durable-work switch. Visitor-only; the server checks again. */
@@ -220,6 +248,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const [memoryItems, setMemoryItems] = useState<MemoryItem[]>([])
   const [memoryManageResult, setMemoryManageResult] = useState<MemoryManageResult | null>(null)
   const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTask[]>([])
+  const [pendingCards, setPendingCards] = useState<PendingCard[]>([])
   const [workAvailable, setWorkAvailable] = useState(false)
   const [workEnabled, setWorkEnabledState] = useState(false)
   const [micMuted, setMicMuted] = useState(false)
@@ -411,6 +440,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     sharingGeneration.current += 1
     lastFrameAt.current = null
     setBackgroundTasks([])  // a session's own tasks end with it; the owner's durable ones come back in `task_list` on the next connect
+    setPendingCards([])  // likewise: `pending_items` is sent again on the next connect
     setWorkAvailable(false)
     setWorkEnabledState(false)
     setMemoryAvailable(false)
@@ -643,6 +673,12 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             break
           case 'task_list':
             setBackgroundTasks(backgroundTasksFromList(message.items))
+            break
+          case 'pending_items':
+            setPendingCards(current => pendingFromSnapshot(current, message.items, Date.now() / 1000))
+            break
+          case 'approval_request':
+            setPendingCards(current => pendingWithApproval(current, message))
             break
           case 'memory_items':
             setMemoryItems(message.items)
@@ -901,6 +937,18 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     return true
   }, [])
 
+  /** The visitor's answer to one pending card. A task's card goes when the server's next `pending_items` says so; a tool
+   *  approval has no such message, so its card goes now. */
+  const answerPending = useCallback((card: PendingCard, answer: Parameters<typeof pendingAnswerMessage>[1]) => {
+    const ws = socket.current
+    const message = pendingAnswerMessage(card, answer)
+    if (ws?.readyState !== WebSocket.OPEN || message === null || card.expired) return false
+    ws.send(JSON.stringify(message))
+    if (card.kind === 'approval') setPendingCards(current => current.filter(c => c.id !== card.id))
+    return true
+  }, [])
+  const dismissPending = useCallback((id: string) => setPendingCards(current => current.filter(card => card.id !== id)), [])
+
   /** The visitor's one switch for keeping background work between visits. Off deletes what the server stored for it. */
   const setWorkEnabled = useCallback((enabled: boolean) => {
     const ws = socket.current
@@ -932,8 +980,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
 
   return {
     mouth, speech, interrupt, interruptions,
-    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, workAvailable, workEnabled, micMuted, micSilent, micNote, micReady, levelRef,
+    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, pendingCards, workAvailable, workEnabled, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking,
-    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, setWorkEnabled, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
+    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
   }
 }

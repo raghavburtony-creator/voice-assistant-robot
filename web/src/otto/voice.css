@@ -170,3 +170,9 @@
 }
 /* Standing in the left half of the page, the bubble opens to his right so it stays on screen. */
 [data-stage-side='left'] .otto-robot__bubble { inset-inline-end: auto; inset-inline-start: 55%; border-radius: 16px 16px 16px 4px; }
+
+.voice-assistant__pending-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.voice-assistant__pending { border: 1px solid var(--otto-border, currentColor); border-radius: 0.75rem; padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.voice-assistant__pending-meta { margin: 0; font-size: 0.85rem; color: var(--otto-muted); }
+.voice-assistant__pending-buttons, .voice-assistant__pending-form { display: flex; gap: 0.5rem; align-items: center; }
+.voice-assistant__pending-input { flex: 1; min-width: 0; font: inherit; padding: 0.3rem 0.5rem; }

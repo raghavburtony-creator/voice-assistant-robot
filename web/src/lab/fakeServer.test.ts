@@ -142,3 +142,56 @@ describe('FakeVoiceServer memory panel protocol', () => {
     restartedServer.dispose()
   })
 })
+
+describe('FakeVoiceServer pending items (#174)', () => {
+  afterEach(() => { vi.useRealTimers(); localStorage.clear() })
+
+  async function connect() {
+    vi.useFakeTimers()
+    const server = new FakeVoiceServer()
+    const socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    const messages: Record<string, unknown>[] = []
+    socket.onmessage = event => { if (typeof event.data === 'string') messages.push(JSON.parse(event.data) as Record<string, unknown>) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    return { server, socket, messages }
+  }
+
+  it('shows a pending card, refuses a wrong token and a wrong-shaped answer, then resumes on the right one', async () => {
+    const { server, socket, messages } = await connect()
+    expect(server.needsYou('approval')).toBe(true)
+    const shown = messages.at(-1) as { type: string; items: Array<{ id: string; token: string; reason: string; risk: string }> }
+    expect(shown.type).toBe('pending_items')
+    expect(shown.items).toHaveLength(1)
+    expect(shown.items[0]).toMatchObject({ reason: 'approval', risk: 'high' })
+    const { id, token } = shown.items[0]
+
+    socket.send(JSON.stringify({ type: 'pending_answer', id, token: 'wrong-wrong-wrong-wrong', answer: { approved: true } }))
+    socket.send(JSON.stringify({ type: 'pending_answer', id, token, answer: { approved: 'yes' } }))
+    expect((messages.at(-1) as { items: unknown[] }).items).toHaveLength(1)  // refused: the card stays
+
+    socket.send(JSON.stringify({ type: 'pending_answer', id, token, answer: { approved: true } }))
+    expect(messages.at(-1)).toEqual({ type: 'pending_items', items: [] })  // the card goes
+    await vi.advanceTimersByTimeAsync(300)
+    expect(messages.at(-1)).toMatchObject({ type: 'action', action: 'card', card: { title: 'Task finished', body: 'Done: Send the weekly report.' } })
+
+    socket.send(JSON.stringify({ type: 'pending_answer', id, token, answer: { approved: true } }))  // one answer per item
+    expect(messages.at(-1)).toEqual({ type: 'pending_items', items: [] })
+  })
+
+  it('answers a scripted phrase with a pending item of the reason it names, and a tool approval with Approve or Deny', async () => {
+    const { server, socket, messages } = await connect()
+    socket.send(JSON.stringify({ type: 'text', text: 'ask me for a name' }))
+    await vi.advanceTimersByTimeAsync(400)
+    const items = messages.filter(m => m.type === 'pending_items').at(-1) as { items: Array<{ reason: string }> }
+    expect(items.items[0].reason).toBe('input')
+
+    expect(server.approvalRequest()).toBe(true)
+    const request = messages.at(-1) as { type: string; request_id: string }
+    expect(request.type).toBe('approval_request')
+    socket.send(JSON.stringify({ type: 'approval_answer', request_id: request.request_id, approved: false }))
+    expect(messages.at(-1)).toMatchObject({ type: 'avatar', event: { kind: 'permission', state: 'denied' } })
+  })
+})
+

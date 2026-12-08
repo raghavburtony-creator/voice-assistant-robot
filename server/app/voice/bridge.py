@@ -37,6 +37,7 @@ from app.voice.approvals import Approvals
 from app.voice.policy import POLICY_ENGINE
 from app.voice.work_db import bind_work_session, unbind_work_session
 from app.voice.privacy import redact_text
+from app.voice.pending import PendingStore
 from app.voice.task_store import SQLiteTaskStore
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, OwnerTasks, TaskEngine, TaskEvent, background_task_status, task_list_items
 from app.voice.task_workers import MAX_QUERY_CHARS, project_research_kind
@@ -107,6 +108,8 @@ ANNOUNCE_GAP_SECONDS = 4.0
 CAPTURE_SOURCES = ("camera", "screen")
 MAX_FRAME_BYTES = 256 * 1024
 FRAME_GAP_SECONDS = 1.0
+PENDING_TOKEN = re.compile(r"[A-Za-z0-9_-]{16,64}")  # `secrets.token_urlsafe(16)` is 22 of these
+MAX_PENDING_TEXT = 400  # read before redaction; the engine keeps the first 200 of one line
 APPROVAL_ID = re.compile(r"[0-9a-f]{32}")  # the form `uuid4().hex` gives an approval request id
 #: At least this long between two "a background task ended" messages to the model. Each one costs a model turn (D-04), and a
 #: model that can start tasks could otherwise make one per ending. Endings that land inside the gap are held and go out as
@@ -141,11 +144,51 @@ try:
 except Exception as exc:  # noqa: BLE001 - a corrupt store must not stop the server booting; work is then session-only
     logger.error("Durable work store unavailable, tasks are session-only: %s", type(exc).__name__)
     task_store = None
-task_engine = TaskEngine(store=task_store, kinds=WORKER_KINDS)
+try:  # the durable items share the task store's connection; a failure leaves durable asks refused, not the boot failed
+    pending_durable: PendingStore | None = PendingStore(task_store.db) if task_store is not None else None
+except sqlite3.Error as exc:
+    logger.error("Durable pending items unavailable: %s", type(exc).__name__)
+    pending_durable = None
+#: A session owner's pending items live in memory only, so nothing is written to disk with the switch off.
+task_engine = TaskEngine(store=task_store, kinds=WORKER_KINDS, pending_durable=pending_durable,
+                         pending_session=PendingStore(work_db.open_db(":memory:")))
 #: Visitor approvals and the policy audit (#173). The policy engine is a leaf, so the bridge hands it this. A corrupt durable
 #: file leaves the approvals session-only instead of stopping the boot. `main.py`'s lifespan runs `approvals.start()`.
 approvals = Approvals(settings.work_store_path)
 POLICY_ENGINE.approvals = approvals
+
+
+def _task_approval_center(owner: str):
+    """The center and the identity for a task's approval row: a session task's is in memory, a durable owner's on disk."""
+    if work_db.is_session_owner(owner):
+        return approvals.ephemeral, None, owner[len(work_db.SESSION_PREFIX):]
+    return approvals.durable, owner, None
+
+
+def _request_task_approval(owner: str, task_id: str, tool: str, arguments: dict, risk: str) -> str | None:
+    center, owner_key, session_id = _task_approval_center(owner)
+    if center is None:
+        return None
+    try:
+        return center.request(tool=tool, arguments=arguments, risk=risk, owner_key=owner_key, session_id=session_id,
+                              task_id=task_id, context="task").request_id
+    except (sqlite3.Error, ValueError) as exc:  # ValueError: arguments that cannot be bound to an approval
+        logger.warning("Task approval could not be opened: %s", type(exc).__name__)
+        return None
+
+
+def _decide_task_approval(owner: str, request_id: str, approved: bool) -> None:
+    """The visitor's answer to a pending `approval` item decides its linked approval row (D-22: only this module calls decide)."""
+    center, owner_key, session_id = _task_approval_center(owner)
+    if center is None:
+        return
+    try:
+        center.decide(request_id, approved=approved, owner_key=owner_key, session_id=session_id)
+    except sqlite3.Error as exc:
+        logger.warning("Task approval answer failed: %s", type(exc).__name__)
+
+
+task_engine.set_approval_hooks(_request_task_approval, _decide_task_approval)
 
 def context_bytes(data: object) -> int:
     """The UTF-8 length of `data` as compact JSON, as `contextBytes` in web/src/otto/contextBudget.ts measures it.
@@ -390,6 +433,8 @@ class Bridge:
                 bind_work_session(session_id, self.work_key)
             self.live.state["background_tasks"] = background_task_status(self.tasks.snapshots())
         self._announce_work()
+        self._pending_sent: list[dict] = []
+        self._send_pending()
 
     @property
     def owners(self) -> tuple[str, ...]:
@@ -424,6 +469,26 @@ class Bridge:
         self.out.control({"type": "work_state", "available": self.engine.has_store, "enabled": self.work_key is not None})
         if self.work_key is not None:
             self._send_task_list()
+
+    def _send_pending(self, *, force: bool = False) -> None:
+        """Sends the visitor's pending items (a full snapshot) when they have changed since the last send, or always with
+        `force` (after an answer, so a refused one puts the card back)."""
+        items = self.tasks.pending_items()
+        if force or items != self._pending_sent:
+            self._pending_sent = items
+            self.out.control({"type": "pending_items", "items": items})
+
+    def answer_pending(self, event: dict) -> None:
+        """The visitor pressed a button on a pending card (`pending_answer` on the wire). Only the visitor can: no tool or
+        model text reaches it (D-22). The id and token are checked like any browser input; the engine checks the answer
+        against the item's reason, and a stale or wrong one changes nothing. Free text is redacted before the engine sees it."""
+        item_id, token, answer = event.get("id"), event.get("token"), event.get("answer")
+        if not is_runtime_id(item_id) or not isinstance(token, str) or not PENDING_TOKEN.fullmatch(token) or not isinstance(answer, dict):
+            return
+        if isinstance(answer.get("text"), str):
+            answer = {**answer, "text": redact_text(answer["text"][:MAX_PENDING_TEXT])[0]}
+        self.tasks.answer(item_id, token, answer)
+        self._send_pending(force=True)
 
     def _send_task_list(self) -> None:
         self.out.control({"type": "task_list", "items": task_list_items(self.tasks.snapshots())})
@@ -805,6 +870,8 @@ class Bridge:
                 self.resume_task(event.get("id"))
             elif kind == "approval_answer":
                 self.answer_approval(event)
+            elif kind == "pending_answer":
+                self.answer_pending(event)
             elif kind == "work_settings":
                 await self.set_work_enabled(event.get("enabled"))
             elif kind == "memory_consent":
@@ -842,6 +909,7 @@ class Bridge:
         nothing a worker wrote (D-19, D-22). The state, reason and priority are closed values; the title is the one
         free-text field, so it is quoted and labelled untrusted, and today every title is a literal in server code."""
         self.live.state["background_tasks"] = background_task_status(self.tasks.snapshots())
+        self._send_pending()
         if event.state in TASK_TERMINAL:
             self._task_card(event)
         if event.state in TASK_TERMINAL and event.started:
@@ -995,6 +1063,7 @@ class Bridge:
             self.live.state["background_tasks"] = background_task_status(self.tasks.snapshots())
         self._announce_work()
         self.out.control({"type": "task_list", "items": task_list_items(self.tasks.snapshots())})
+        self._send_pending()
 
     def _start_task(self, request: object) -> None:
         """Starts the background task a checked tool asked for. The request came through `tools.py`, which already checked
