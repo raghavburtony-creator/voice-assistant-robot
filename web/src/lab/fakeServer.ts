@@ -23,6 +23,26 @@ type FakeMemoryItem = {
   owner_locked: boolean
 }
 
+const FAKE_MEMORY_PROFILE_KEY = 'otto-lab:memory-profile'
+
+function loadFakeMemoryProfile(): FakeMemoryItem[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(FAKE_MEMORY_PROFILE_KEY) || '[]')
+    if (!Array.isArray(value)) return []
+    return value.filter((item): item is FakeMemoryItem =>
+      item !== null && typeof item === 'object'
+      && typeof item.id === 'string' && /^[0-9a-f-]{36}$/.test(item.id)
+      && ['user_fact', 'preference', 'instruction', 'episodic', 'session', 'temporary'].includes(item.kind)
+      && typeof item.content === 'string' && item.content.length <= 2000
+      && (item.sensitivity === 'normal' || item.sensitivity === 'sensitive')
+      && Number.isSafeInteger(item.created_at) && Number.isSafeInteger(item.updated_at)
+      && typeof item.owner_locked === 'boolean'
+    ).slice(0, 500)
+  } catch {
+    return []
+  }
+}
+
 const RATE = 24000
 const CHUNK_S = 0.1   // seconds of audio per chunk
 const SEND_MS = 40    // a chunk every 40 ms: 2.5x real time, like a fast connection
@@ -106,7 +126,7 @@ export class FakeVoiceServer {
   private workingTasks = new Set<string>()
   private pendingMemory: { request_id: string; content: string; kind: 'user_fact' | 'preference'; operation?: 'update' | 'forget'; record_id?: string } | null = null
   private resolvedMemory: string[] = []
-  private readonly savedMemories: FakeMemoryItem[] = []
+  private readonly savedMemories: FakeMemoryItem[] = loadFakeMemoryProfile()
   private memoryEnabled = false
   private continuitySaved: { task: string; step: string; savedAt: number } | null = (() => {
     try { return JSON.parse(localStorage.getItem('otto-lab:continuity-task') || 'null') } catch { return null }
@@ -145,6 +165,7 @@ export class FakeVoiceServer {
             id: crypto.randomUUID(), kind: pending.kind, content: pending.content,
             sensitivity: 'normal', created_at: now, updated_at: now, owner_locked: false,
           })
+          this.persistMemoryProfile()
         }
         this.pendingMemory = null
         this.resolvedMemory.push(pending.request_id)
@@ -177,6 +198,7 @@ export class FakeVoiceServer {
       } else if (message.all === true) {
         const count = this.savedMemories.length
         this.savedMemories.splice(0)
+        this.persistMemoryProfile()
         this.memoryEnabled = false
         this.continuitySaved = null
         try { localStorage.removeItem('otto-lab:continuity-task') } catch { /* ignored */ }
@@ -184,7 +206,10 @@ export class FakeVoiceServer {
         this.send({ type: 'memory_state', available: false, enabled: false })
       } else if (typeof message.record_id === 'string') {
         const index = this.savedMemories.findIndex(item => item.id === message.record_id)
-        if (index >= 0) this.savedMemories.splice(index, 1)
+        if (index >= 0) {
+          this.savedMemories.splice(index, 1)
+          this.persistMemoryProfile()
+        }
         this.send({ type: 'memory_manage_result', operation: 'forget_one', status: index >= 0 ? 'forgotten' : 'not_found', record_id: message.record_id })
       }
       this.send({ type: 'memory_items', items: this.memoryEnabled ? this.savedMemories : [] })
@@ -250,7 +275,16 @@ export class FakeVoiceServer {
       // Update and forget act on one fixed lab record; the real server stages them from a recalled record id.
       const change = /^(update|forget)\s+(?:that\s+)?(.{1,600})$/i.exec(text)
       const staged = remember ?? change
-      if (staged) {
+      const askingName = /\bwhat(?:'s| is) my name\b/i.test(text)
+      const savedName = this.savedMemories
+        .filter(item => item.kind === 'user_fact')
+        .map(item => /^my name is\s+(.+)$/i.exec(item.content)?.[1])
+        .find((name): name is string => typeof name === 'string' && name.trim().length > 0)
+      if (askingName && this.memoryEnabled) {
+        this.later(() => this.reply(savedName
+          ? `Your name is ${savedName}.`
+          : "I don't have your name saved in memory."), 400)
+      } else if (staged) {
         const request_id = (++this.memoryRequestCounter).toString(16).padStart(32, '0')
         const pending = remember
           ? { request_id, content: remember[1].trim(), kind: 'user_fact' as const }
@@ -367,6 +401,9 @@ export class FakeVoiceServer {
     this.socket?.close()
   }
 
+  private persistMemoryProfile() {
+    try { localStorage.setItem(FAKE_MEMORY_PROFILE_KEY, JSON.stringify(this.savedMemories)) } catch { /* lab persistence is best-effort */ }
+  }
   private send(message: object) { this.socket?.deliver(JSON.stringify(message)) }
   private stopStreaming() {
     window.clearInterval(this.streaming)
