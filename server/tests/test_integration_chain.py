@@ -127,16 +127,20 @@ def test_every_registered_tool_returns_a_schema_valid_audited_envelope_with_no_g
 
 def test_the_high_risk_guard_holds_on_its_own_when_the_permission_would_have_allowed_it():
     # The permission check already stops today's high-risk tools. This pins the second layer: a high-risk tool whose
-    # permission is an ordinary voice_session (which allows) must still be refused, so a mislabelled new tool fails closed.
+    # permission is an ordinary voice_session (which allows) is refused unless the visitor's approval path is wired (#173),
+    # and even then it only asks; it does not run. A mislabelled new tool fails closed.
     from dataclasses import replace
+
+    from app.voice.policy import PolicyEngine
 
     ordinary = next(m for m in TOOL_METADATA if m.name == "show_card")
     session = SimpleNamespace(state={"screens": {}}, session=SimpleNamespace(id="guard"))
     assert POLICY_ENGINE.evaluate(ordinary, session, {}).decision == "allow"
     mislabelled = replace(ordinary, risk_level="high")
-    decision = POLICY_ENGINE.evaluate(mislabelled, session, {})
+    decision = PolicyEngine().evaluate(mislabelled, session, {})  # no approval path wired
     assert decision.decision == "deny"
     assert "explicit host approval" in decision.reason
+    assert POLICY_ENGINE.evaluate(mislabelled, session, {}).decision == "confirmation_required"
 
 
 def test_a_tool_name_missing_from_the_registry_is_denied():

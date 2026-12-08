@@ -35,11 +35,12 @@ def test_only_the_declared_store_classes_may_persist():
     assert {n for n, p in DATA_CLASSES.items() if p.may_persist} == {
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
         "durable_task", "work_consent",  # TASK-02 (#172, D-35)
+        "approval_request", "policy_audit",  # POL-03 (#173, D-35)
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
-        "durable_task", "work_consent",
+        "durable_task", "work_consent", "approval_request", "policy_audit",
     }
 
 
