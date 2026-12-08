@@ -24,7 +24,7 @@ The model's server is untrusted: anything that does not fit is dropped, never gu
 - `toAssistantAction`: navigate (static page or reported destination), command (listed names only), guide, task, task_resume, task_move, card: [`web/src/otto/messages.ts:104`](../../../web/src/otto/messages.ts).
 - Cards are re-capped here (title 80, body 600, code 2000, 3 follow-ups), plain text only (D-18): [`web/src/otto/messages.ts:85`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:95`](../../../web/src/otto/messages.ts).
 - Page, command and move lists come from `otto.config.ts`, `guidance/task.ts` and `runtimeId.ts`: [`web/src/otto/messages.ts:5`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:6`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:7`](../../../web/src/otto/messages.ts).
-- Also holds the memory message branches ([`web/src/otto/messages.ts:21`](../../../web/src/otto/messages.ts)), which are catalogued under the memory-privacy cluster.
+- Also holds the memory message branches (`memory_proposal`, `memory_result`, `memory_state`, `memory_items`, `memory_manage_result`): [`web/src/otto/messages.ts:21`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:36`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:38`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:50`](../../../web/src/otto/messages.ts). They are shown by the [Memory panel](../memory-privacy/memory-panel.md).
 
 ## Connected to
 

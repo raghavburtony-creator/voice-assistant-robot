@@ -18,12 +18,8 @@ Product: Otto voice kit. Server: FastAPI + Gemini Live in `server/app/voice/`. W
 ## Name collisions
 
 - Otto the character, the kit, `<otto-mascot>` and `otto-mascot` (npm package) are one thing at four levels: character, kit folder `web/src/otto/`, custom element, package.
-- "Memory" server side is `memory_*.py`; the web side is the memory proposal card in `VoiceAssistant.tsx`. "Continuity" is identity plus the guided-task record, not memory.
+- "Memory" server side is `memory_*.py`; the web side is the Memory panel (proposal card, Use-memory switch, list, Forget) in `VoiceAssistant.tsx` and `useVoiceAssistant.ts`. "Continuity" is identity plus the guided-task record, not memory.
 - "Task": a guided task is web-side page guidance (`guidance/task.ts`); the server task engine is `tasks.py` (long work beside the live session). Different things.
-
-## Re-check marker
-
-Cards touching memory (`memory-*`, `forget-identity`, `privacy-policy`, `continuity*`, and the processes `memory-proposal`, `forget-visitor`) are inventoried from `main` and must be re-checked after PRs #184 and #185 land.
 
 ## Walk
 

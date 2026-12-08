@@ -24,7 +24,7 @@ Everything Otto says or does is also in the panel as text, because the robot is 
 - Answer-length choice: [`web/src/otto/VoiceAssistant.tsx:85`](../../../web/src/otto/VoiceAssistant.tsx).
 - `ui.tsx` controls: [`web/src/otto/ui.tsx:22`](../../../web/src/otto/ui.tsx), [`web/src/otto/ui.tsx:31`](../../../web/src/otto/ui.tsx).
 - Mic consent, push or open mic, answer length stored under `STORAGE_PREFIX`: [`web/src/otto/consent.ts:12`](../../../web/src/otto/consent.ts), [`web/src/otto/consent.ts:34`](../../../web/src/otto/consent.ts).
-- The memory proposal prompt also renders in this file; it is catalogued under the memory-privacy cluster: [`web/src/otto/VoiceAssistant.tsx:63`](../../../web/src/otto/VoiceAssistant.tsx).
+- The memory proposal card and the Memory section (switch, list, Forget) also render in this file; they are catalogued as [Memory panel](../memory-privacy/memory-panel.md): [`web/src/otto/VoiceAssistant.tsx:63`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:273`](../../../web/src/otto/VoiceAssistant.tsx).
 
 ## Connected to
 
