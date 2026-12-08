@@ -451,6 +451,20 @@ class ToolRegistry:
         call.__annotations__ = annotations
         return call
 
+    def before_tool_callback(self, tool: Any, args: dict[str, Any], tool_context: Any) -> dict[str, Any] | None:
+        """ADK `before_tool_callback`: answers a call to a name this registry does not hold (a model-invented tool) with a denial.
+
+        A registered tool returns None and goes on to its own gateway, which runs the full policy check."""
+        name = getattr(tool, "name", None)
+        if isinstance(name, str) and name in self:
+            return None
+        decision = POLICY_ENGINE.evaluate_call(name, self, tool_context, args if isinstance(args, dict) else {})
+        logger.warning("Denied a call to an unregistered tool")
+        return {
+            "status": "error", "data": {}, "policy": decision.as_dict(), "evidence": [], "provenance": {}, "verification": {},
+            "error": {"code": "permission_denied", "message": "The tool request was not permitted by session policy."},
+        }
+
     def adk_tools(self) -> tuple[FunctionTool, ...]:
         """Build the ADK adapters from this registry; no parallel tool list exists."""
         return tuple(
