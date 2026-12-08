@@ -602,7 +602,7 @@ class Bridge:
             not isinstance(record_id, str) or len(record_id) != 36
             or any(char not in "0123456789abcdef-" for char in record_id)
         ):
-            result = {"type": "memory_manage_result", "operation": operation, "status": "not_found", "record_id": ""}
+            result = {"type": "memory_manage_result", "operation": operation, "status": "not_found"}
         else:
             try:
                 deleted = await asyncio.to_thread(
@@ -616,13 +616,6 @@ class Bridge:
             except Exception as exc:
                 logger.warning("Memory panel forget-one failed: %s", type(exc).__name__)
                 result = {"type": "memory_manage_result", "operation": operation, "status": "failed", "record_id": record_id}
-        if result["status"] == "forgotten" and identity is not None and operation != "forget_all":
-            try:
-                self.live.state["memory_context"] = await asyncio.to_thread(
-                    memory_service.get_context, identity.scope, identity.identity,
-                )
-            except Exception as exc:
-                logger.warning("Memory panel context refresh failed: %s", type(exc).__name__)
         state, items = await self.memory_panel_state()
         return result, state, items
 
@@ -672,15 +665,6 @@ class Bridge:
                 await self.update_context(event)
             elif kind == "text" and isinstance(event.get("text"), str) and event["text"].strip():
                 visitor_text = event["text"][:MAX_TEXT_CHARS]
-                identity = self.live.continuity
-                if identity is not None and self.live.state.get("memory_enabled") is True:
-                    try:
-                        self.live.state["memory_context"] = await asyncio.to_thread(
-                            memory_service.get_context, identity.scope, identity.identity,
-                            query=visitor_text, limit=8,
-                        )
-                    except Exception as exc:
-                        logger.warning("Memory relevance refresh failed: %s", type(exc).__name__)
                 await self.live.send_text(visitor_text)
             elif kind == "capture" and (event.get("source") in CAPTURE_SOURCES or event.get("source") is None):
                 generation = event.get("generation")
@@ -709,9 +693,14 @@ class Bridge:
                 if result is not None:
                     self.out.control(result)
             elif kind == "memory_settings":
+                was_on = self.live.state.get("memory_enabled") is True
                 state, items = await self.set_memory_enabled(event.get("enabled"))
                 self.out.control(state)
                 self.out.control(items)
+                if was_on and not state["enabled"]:
+                    # The prompt is frozen when the live connection opens, so only ending the session removes old memory.
+                    await self.out.flush()
+                    return
             elif kind == "memory_list":
                 state, items = await self.memory_panel_state()
                 self.out.control(state)
@@ -721,6 +710,9 @@ class Bridge:
                 self.out.control(result)
                 self.out.control(state)
                 self.out.control(items)
+                if result["operation"] == "forget_all" and result["status"] == "forgotten":
+                    await self.out.flush()  # same reason as switch-off: the open model connection still holds the memory
+                    return
             elif kind == "stop":
                 return
 

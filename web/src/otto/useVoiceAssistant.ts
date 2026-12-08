@@ -829,7 +829,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     return true
   }, [])
 
-  /** Delete all current records but retain their hash-only never-relearn exclusions. */
+  /** Delete all current records, their never-relearn exclusions and saved continuity. The server then ends the session. */
   const forgetAllMemories = useCallback(() => {
     const ws = socket.current
     if (ws?.readyState !== WebSocket.OPEN) return false
