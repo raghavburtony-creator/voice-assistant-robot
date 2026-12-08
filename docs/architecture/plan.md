@@ -1,4 +1,4 @@
-# Roadmap
+# Plan (roadmap)
 
 Otto's product epics, how they depend on each other, and what is filed for the first one. The GitHub issues are the source of truth for scope and progress. This page is the map. How each capability attaches to the existing code is in [overview.md](overview.md#target-an-embodied-accessible-assistant-that-keeps-track-of-the-task).
 

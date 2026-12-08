@@ -23,18 +23,22 @@ SECTIONS = ["Why", "Scope", "Out of scope", "Done when", "Read first", "Blocks /
 Q_STATUS = re.compile(r"^(open|dropped|answered by D-\d{2})$")
 D_STATUS = re.compile(r"^(current|amended by D-\d{2}|superseded by D-\d{2})$")
 
+
 def _section(text: str, heading: str) -> str:
     start = text.index(heading)
     end = text.find("\n## ", start + len(heading))
     return text[start:] if end == -1 else text[start:end]
+
 
 def _table(text: str) -> list[list[str]]:
     """The body rows of the first markdown table in text, as stripped cells."""
     rows = [line for line in text.splitlines() if line.startswith("|")]
     return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows[2:]]
 
+
 def _sort_ids(ids: list[str]) -> list[str]:
     return sorted(ids, key=lambda value: int(value[2:]))
+
 
 DECISION_IDS = _sort_ids(re.findall(r"^## (D-\d{2}) ", DECISIONS, flags=re.M))
 QUESTION_ROWS = {
@@ -47,6 +51,7 @@ QUESTION_ROWS = {
 QUESTION_IDS = _sort_ids(list(QUESTION_ROWS))
 INDEX = _table(_section(INDEX_TEXT, "## Complete ID index"))
 
+
 def _decision_blocks():
     for path, topic_text in TOPIC_TEXTS.items():
         lines = topic_text.splitlines()
@@ -58,11 +63,13 @@ def _decision_blocks():
                 end += 1
             yield line.split()[1], "\n".join(lines[index:end]), path
 
+
 def test_decision_and_question_numbers_are_unique_and_have_no_gaps():
     for prefix, ids in (("D-", DECISION_IDS), ("Q-", QUESTION_IDS)):
         numbers = [int(item[2:]) for item in ids]
         assert len(numbers) == len(set(numbers)), f"{prefix} numbers repeat: {ids}"
         assert numbers == list(range(1, len(numbers) + 1)), f"{prefix} numbers skip or are out of order: {ids}"
+
 
 def test_next_free_numbers_are_right():
     match = re.search(r"Next free: \*\*D-(\d{2})\*\*, \*\*Q-(\d{2})\*\*", INDEX_TEXT)
@@ -70,12 +77,14 @@ def test_next_free_numbers_are_right():
     assert int(match[1]) == len(DECISION_IDS) + 1
     assert int(match[2]) == len(QUESTION_IDS) + 1
 
+
 def test_index_lists_every_decision_and_question_once_with_a_known_status():
     expected = DECISION_IDS + QUESTION_IDS
     assert [row[0] for row in INDEX] == expected
     for row in INDEX:
         pattern = D_STATUS if row[0].startswith("D-") else Q_STATUS
         assert pattern.match(row[-1]), f"{row[0]} has an unknown status: {row[-1]!r}"
+
 
 def test_every_decision_and_question_is_indexed_in_exactly_one_topic_file():
     for row in INDEX:
@@ -87,10 +96,12 @@ def test_every_decision_and_question_is_indexed_in_exactly_one_topic_file():
         assert len(re.findall(rf"^## {re.escape(row[0])} ", topic_text, flags=re.M)) == (1 if row[0].startswith("D-") else 0), row
         assert row[0] in topic_text, f"{row[0]} is not recorded in {topic_path.name}"
 
+
 def test_index_status_of_a_question_matches_its_topic_row():
     for row in INDEX:
         if row[0] in QUESTION_ROWS:
             assert row[-1] == QUESTION_ROWS[row[0]][-1], f"{row[0]} index and topic status differ"
+
 
 def test_every_decision_has_decision_why_and_where():
     blocks = list(_decision_blocks())
@@ -99,11 +110,13 @@ def test_every_decision_has_decision_why_and_where():
         for part in ("**Decision:**", "**Why:**", "**Where:**"):
             assert part in body, f"{number} in {path.name} has no {part}"
 
+
 def test_amended_or_superseded_decisions_point_at_a_real_one():
     for row in INDEX:
         target = re.search(r"by (D-\d{2})", row[-1])
         if target:
             assert target[1] in DECISION_IDS, f"{row[0]} points at {target[1]}, which doesn't exist"
+
 
 def test_labels_are_well_formed_and_cover_type_priority_and_difficulty():
     names = [label["name"] for label in LABELS]
