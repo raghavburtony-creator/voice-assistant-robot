@@ -97,6 +97,20 @@
 .voice-assistant__card, .voice-assistant__memory { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.7rem 0.8rem; border-radius: 14px;
   border: 1px solid var(--otto-line); background: var(--otto-surface); }
 .voice-assistant__memory-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.voice-assistant__memory-panel { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.8rem; border: 1px solid var(--otto-line); border-radius: 14px; background: var(--otto-surface-2); }
+.voice-assistant__memory-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.voice-assistant__memory-heading h3, .voice-assistant__memory-groups h4 { margin: 0; font-size: 0.95rem; }
+.voice-assistant__memory-heading .ui-choice { min-block-size: 36px; white-space: nowrap; }
+.voice-assistant__memory-actions { display: flex; justify-content: flex-end; gap: 0.4rem; }
+.voice-assistant__memory-confirm { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--otto-warning); border-radius: 10px; }
+.voice-assistant__memory-confirm p { margin: 0; }
+.voice-assistant__memory-groups { display: flex; flex-direction: column; gap: 0.6rem; max-block-size: 260px; overflow-y: auto; }
+.voice-assistant__memory-groups section { display: flex; flex-direction: column; gap: 0.25rem; }
+.voice-assistant__memory-groups ul { display: flex; flex-direction: column; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.voice-assistant__memory-groups li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-block: 0.35rem; border-block-start: 1px solid var(--otto-line); }
+.voice-assistant__memory-groups li > div { min-inline-size: 0; }
+.voice-assistant__memory-groups li p { margin: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.voice-assistant__memory-groups li small { color: var(--otto-muted); font-size: 0.75rem; }
 .voice-assistant__tasks { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; color: var(--otto-muted); }
 .voice-assistant__tasks li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .voice-assistant__memory-status { margin: 0; color: var(--otto-muted); font-size: 0.9rem; }

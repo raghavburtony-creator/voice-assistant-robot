@@ -13,6 +13,15 @@
 // the page sent, as the model answers it; anything else -> the stock answer.
 
 export type ServerLog = (line: string) => void
+type FakeMemoryItem = {
+  id: string
+  kind: 'user_fact' | 'preference' | 'instruction' | 'episodic' | 'session' | 'temporary'
+  content: string
+  sensitivity: 'normal' | 'sensitive'
+  created_at: number
+  updated_at: number
+  owner_locked: boolean
+}
 
 const RATE = 24000
 const CHUNK_S = 0.1   // seconds of audio per chunk
@@ -97,7 +106,8 @@ export class FakeVoiceServer {
   private workingTasks = new Set<string>()
   private pendingMemory: { request_id: string; content: string; kind: 'user_fact' | 'preference'; operation?: 'update' | 'forget'; record_id?: string } | null = null
   private resolvedMemory: string[] = []
-  private readonly savedMemories: string[] = []
+  private readonly savedMemories: FakeMemoryItem[] = []
+  private memoryEnabled = false
   private continuitySaved: { task: string; step: string; savedAt: number } | null = (() => {
     try { return JSON.parse(localStorage.getItem('otto-lab:continuity-task') || 'null') } catch { return null }
   })()
@@ -123,12 +133,19 @@ export class FakeVoiceServer {
     const message = JSON.parse(data) as {
       type: string; text?: string; key?: string; data?: unknown; source?: unknown; generation?: unknown;
       proposal?: unknown; request_id?: unknown; accepted?: unknown; id?: unknown;
+      enabled?: unknown; record_id?: unknown; all?: unknown;
     }
     if (message.type === 'memory_consent') {
       const pending = this.pendingMemory
       if (pending && message.request_id === pending.request_id && typeof message.accepted === 'boolean') {
         const status = message.accepted ? 'saved' : 'discarded'
-        if (message.accepted) this.savedMemories.push(pending.content)
+        if (message.accepted && pending.operation !== 'forget') {
+          const now = Math.floor(Date.now() / 1000)
+          this.savedMemories.push({
+            id: crypto.randomUUID(), kind: pending.kind, content: pending.content,
+            sensitivity: 'normal', created_at: now, updated_at: now, owner_locked: false,
+          })
+        }
         this.pendingMemory = null
         this.resolvedMemory.push(pending.request_id)
         this.send({ type: 'memory_result', request_id: pending.request_id, status })
@@ -137,11 +154,40 @@ export class FakeVoiceServer {
         typeof message.request_id === 'string' && /^[0-9a-f]{32}$/.test(message.request_id)
         && typeof message.accepted === 'boolean' && !this.resolvedMemory.includes(message.request_id)
       ) {
-        // Like the server: a well-formed id that is not open (expired, or never staged) is answered, so the panel never
-        // waits; a repeat of one already answered stays silent.
         this.send({ type: 'memory_result', request_id: message.request_id, status: 'expired' })
         this.log('memory: expired')
       }
+      return
+    }
+    if (message.type === 'memory_list') {
+      this.send({ type: 'memory_state', available: true, enabled: this.memoryEnabled })
+      this.send({ type: 'memory_items', items: this.memoryEnabled ? this.savedMemories : [] })
+      return
+    }
+    if (message.type === 'memory_settings') {
+      if (typeof message.enabled === 'boolean') this.memoryEnabled = message.enabled
+      this.send({ type: 'memory_state', available: true, enabled: this.memoryEnabled })
+      this.send({ type: 'memory_items', items: this.memoryEnabled ? this.savedMemories : [] })
+      this.log(`memory: ${this.memoryEnabled ? 'enabled' : 'disabled'}`)
+      return
+    }
+    if (message.type === 'memory_forget') {
+      if (!this.memoryEnabled) {
+        this.send({ type: 'memory_manage_result', operation: message.all === true ? 'forget_all' : 'forget_one', status: 'unavailable' })
+      } else if (message.all === true) {
+        const count = this.savedMemories.length
+        this.savedMemories.splice(0)
+        this.memoryEnabled = false
+        this.continuitySaved = null
+        try { localStorage.removeItem('otto-lab:continuity-task') } catch { /* ignored */ }
+        this.send({ type: 'memory_manage_result', operation: 'forget_all', status: 'forgotten', count })
+        this.send({ type: 'memory_state', available: false, enabled: false })
+      } else if (typeof message.record_id === 'string') {
+        const index = this.savedMemories.findIndex(item => item.id === message.record_id)
+        if (index >= 0) this.savedMemories.splice(index, 1)
+        this.send({ type: 'memory_manage_result', operation: 'forget_one', status: index >= 0 ? 'forgotten' : 'not_found', record_id: message.record_id })
+      }
+      this.send({ type: 'memory_items', items: this.memoryEnabled ? this.savedMemories : [] })
       return
     }
     if (message.type === 'cancel_task') {

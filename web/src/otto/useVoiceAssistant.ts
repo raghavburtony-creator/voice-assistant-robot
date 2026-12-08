@@ -22,7 +22,7 @@ import { toEnvironmentalAttention } from './awareness/environmental'
 import type { OttoEvent } from './awareness/events'
 import {
   parseServerMessage, toAssistantAction,
-  type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus,
+  type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult,
 } from './messages'
 import { isRuntimeId } from './runtimeId'
 
@@ -201,6 +201,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const [endedMessage, setEndedMessage] = useState('')
   const [actions, setActions] = useState<ActionRecord[]>([])
   const [memoryProposals, setMemoryProposals] = useState<MemoryProposalEntry[]>([])
+  const [memoryAvailable, setMemoryAvailable] = useState(false)
+  const [memoryEnabled, setMemoryEnabledState] = useState(false)
+  const [memoryItems, setMemoryItems] = useState<MemoryItem[]>([])
+  const [memoryManageResult, setMemoryManageResult] = useState<MemoryManageResult | null>(null)
   const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTask[]>([])
   const [micMuted, setMicMuted] = useState(false)
   const [micSilent, setMicSilent] = useState(false)
@@ -391,6 +395,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     sharingGeneration.current += 1
     lastFrameAt.current = null
     setBackgroundTasks([])  // the server ends its tasks with the session (the engine is closed), so none is left to stop
+    setMemoryAvailable(false)
+    setMemoryEnabledState(false)
+    setMemoryItems([])
+    setMemoryManageResult(null)
     const ws = socket.current
     socket.current = null
     if (ws) {
@@ -554,6 +562,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
               clearTimer(wakeTimer)
               setWaking(false)
               forwardContext(ws)
+              ws.send(JSON.stringify({ type: 'memory_list' }))
               setStatus('listening')
               const limit = message.limitSeconds ?? DEFAULT_LIMIT_SECONDS
               limitTimer.current = window.setTimeout(() => { limitTimer.current = undefined; setLimitWarning(true) },
@@ -604,6 +613,21 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             break
           case 'memory_result':
             setMemoryProposals(current => applyMemoryResult(current, message.request_id, message.status))
+            break
+          case 'memory_state':
+            setMemoryAvailable(message.available)
+            setMemoryEnabledState(message.enabled)
+            if (!message.enabled) setMemoryItems([])
+            break
+          case 'memory_items':
+            setMemoryItems(message.items)
+            break
+          case 'memory_manage_result':
+            setMemoryManageResult(message)
+            // Visitor reset (D-34): once the server has forgotten everything, drop the owner cookie so the next session is a fresh owner.
+            if (message.operation === 'forget_all' && message.status === 'forgotten' && typeof fetch === 'function') {
+              void fetch(`${apiBase()}/api/v1/voice/owner`, { method: 'DELETE', credentials: 'include' }).catch(() => undefined)
+            }
             break
           case 'action':
             {
@@ -779,6 +803,40 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     return true
   }, [])
 
+  /** Toggle owner-scoped memory for this live session. Disabling stops reads/writes but does not delete records. */
+  const setMemoryEnabled = useCallback((enabled: boolean) => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN || typeof enabled !== 'boolean') return false
+    ws.send(JSON.stringify({ type: 'memory_settings', enabled }))
+    setMemoryManageResult(null)
+    return true
+  }, [])
+
+  /** Refresh the panel's owner-scoped memory list. */
+  const refreshMemory = useCallback(() => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN) return false
+    ws.send(JSON.stringify({ type: 'memory_list' }))
+    return true
+  }, [])
+
+  /** Delete one record from an explicit visitor action in the memory panel. */
+  const forgetMemory = useCallback((recordId: string) => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN || !/^[0-9a-f-]{36}$/.test(recordId)) return false
+    ws.send(JSON.stringify({ type: 'memory_forget', record_id: recordId }))
+    setMemoryManageResult(null)
+    return true
+  }, [])
+
+  /** Delete all current records, their never-relearn exclusions and saved continuity. The server then ends the session. */
+  const forgetAllMemories = useCallback(() => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN) return false
+    ws.send(JSON.stringify({ type: 'memory_forget', all: true }))
+    setMemoryManageResult(null)
+    return true
+  }, [])
   /** Tells the server a share started (camera or screen) or stopped (null). Only while a conversation is open (D-21). */
   const sendCapture = useCallback((source: CaptureSource | null) => {
     const ws = socket.current
@@ -827,8 +885,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
 
   return {
     mouth, speech, interrupt, interruptions,
-    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, backgroundTasks, micMuted, micSilent, micNote, micReady, levelRef,
+    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking,
-    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, stopBackgroundTask, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
+    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
   }
 }
