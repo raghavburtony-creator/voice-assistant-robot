@@ -33,4 +33,4 @@ The existing architecture records a current adapter limitation: `LiveSession.eve
 - Protocol source: [server/app/voice/route.py](../../server/app/voice/route.py) docstring.
 - Server bridge: [server/app/voice/bridge.py](../../server/app/voice/bridge.py).
 - Browser schema: [web/src/otto/messages.ts](../../web/src/otto/messages.ts).
-- See the [risk register](risks.md) and [Q-01](../decisions/voice-and-sessions.md#q-01).
+- See the [risk register](risks.md) and [Q-01](../decisions/voice-and-sessions.md).

@@ -14,7 +14,7 @@
 
 The implemented state vocabulary is `created`, `queued`, `running`, `waiting`, `verifying`, `completed`, `failed` and `cancelled`. Allowed transitions are defined in `TRANSITIONS`; terminal states are completed, failed and cancelled. The engine has explicit bounds for active/running/kept/submitted work, retries, timeout and priority. Verification must return exactly `True` for a task to be completed; failed verification is failure, not success.
 
-**Boundary:** this is an in-session engine, not the durable, restart-recovering task system described by [D-35](../decisions/memory-and-privacy.md#d-35). Roadmap issues record the separately consented persistence and delivery slices; see [A11](plan.md).
+**Boundary:** this is an in-session engine, not the durable, restart-recovering task system described by [D-35](../decisions/memory-and-privacy.md). Roadmap issues record the separately consented persistence and delivery slices; see [A11](plan.md).
 
 ## Extension and MCP lifecycle
 
