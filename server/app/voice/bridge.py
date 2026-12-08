@@ -238,6 +238,7 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
             model=keyed_model(settings.gemini_live_model),
             instruction=instruction,
             tools=list(registry.adk_tools()),
+            before_tool_callback=registry.before_tool_callback,
         )
         runner = Runner(app_name=APP_ID, agent=agent, session_service=service)
         session = await service.create_session(
