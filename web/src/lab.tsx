@@ -621,7 +621,7 @@ function VadLab() {
       stream = dest.stream
       cleanup = () => osc.stop()
     } else {
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { add('microphone refused'); void context.close(); return }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { ...MIC_REQUEST } }) } catch { add('microphone refused'); void context.close(); return }
       if (mine !== token.current) { stream.getTracks().forEach(t => t.stop()); void context.close(); return }
       cleanup = () => stream.getTracks().forEach(t => t.stop())
     }
