@@ -14,6 +14,7 @@ You keep the **Otto voice kit**'s docs true to the code, and loadable in small p
 - `docs/decisions.md`: `D-` decisions and `Q-` open questions. It wins over every other doc.
 - `CLAUDE.md`: the entry point, the rules, the checks, the layout and the documentation map. `AGENTS.md` only points to it; never add rules there.
 - `server/CLAUDE.md` and `web/CLAUDE.md`: each area's module map, flows and tests. When a module is added, moved or renamed, update its row.
+- `map/`: the system map (see `map/AGENTS.md`). When code a card cites moves, changes or is removed, fix the card's `path:line` citations, links and `Hits`, re-run `python3 -I map/_tools/index.py` for that folder, and set the card's `verified:` and `commit:`. A new module gets a card, or a row in its cluster card's description.
 
 ## Rules
 
@@ -27,6 +28,7 @@ Work on your own. Don't ask for permission. Make the edits, check them, and repo
 
 ## Check before you finish
 
+- `python3 -I map/_tools/links.py` reports 0 broken (CI runs it too).
 - Every relative Markdown link and `#anchor` resolves. Write a small script that walks `*.md` (outside `.git` and `node_modules`) and checks files and heading slugs.
 - Every path cited in backticks in `CLAUDE.md`, `docs/` and `.claude/` exists: `git ls-files` plus a grep.
 - Every README section named in the routing table exists as a heading.
