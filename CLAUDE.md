@@ -72,6 +72,7 @@ How the documentation folders relate. The order in "Which doc wins" settles any 
 | `.github/` | Issue templates, the PR template, labels, milestones, CI | Templates use only defined labels (checked by `test_docs.py`). |
 | `.claude/agents/`, `.claude/skills/` | The agents and the `/otto-*` skills | Follow this file; a skill never overrides it. |
 | `.mcp.json` | The jCodeMunch code index | See "Navigating the code". |
+| [map/](map/AGENTS.md) | The system map: one card per object and process, clustered, with change-impact routing | Points at the code and docs, never restates them; the code wins. Stub cards until filled. |
 
 ### Architecture at a glance
 

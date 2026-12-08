@@ -61,6 +61,7 @@ Find the task's row. Read the decisions it names, then the README sections and f
 | File or triage an issue: templates, labels, milestones, the issue-to-PR workflow | D-19 | | `/otto-ticket` (`.claude/skills/otto-ticket/SKILL.md`), `CLAUDE.md` ("Tickets"), [CONTRIBUTING.md](../CONTRIBUTING.md), `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/labels.json`, `.github/milestones.json`, `.github/workflows/sync-labels.yml`, `server/tests/test_docs.py` |
 | Implement an issue in ChatGPT (the brief out, the diff back) | D-19 | | `/otto-handoff` (`.claude/skills/otto-handoff/SKILL.md`), `CLAUDE.md` ("Working with ChatGPT"), `.github/pull_request_template.md` |
 | Find code, callers or what a change breaks (the code index) | | | `CLAUDE.md` ("Navigating the code"), `.mcp.json` |
+| Find what an object is, how a process runs, or what a change hits (the system map) | | | [map/AGENTS.md](../map/AGENTS.md), then `map/objects/<cluster>/_index.md`, `map/effects/CONTEXT.md` |
 | Change the agent setup: CLAUDE.md files, agents, skills, MCP servers, permissions | D-19 | | `CLAUDE.md`, `AGENTS.md` (pointer only), `server/CLAUDE.md`, `web/CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json`, `.mcp.json` |
 
 ## Editing rules
