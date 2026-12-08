@@ -54,4 +54,4 @@ Every write is a visitor decision and every record belongs to one hashed owner. 
 ## See
 
 - Source: [`server/app/voice/memory_service.py`](../../../server/app/voice/memory_service.py)
-- Decision: D-26 in [`docs/decisions.md`](../../../docs/decisions.md)
+- Decision: D-26 in [`docs/decisions/README.md`](../../../docs/decisions/README.md)

@@ -24,7 +24,7 @@ The slice turned recognised signs into text only after the visitor confirmed or 
 - Capture caps: [`web/src/otto/sign/sign.ts:38`](../../../web/src/otto/sign/sign.ts), [`web/src/otto/sign/sign.ts:81`](../../../web/src/otto/sign/sign.ts).
 - `SignRecognitionGate` validates every adapter update: [`web/src/otto/signRecognition.ts:14`](../../../web/src/otto/signRecognition.ts).
 - Hook and panel: [`web/src/otto/sign/useSign.ts`](../../../web/src/otto/sign/useSign.ts), [`web/src/otto/sign/SignInput.tsx`](../../../web/src/otto/sign/SignInput.tsx); mounted at [`web/src/otto/VoiceAssistant.tsx:244`](../../../web/src/otto/VoiceAssistant.tsx); fake adapter for the lab: [`web/src/lab/fakeSignRecognizer.ts`](../../../web/src/lab/fakeSignRecognizer.ts).
-- Status in docs: [`docs/decisions.md:383`](../../../docs/decisions.md).
+- Status in docs: [`docs/decisions/README.md:383`](../../../docs/decisions/README.md).
 
 ## Connected to
 

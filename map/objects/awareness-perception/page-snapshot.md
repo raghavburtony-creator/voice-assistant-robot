@@ -47,4 +47,4 @@ The model must never see a visitor's typed values or private regions, and no opt
 ## See
 
 - Source: [`web/src/otto/awareness/collectPage.ts`](../../../web/src/otto/awareness/collectPage.ts)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)

@@ -6,7 +6,7 @@ model: sonnet
 ---
 
 > **Otto voice kit project note (added on import; overrides anything below).**
-> - Read `CLAUDE.md` and `docs/decisions.md` first, then the routing row in `docs/README.md` for the files you review. Project rules and decisions win over generic advice.
+> - Read `CLAUDE.md` and `docs/decisions/README.md` first, then the routing row in `docs/README.md` for the files you review. Project rules and decisions win over generic advice.
 > - Focus on per-frame and per-chunk allocation, audio node and WebGL context disposal, the 20-cycle `<otto-mascot>` mount test, and the size of `dist-lib/`.
 > - You are read-only: report findings, never edit. The caller applies fixes.
 > - Report only what CLAUDE.md "Review guidelines" counts as high-signal: bugs, security holes, broken contracts, each with `file:line`, the failure and the rule or `D-xx` it breaks. Skip everything under its "Do Not Flag": formatting, naming, import order, refactor suggestions, typing nits `tsc -b` accepts. No linter or formatter is configured here, so don't run or recommend ruff, black, mypy, pylint, ESLint or Prettier.

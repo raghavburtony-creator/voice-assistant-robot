@@ -1,4 +1,4 @@
-// The kit's layers (docs/decisions.md D-13). Fails when an import crosses a layer the wrong way.
+// The kit's layers (docs/decisions/README.md D-13). Fails when an import crosses a layer the wrong way.
 //   core   pure rules and data: no React, no packages, no browser globals, no app config; imports only core
 //   shell  everything else in otto/: adapters (Web Audio, WebSocket, storage, speech) and React; may read otto.config.ts
 //   app    otto.config.ts, App.tsx, the lab: may import the kit; the kit never imports them, except shell -> otto.config.ts

@@ -14,7 +14,7 @@ Use `gh` where it works (a local checkout). In a cloud session there is no `gh`:
 1. `gh pr view <n> --json number,title,body,author,baseRefName,headRefName,files,additions,deletions,commits,reviews,statusCheckRollup`
 2. `gh pr diff <n>`
 3. `gh pr checks <n>`, if there are checks.
-4. Read `CLAUDE.md` and `docs/decisions.md`. For the areas the changed files touch, read the routing rows in `docs/README.md` and the files they name.
+4. Read `CLAUDE.md` and `docs/decisions/README.md`. For the areas the changed files touch, read the routing rows in `docs/README.md` and the files they name.
 
 ## Review against
 

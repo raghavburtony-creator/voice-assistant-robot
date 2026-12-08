@@ -22,7 +22,7 @@ Load only the rows a task needs. Each row names the decisions, the README sectio
 - Precedence line and archived work: [`docs/README.md:3`](../../../docs/README.md), [`docs/README.md:5`](../../../docs/README.md).
 - The table: [`docs/README.md:11`](../../../docs/README.md).
 - Editing rules for the table: [`docs/README.md:67`](../../../docs/README.md).
-- Rows are updated in the same change as a behaviour change: [`docs/decisions.md:14`](../../../docs/decisions.md).
+- Rows are updated in the same change as a behaviour change: [`docs/decisions/README.md:14`](../../../docs/decisions/README.md).
 - Linked from the agent rules: [`CLAUDE.md:57`](../../../CLAUDE.md).
 
 ## Connected to

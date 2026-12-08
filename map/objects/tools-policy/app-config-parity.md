@@ -47,4 +47,4 @@ ADK needs static `Literal`s for the model's enums and the browser needs its own 
 ## See
 
 - Source: [`server/app/voice/app_config.py`](../../../server/app/voice/app_config.py)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)

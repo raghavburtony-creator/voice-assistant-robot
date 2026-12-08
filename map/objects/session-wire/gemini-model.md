@@ -45,4 +45,4 @@ ADK's `Gemini` has no key field and otherwise reads environment variables. The k
 ## See
 
 - Source: [`server/app/voice/model.py`](../../../server/app/voice/model.py)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)

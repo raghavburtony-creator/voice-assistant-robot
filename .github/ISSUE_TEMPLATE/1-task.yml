@@ -44,7 +44,7 @@ body:
       label: Read first
       description: The decisions (D-xx, Q-xx) and the docs/README.md routing-table row for this work.
       placeholder: |
-        - docs/decisions.md: D-02, D-16
+        - docs/decisions/README.md: D-02, D-16
         - docs/README.md row: "Guidance by voice"
     validations:
       required: true

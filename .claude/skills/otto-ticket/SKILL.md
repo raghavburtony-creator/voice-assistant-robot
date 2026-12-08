@@ -15,13 +15,13 @@ Repo: `raghavburtony-creator/voice-assistant-robot`. In a cloud session, use the
 - **Kind.** Pick one template from `.github/ISSUE_TEMPLATE/`:
   - **Task** (`1-task.yml`): one PR's worth.
   - **Epic** (`2-epic.yml`): a capability made of several Tasks; no code of its own.
-  - **Architecture question** (`3-question.yml`): answers a `Q-xx` in `docs/decisions.md`.
+  - **Architecture question** (`3-question.yml`): answers a `Q-xx` in its owning `docs/decisions/<topic>.md` file and updates the global `docs/decisions/README.md` index.
 
   A request too big for one PR becomes an Epic plus its Tasks.
 - **Duplicates.** Search open and closed issues for the keywords. If one exists, say so and propose updating or linking it instead.
 - **Relations.** Find what this ticket blocks, what blocks it, and its parent Epic. Check each named issue exists and note its state.
-- **Rules.** Find the task's row in the `docs/README.md` routing table and the `D-xx` / `Q-xx` it names. If the work depends on an open `Q-xx`, the ticket gets `status: needs-decision`: the owner answers it, not an agent (D-19).
-- **Title.** Follow the repo's convention: `<AREA>-<NN>: <imperative summary>`, e.g. `ENV-02: announce environmental attention to screen readers`. Take the next free number for that prefix from the existing titles. A question is titled `Q-<nn>: …`, using the next free number from the "Next free" line in `docs/decisions.md`.
+- **Rules.** Find the task's row in the `docs/README.md` routing table and the decision topic file(s) containing each `D-xx` / `Q-xx` it names. If the work depends on an open `Q-xx`, the ticket gets `status: needs-decision`: the owner answers it, not an agent (D-19).
+- **Title.** Follow the repo's convention: `<AREA>-<NN>: <imperative summary>`, e.g. `ENV-02: announce environmental attention to screen readers`. Take the next free number for that prefix from the existing titles. A question is titled `Q-<nn>: …`, using the next free number from the "Next free" line in `docs/decisions/README.md`.
 - **Labels.** Use only names from `.github/labels.json`:
   - exactly one `type:`;
   - exactly one `priority:`;

@@ -49,4 +49,4 @@ The browser must never hold the Gemini key. The bridge accepts a proxy to a back
 ## See
 
 - Source: [`web/src/otto/gemini/bridge.ts`](../../../web/src/otto/gemini/bridge.ts)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)

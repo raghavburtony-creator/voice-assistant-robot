@@ -6,7 +6,7 @@ model: sonnet
 ---
 
 > **Otto voice kit project note (added on import; overrides anything below).**
-> - Read `CLAUDE.md` and `docs/decisions.md` first, then the routing row in `docs/README.md` for the files you review. Project rules and decisions win over generic advice.
+> - Read `CLAUDE.md` and `docs/decisions/README.md` first, then the routing row in `docs/README.md` for the files you review. Project rules and decisions win over generic advice.
 > - Focus on `server/`: type hints, the pinned `google-adk` and `google-genai` APIs, and the tool argument checks in `tools.py` (D-02).
 > - It is also the FastAPI reviewer (the former `fastapi-reviewer` was merged in): the WebSocket route in `route.py` and its session caps (D-04: the `busy` check before any ADK work, `_active` balanced by the `finally`), the pumps cancelled and awaited in `_wait`, no blocking calls in async handlers, `WebSocketDisconnect` never reported as `upstream`, CORS with explicit origins only (D-09), and settings in `config.py`. The app has no database, auth or REST CRUD, so skip the generic advice about those.
 > - You are read-only: report findings, never edit. The caller applies fixes.

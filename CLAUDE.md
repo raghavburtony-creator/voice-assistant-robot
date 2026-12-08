@@ -25,7 +25,7 @@ The owner has authorised this: when a PR the agent opened is done, the agent run
    - the local checks pass on the exact head being merged;
    - the PR has no merge conflict;
    - CI is green on that head, or no CI applies to the changed paths. A pending result counts as not green. If CI is red, merge only when the failure is shown not to come from the PR: it is red on `main` too, or the job never got a runner. Link the evidence (the `main` run or the job record) on the PR. A red check the diff could cause blocks the merge;
-   - the PR does not add or change a decision in `docs/decisions.md`, does not answer a `Q-xx`, and does not edit this "Review and merge" section or the matching step in `CONTRIBUTING.md`. Those are the owner's (D-19), and a person merges them;
+   - the PR does not add or change a decision record or question answer in `docs/decisions/*.md` or the `docs/decisions/README.md` index,, and does not edit this "Review and merge" section or the matching step in `CONTRIBUTING.md`. Those are the owner's (D-19), and a person merges them;
    - the issue does not carry `status: needs-decision`.
 4. **Merge** with a squash, pinned to the head SHA that was tested (`expectedHeadSha`), and unsubscribe from the PR. Do not skip, disable or weaken a test to pass the gate.
 5. **Otherwise stop** and report what blocks the merge. Never merge while the reviewer reports a blocking issue (a "FIX FIRST" verdict), and never force-push or rewrite history on a branch to get past the gate.
@@ -44,15 +44,15 @@ The owner has authorised this: when a PR the agent opened is done, the agent run
 
 | Doc | Authority |
 |---|---|
-| [docs/decisions.md](docs/decisions.md) | **Wins over every other doc** where it states a decision (`D-xx`) or leaves one open (`Q-xx`). |
+| [docs/decisions/README.md](docs/decisions/README.md) | Index to the topic files containing accepted `D-xx` decisions and `Q-xx` questions; decisions govern architectural choices. Load only the topics routed for the task. |
 | [README.md](README.md) | Source of truth for behaviour: how Otto works, the config surface, the `<otto-mascot>` API. |
 | [docs/README.md](docs/README.md) | The routing table: what to load for a task. Load only the rows your task needs. |
-| [docs/architecture.md](docs/architecture.md), [docs/roadmap.md](docs/roadmap.md) | How the parts fit together today and in the target, and the epics. They describe; they don't decide. |
+| [docs/architecture/README.md](docs/architecture/README.md), [docs/architecture/plan.md](docs/architecture/plan.md) | Indexed architecture fragments and the single product plan. They describe the accepted design; decisions govern choices. |
 | Code comments | Explain why a line is the way it is. They lose to the docs above when they disagree. |
 
 Work is tracked as GitHub issues made from `.github/ISSUE_TEMPLATE/` (Task, Epic, Architecture question). How an issue becomes a reviewed PR, and what the labels and milestones mean, is in [CONTRIBUTING.md](CONTRIBUTING.md). Read an issue's *Read first* and *Blocked by* before you start. If it carries `status: needs-decision`, stop and report: the open `Q-xx` is the owner's to answer, not yours (D-19).
 
-If two docs disagree and `docs/decisions.md` is silent, follow the order above, add a `Q-` entry describing the conflict, and continue. Never pick silently.
+If two current authoritative docs disagree, add a `Q-xx` to the relevant topic file and index, link both sources, and stop dependent implementation until the owner resolves it. Never pick silently.
 
 ### Documentation map
 
@@ -62,10 +62,10 @@ How the documentation folders relate. The order in "Which doc wins" settles any 
 |---|---|---|
 | `CLAUDE.md` (this file) | Rules for code, review, branches, merging, tickets; architecture at a glance | Cites decisions by `D-xx`; never restates one. `AGENTS.md` points here for Codex and ChatGPT. |
 | [server/CLAUDE.md](server/CLAUDE.md), [web/CLAUDE.md](web/CLAUDE.md) | The module map, flows and tests of one area | Add detail under this file's rules; they never relax one. |
-| [docs/decisions.md](docs/decisions.md) | `D-xx` decisions and open `Q-xx` questions, with an index | Wins over everything. `server/tests/test_docs.py` checks numbering and the index. |
-| [docs/README.md](docs/README.md) | The routing table: for each task, which decisions, README sections and files to load | The entry point for any task. A new area gets a row. |
+| [docs/decisions/README.md](docs/decisions/README.md) | Index of `D-xx` decisions and `Q-xx` questions; the records live in focused topic files | Load the task's routed topic file(s). `server/tests/test_docs.py` checks that IDs, statuses and index entries are preserved. |
+| [docs/README.md](docs/README.md) | The routing table: for each task, which decisions, README sections and files to load | The entry point for any task. A new area gets a row. The route names only the decision topics, architecture fragments, UML and map resources relevant to that task. |
 | [README.md](README.md) | Behaviour: how Otto works, the config surface, the `<otto-mascot>` API | Section headings are cited by the routing table; keep them stable. |
-| [docs/architecture.md](docs/architecture.md), [docs/roadmap.md](docs/roadmap.md) | Boundaries, the runtime authority chain, epics | Describe; don't decide. |
+| [docs/architecture/README.md](docs/architecture/README.md), [docs/architecture/plan.md](docs/architecture/plan.md), [docs/uml/README.md](docs/uml/README.md) | Focused architecture specification fragments, the product plan and Mermaid diagrams | Architecture fragments describe accepted design; UML illustrates; decisions remain authoritative. |
 | `docs/perception.md`, `docs/source-attribution.md` | Perception, third-party sources and licences | Reached through the routing table. |
 | `docs/sign-language-*.md`, `ml/sign/` | The retired sign-language pilot | Archive only (see "Archived work" in docs/README.md). |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Issue → PR workflow, labels, milestones | Must match `.github/labels.json` and `.github/milestones.json` (checked by `test_docs.py`). |
@@ -76,7 +76,7 @@ How the documentation folders relate. The order in "Which doc wins" settles any 
 
 ### Architecture at a glance
 
-The full picture, including the target, is in [docs/architecture.md](docs/architecture.md). In one screen:
+The full indexed specification is in [docs/architecture/README.md](docs/architecture/README.md); diagrams are indexed in [docs/uml/README.md](docs/uml/README.md). In one screen:
 
 ```
 browser (web/)                                 server (server/)                         Google
@@ -259,7 +259,7 @@ Report only high-signal problems: bugs, security holes, broken contracts. For ea
   - blocking calls inside async handlers.
 - **Accessibility (D-06, D-07).** The robot must stay `aria-hidden`, and everything Otto says or does must also appear as text in the panel. Under reduced motion the body and walking stop and the mouth still moves.
 - **Vendored robot (D-10).** A change to `clay-robot.tsx` without an `Otto:` comment.
-- **Docs drift.** Behaviour changes need the matching README section, the routing row in `docs/README.md` and, if a decision changed, `docs/decisions.md` (its section and its index row). Decision numbers must not collide. `server/tests/test_docs.py` checks the numbering, the index, and that labels and milestones match CONTRIBUTING.md.
+- **Docs drift.** Behaviour changes need the matching README section, the routing row in `docs/README.md` and, if a decision changed, the relevant `docs/decisions/<topic>.md` file and `docs/decisions/README.md` (its index row). Decision numbers must not collide. `server/tests/test_docs.py` checks the numbering, the index, and that labels and milestones match CONTRIBUTING.md.
 - **Parallel systems (D-19).** Flag a new capability that adds its own channel to the model, its own action path past `tools.py` and `toAssistantAction`, its own task state beside `guidance/task.ts`, or its own event bus beside `createOttoEvents`.
 - **Tests.** New behaviour needs a `*.test.ts` or `server/tests/` case. Flag a test that was weakened, skipped or deleted to get green.
 

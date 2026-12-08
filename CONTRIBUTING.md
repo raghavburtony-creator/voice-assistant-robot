@@ -1,15 +1,15 @@
 # Contributing
 
-How a piece of work moves from an issue to a merged pull request. The code rules are in [CLAUDE.md](CLAUDE.md), the decisions in [docs/decisions.md](docs/decisions.md), and the plan in [docs/roadmap.md](docs/roadmap.md).
+How a piece of work moves from an issue to a merged pull request. The code rules are in [CLAUDE.md](CLAUDE.md), the decisions in [docs/decisions/README.md](docs/decisions/README.md), and the plan in [docs/architecture/plan.md](docs/architecture/plan.md).
 
 ## From issue to merged PR
 
 1. **Define.** Open the issue with a template: **Task** (one PR's worth), **Epic** (a capability), or **Architecture question** (investigates a `Q-xx`). Fill every section. Under *Read first*, name the decisions and the [docs/README.md](docs/README.md) routing-table row. Add one `type:`, one `priority:` and one `difficulty:` label, the `area:` labels it touches, and a milestone if it is scheduled. Claude sessions draft issues with `/otto-ticket` and create one only after the owner approves the exact draft (CLAUDE.md, "Tickets").
-2. **Check dependencies.** Read *Blocked by*. If a blocking issue is open, the issue gets `status: blocked` and waits. If it depends on an open `Q-xx`, it gets `status: needs-decision` and waits for that question, and no one picks an answer in code. If you find a new conflict or an unknown while working, add a `Q-` row to `docs/decisions.md` and say so in the issue.
+2. **Check dependencies.** Read *Blocked by*. If a blocking issue is open, the issue gets `status: blocked` and waits. If it depends on an open `Q-xx`, it gets `status: needs-decision` and waits for that question, and no one picks an answer in code. If you find a new conflict or an unknown while working, add a `Q-xx` row to the relevant `docs/decisions/` topic file and its index, and say so in the issue.
 3. **Inspect the repository.** Load the routing-table row and the decisions it names, then the code they point to. Check that the issue still matches the code. If it doesn't, comment on the issue before you write code.
 4. **Implement** on a dedicated feature branch, in a worktree where that helps (CLAUDE.md, "Branch and Workspace Workflow"), one issue per branch. Implementing in ChatGPT? Use `/otto-handoff <n>` to build the brief and `/otto-handoff <n> --return` to apply and check the answer (CLAUDE.md, "Working with ChatGPT"). Keep to *Scope*. Mark an unavoidable guess with `ASSUMPTION:`.
 5. **Test.** New behaviour gets a test (`server/tests/` or a `*.test.ts`). Run every check in CLAUDE.md, "Build, Test & Lint Commands", and say in the PR which ones you couldn't run.
-6. **Update docs** in the same PR: the README section for any behaviour change, the routing row for a new area, and `docs/decisions.md` for a new or changed decision (with its index row). `/otto-docs-sync` helps here.
+6. **Update docs** in the same PR: the README section for any behaviour change, the routing row for a new area, and the relevant `docs/decisions/` topic file and `docs/decisions/README.md` index for a new or changed decision. `/otto-docs-sync` helps here.
 7. **Open the PR** against `main` and fill in the PR template (`.github/pull_request_template.md`): `Closes #n`, each *Done when* item with how it was checked, and the real check results. Mention any decision it changes in the title.
 8. **Review and merge.** `/otto-pr-review <n>` checks a PR against CLAUDE.md, "Review guidelines", and `/watch-pr` follows the Codex review. For a PR an agent opened for the owner, the agent runs `otto-code-reviewer` and squash-merges it into `main` itself when the gate in CLAUDE.md, "Review and merge", holds. Anyone else's PR, and any PR that adds or changes a decision, answers a `Q-xx` or edits that gate, is merged by a person. Agents do not submit GitHub approvals.
 
@@ -28,7 +28,7 @@ Every issue has one `type:`, one `priority:` and, unless it is an epic, one `dif
 | `type: bug` | Behaviour that breaks the README or a decision. |
 | `type: docs` | Docs only: README, docs/, CLAUDE.md. |
 | `type: chore` | Tooling, tests, CI or refactoring with no change in behaviour. |
-| `type: question` | An investigation that answers a Q-xx in docs/decisions.md. |
+| `type: question` | An investigation that answers a Q-xx in docs/decisions/README.md. |
 | `priority: p0` | A security, privacy or cost rule is broken (D-01, D-04, D-09, D-17). Drop other work. |
 | `priority: p1` | Blocks the current milestone. |
 | `priority: p2` | Planned for the current or next milestone. |
@@ -37,7 +37,7 @@ Every issue has one `type:`, one `priority:` and, unless it is an epic, one `dif
 | `difficulty: intermediate` | Crosses one boundary: both ends of the protocol, or core and shell. |
 | `difficulty: advanced` | Several areas, or an open question nearby. Read the decisions first. |
 | `status: blocked` | Waits on another issue, named under Blocked by. |
-| `status: needs-decision` | Waits on a Q-xx in docs/decisions.md. Don't pick an answer in code. |
+| `status: needs-decision` | Waits on a Q-xx in docs/decisions/README.md. Don't pick an answer in code. |
 | `area: server` | server/: route, bridge, tools, config. |
 | `area: kit` | web/src/otto/: guidance, awareness, context, the panel. |
 | `area: voice` | Live audio, playback, barge-in, wake word, sound. |

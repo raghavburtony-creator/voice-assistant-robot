@@ -1,6 +1,6 @@
 # Roadmap
 
-Otto's product epics, how they depend on each other, and what is filed for the first one. The GitHub issues are the source of truth for scope and progress. This page is the map. How each capability attaches to the existing code is in [architecture.md](architecture.md#target-an-embodied-accessible-assistant-that-keeps-track-of-the-task).
+Otto's product epics, how they depend on each other, and what is filed for the first one. The GitHub issues are the source of truth for scope and progress. This page is the map. How each capability attaches to the existing code is in [overview.md](overview.md#target-an-embodied-accessible-assistant-that-keeps-track-of-the-task).
 
 ## Epics
 
@@ -60,7 +60,7 @@ Q-03 is answered by D-26. The implementation starts with a narrow cross-session 
 
 E4 and its unresolved product question Q-09 were retired on 2026-11-27 after the project focus shifted to hand-gesture navigation. No language-specific recognizer, dataset expansion or sign-language release is planned. This is a roadmap retirement, not deletion of completed work or source history.
 
-- [E4 epic #10](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/10) and [Q-09 #91](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/91) are closed as not planned; Q-09 is marked dropped in [decisions.md](decisions.md).
+- [E4 epic #10](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/10) and [Q-09 #91](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/91) are closed as not planned; Q-09 is marked dropped in [../decisions/README.md](../decisions/README.md).
 - Completed records remain for reference: [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123).
 - D-29 and the sign adapter/ML source remain as historical material, not an active product commitment. Any future revival needs a new roadmap issue and renewed privacy, rights and community review.
 
@@ -73,7 +73,7 @@ D-30 answers Q-10. Environmental observations may propose only a bounded `attent
 | **ENV-01** ([#98](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/98)) | Add a provider-neutral, typed environmental proposal contract and deterministic adapter; validate session/camera lifecycle generations, allow-listed topics, rate and duplicates on server and browser; map accepted proposals to the existing `attention` event | none | D-02, D-18, D-19, D-21, D-22, D-30 |
 ## Memory and durable work
 
-How it maps onto the code: [architecture.md](architecture.md#target-memory-and-durable-work-on-the-web). One ADK agent stays the only decision-maker (D-22). Web-only since D-32; the desktop slices were dropped.
+How it maps onto the code: [overview.md](overview.md#target-memory-and-durable-work-on-the-web). One ADK agent stays the only decision-maker (D-22). Web-only since D-32; the desktop slices were dropped.
 
 ### 0.6 Personal memory (contract: D-34)
 

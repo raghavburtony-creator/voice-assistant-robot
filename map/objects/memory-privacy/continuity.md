@@ -51,4 +51,4 @@ The identity is never taken from a browser message, page context or the model. A
 ## See
 
 - Source: [`server/app/voice/continuity.py`](../../../server/app/voice/continuity.py)
-- Decision: D-34 in [`docs/decisions.md`](../../../docs/decisions.md)
+- Decision: D-34 in [`docs/decisions/README.md`](../../../docs/decisions/README.md)

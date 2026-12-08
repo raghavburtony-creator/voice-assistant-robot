@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        An epic lists its tasks as sub-issues. Break it down one slice at a time: file tasks for the next slice only, once its prerequisites and open questions are known. See [docs/roadmap.md](../blob/main/docs/roadmap.md) and [docs/architecture.md](../blob/main/docs/architecture.md).
+        An epic lists its tasks as sub-issues. Break it down one slice at a time: file tasks for the next slice only, once its prerequisites and open questions are known. See [docs/architecture/plan.md](../blob/main/docs/architecture/plan.md) and [docs/architecture/README.md](../blob/main/docs/architecture/README.md).
   - type: textarea
     id: why
     attributes:
@@ -17,7 +17,7 @@ body:
     id: scope
     attributes:
       label: Scope
-      description: The capability, and which existing parts it builds on (docs/architecture.md, "Target").
+      description: The capability, and which existing parts it builds on (docs/architecture/README.md, "Target").
     validations:
       required: true
   - type: textarea

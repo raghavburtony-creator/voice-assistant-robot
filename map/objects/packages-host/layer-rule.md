@@ -46,4 +46,4 @@ Pure rules stay testable and shippable alone: a core file imports only core, use
 ## See
 
 - Source: [`web/src/otto/layers.test.ts`](../../../web/src/otto/layers.test.ts)
-- [`docs/decisions.md`](../../../docs/decisions.md)
+- [`docs/decisions/README.md`](../../../docs/decisions/README.md)
