@@ -19,7 +19,7 @@ from typing import Iterator
 
 SESSION_PREFIX = "session:"
 #: Every table with `owner_key` and `expires_at` columns. A later PR adds its tables here (one line).
-OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs")
+OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs", "task_submits")
 
 _SESSION_OWNERS: dict[str, str] = {}
 _SESSION_OWNERS_LOCK = threading.Lock()
@@ -72,8 +72,9 @@ def purge_expired(db: sqlite3.Connection, now: float) -> int:
     for table in OWNER_TABLES:
         try:
             total += db.execute(f"DELETE FROM {table} WHERE expires_at IS NOT NULL AND expires_at <= ?", (int(now),)).rowcount
-        except sqlite3.OperationalError:  # a table whose store was never opened in this process
-            continue
+        except sqlite3.OperationalError as exc:
+            if "no such table" not in str(exc):  # only a table whose store was never opened in this process is skipped
+                raise
     return total
 
 
@@ -84,8 +85,9 @@ def forget_owner(db: sqlite3.Connection, key: str) -> dict[str, int]:
         for table in reversed(OWNER_TABLES):  # inputs before their tasks
             try:
                 counts[table] = db.execute(f"DELETE FROM {table} WHERE owner_key = ?", (key,)).rowcount
-            except sqlite3.OperationalError:
-                continue
+            except sqlite3.OperationalError as exc:
+                if "no such table" not in str(exc):
+                    raise
     return counts
 
 

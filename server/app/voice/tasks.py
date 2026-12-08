@@ -79,6 +79,8 @@ MAX_KEPT = 20
 MAX_SUBMITTED = 100
 SUBMITTED_WINDOW = 24 * 3600
 MAX_RETRIES = 2
+#: A task that keeps being interrupted (a crash loop) is failed after this many runs instead of re-run again.
+MAX_RERUNS = 5
 DEFAULT_TIMEOUT = 30.0
 MAX_TIMEOUT = 300.0
 MAX_BACKOFF = 10.0
@@ -379,6 +381,8 @@ class TaskEngine:
         if (info is None or priority not in RANK or not isinstance(spec, dict) or not set(spec) <= info.spec_keys
                 or (durable and self._store is None)):
             return Submission(rejected="invalid")
+        if durable and not self._store.has_consent(owner):  # switched off elsewhere (another tab): nothing may be written
+            return Submission(rejected="invalid")
         try:
             if len(json.dumps(spec)) > MAX_SPEC_BYTES:
                 return Submission(rejected="invalid")
@@ -389,6 +393,7 @@ class TaskEngine:
             return refused
         if durable:
             task_id = self._store.new_id()
+            self._store.note_submit(owner)
         else:
             self._count += 1
             task_id = f"task-{self._count}"
@@ -501,7 +506,14 @@ class TaskEngine:
         reason `interrupted`. A paused task stays paused. A no-op without a store."""
         if self._store is None or self._closed:
             return
+        consent: dict[str, bool] = {}
         for row in self._store.load_live():
+            owner = row["owner_key"]
+            if owner not in consent:
+                consent[owner] = self._store.has_consent(owner)
+            if not consent[owner]:  # the owner switched durable work off (or it lapsed): their rows go, nothing re-runs
+                self._store.delete_task(row["id"])
+                continue
             self._adopt(row)
         self._pump()
         if self._sweeper is None:
@@ -534,7 +546,7 @@ class TaskEngine:
             self._queue.append(record.id)
             return
         # interrupted: re-run it when that is safe, else fail it
-        if info is not None and info.resumable:
+        if info is not None and info.resumable and record.attempts < MAX_RERUNS:
             record.reason = None
             self._transition(record, "queued")
             self._queue.append(record.id)

@@ -49,7 +49,10 @@ class Jobs:
 
 
 def engine(path, jobs: Jobs, **kw) -> TaskEngine:
-    return TaskEngine(store=SQLiteTaskStore(str(path)), kinds={"job": jobs.kind}, **kw)
+    store = SQLiteTaskStore(str(path))
+    for key in (OWNER, OTHER):  # a durable submit needs the owner's consent row
+        store.enable_consent(key)
+    return TaskEngine(store=store, kinds={"job": jobs.kind}, **kw)
 
 
 def rows(path, sql="SELECT id, state, reason, result FROM tasks ORDER BY seq"):
@@ -235,6 +238,7 @@ def test_inputs_are_not_delivered_twice_and_an_untaken_one_comes_back_after_a_re
 
         kind = KindSpec(title="Inputs", build=build, spec_keys=frozenset(), card=True)
         a = TaskEngine(store=SQLiteTaskStore(str(path)), kinds={"in": kind})
+        a.store.enable_consent(OWNER)
         # Hold the task in the queue's first slot while inputs are added: pause it, add, resume.
         task_id = a.submit_kind(OWNER, "in", {}, durable=True).task_id
         a.pause(task_id, owner=OWNER)
@@ -299,8 +303,7 @@ def test_each_owner_has_its_own_caps_and_the_rolling_submit_limit_reads_the_stor
         # 100 in a rolling day: the store has the count, so a fresh engine on the same file still refuses
         store = eng.store
         for i in range(MAX_SUBMITTED):
-            store.save({"id": f"t-old{i}", "owner_key": OTHER, "kind": "job", "title": "T", "spec": {}, "state": "completed",
-                        "priority": "normal"})
+            store.note_submit(OTHER)
         fresh = engine(tmp_path / "w.sqlite3", jobs)
         return [s.rejected for s in a], [s.rejected for s in b], running, fresh.submit_kind(OTHER, "job", {"name": "z"}, durable=True).rejected
 
@@ -343,6 +346,7 @@ def test_the_sweeper_drops_expired_tasks_from_memory_and_the_store(tmp_path):
         jobs = Jobs()
         eng = TaskEngine(store=SQLiteTaskStore(str(tmp_path / "w.sqlite3"), clock=lambda: now[0]), kinds={"job": jobs.kind},
                          clock=lambda: now[0])
+        eng.store.enable_consent(OWNER)
         task_id = submit(eng, "slow")
         await settle()
         now[0] += TASK_RETENTION + 1
@@ -361,7 +365,7 @@ def test_forget_owner_deletes_every_durable_row_for_one_owner_only(tmp_path):
                     "priority": "normal"})
         store.add_input(f"t-{key[:4]}", key, "note", {"n": 1})
     counts = work_db.forget_owner(store.db, OWNER)
-    assert counts == {"task_inputs": 1, "tasks": 1, "work_consent": 1}
+    assert counts == {"task_submits": 0, "task_inputs": 1, "tasks": 1, "work_consent": 1}
     assert store.has_consent(OTHER) and not store.has_consent(OWNER)
     assert store.db.execute("SELECT COUNT(*) FROM tasks").fetchone() == (1,)
 
@@ -401,7 +405,7 @@ def test_switching_durable_work_on_keeps_tasks_past_the_session_and_off_deletes_
         again.ws = ScriptedSocket({"type": "work_settings", "enabled": False})
         await again.browser_to_model()
         await settle()
-        off_rows = (rows(path, "SELECT COUNT(*) FROM tasks"), rows(path, "SELECT COUNT(*) FROM work_consent"),
+        off_rows = (rows(path, "SELECT COUNT(*) FROM tasks"), rows(path, f"SELECT COUNT(*) FROM work_consent WHERE owner_key = '{OWNER}'"),
                     rows(path, "SELECT COUNT(*) FROM task_inputs"))
         await again.out.flush()
         pump.cancel()
@@ -423,6 +427,7 @@ def test_with_the_switch_off_tasks_stay_the_sessions_and_nothing_is_written(tmp_
     async def go():
         jobs = Jobs()
         eng = engine(path, jobs)
+        eng.store.db.execute("DELETE FROM work_consent")  # the switch is off
         bridge, ws, live = bridge_for(eng)
         sub = bridge.tasks.submit_kind("job", {"name": "mine"}, durable=bridge.work_key is not None)
         await settle()
@@ -466,6 +471,7 @@ def test_forget_all_reports_and_deletes_the_work_rows(tmp_path):
 def test_pause_resume_and_settings_messages_with_bad_ids_or_types_are_ignored(tmp_path):
     async def go():
         eng = engine(tmp_path / "w.sqlite3", Jobs())
+        eng.store.db.execute("DELETE FROM work_consent")  # no switch on: no task_list is sent
         bridge, ws, live = bridge_for(
             eng, {"type": "pause_task", "id": 7}, {"type": "pause_task", "id": "has space"}, {"type": "resume_task", "id": None},
             {"type": "pause_task", "id": "task-404"}, {"type": "work_settings", "enabled": "yes"}, {"type": "work_settings"},
@@ -564,3 +570,113 @@ def test_a_project_search_started_by_voice_for_a_durable_owner_stores_only_a_red
     [(kind, spec, state, result, card_title)] = run(go())
     assert kind == "project_research" and state == "completed" and "found it" in result
     assert "a@b.example" not in spec and "a@b.example" not in card_title and spec.startswith('{"query"')
+
+
+# ---- review fixes: a corrupt store, consent off in another tab, limits ----
+
+def test_the_app_boots_with_a_corrupt_work_store_and_tasks_are_session_only(tmp_path, monkeypatch):
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    garbage = tmp_path / "work.sqlite3"
+    garbage.write_bytes(b"this is not a sqlite database" * 100)
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "work_store_path", str(garbage))
+    from app.voice import bridge as bridge_module
+
+    reloaded = importlib.reload(bridge_module)
+    try:
+        assert reloaded.task_store is None and not reloaded.task_engine.has_store
+        from app import main
+
+        with TestClient(main.app) as client:
+            assert client.get("/api/v1/health").status_code == 200
+    finally:
+        monkeypatch.undo()
+        importlib.reload(bridge_module)
+
+
+def test_consent_off_in_one_tab_stops_the_other_writing_and_nothing_re_runs_after_a_restart(tmp_path):
+    path = tmp_path / "work.sqlite3"
+
+    async def go():
+        jobs = Jobs()
+        eng = engine(path, jobs)
+        one, ws1, _ = bridge_for(eng, tasks_opt_in=True)
+        other, ws2, live2 = bridge_for(eng, tasks_opt_in=True)
+        live2.session_id = "second"
+        one.tasks.submit_kind("job", {"name": "before"}, durable=True)
+        await settle()
+        one.ws = ScriptedSocket({"type": "work_settings", "enabled": False})
+        await one.browser_to_model()  # tab one switches it off: rows and consent go
+        after_off = rows(path, "SELECT COUNT(*) FROM tasks"), rows(path, f"SELECT COUNT(*) FROM work_consent WHERE owner_key = '{OWNER}'")
+        refused = other.tasks.submit_kind("job", {"name": "late"}, durable=True).rejected  # tab two still thinks it is on
+        written = rows(path, "SELECT COUNT(*) FROM tasks")
+        # a stale row from before the switch (as a crash would leave) must not re-run once consent is gone
+        eng.store.save({"id": "t-stale", "owner_key": OWNER, "kind": "job", "title": "T", "spec": {"name": "stale"},
+                        "state": "running", "priority": "normal"})
+        await one.close()
+        await other.close()
+        await eng.close()
+        fresh = engine(path, jobs)
+        fresh.store.db.execute("DELETE FROM work_consent")
+        await fresh.start()
+        await settle(10)
+        out = (after_off, refused, written, fresh.get("t-stale"), rows(path, "SELECT COUNT(*) FROM tasks"))
+        await fresh.close()
+        return out, jobs.runs
+
+    (after_off, refused, written, stale, left), runs = run(go())
+    assert after_off == ([(0,)], [(0,)]) and refused == "invalid" and written == [(0,)]
+    assert stale is None and left == [(0,)] and "stale" not in runs
+
+
+def test_the_rolling_submit_limit_survives_trimming_finished_rows(tmp_path):
+    async def go():
+        jobs = Jobs()
+        eng = engine(tmp_path / "w.sqlite3", jobs)
+        for n in range(MAX_SUBMITTED):
+            jobs.gate(f"n{n}").open.set()
+            assert eng.submit_kind(OWNER, "job", {"name": f"n{n}"}, durable=True).ok
+            await settle(5)
+        return eng.submit_kind(OWNER, "job", {"name": "one more"}, durable=True).rejected, rows(tmp_path / "w.sqlite3", "SELECT COUNT(*) FROM tasks")
+
+    rejected, kept = run(go())
+    assert rejected == "limit" and kept[0][0] <= 20  # finished rows were trimmed, the count was not
+
+
+def test_a_task_that_keeps_being_interrupted_fails_instead_of_re_running_forever(tmp_path):
+    async def go():
+        jobs = Jobs()
+        eng = engine(tmp_path / "w.sqlite3", jobs)
+        eng.store.save({"id": "t-loop", "owner_key": OWNER, "kind": "job", "title": "T", "spec": {"name": "x"},
+                        "state": "running", "priority": "normal", "attempts": 5})
+        await eng.start()
+        await settle(10)
+        out = eng.get("t-loop")
+        await eng.close()
+        return out, jobs.runs
+
+    snap, runs = run(go())
+    assert (snap.state, snap.reason) == ("failed", "interrupted") and runs == []
+
+
+def test_forget_all_clears_durable_work_even_with_memory_off(tmp_path, monkeypatch):
+    from app.voice import bridge as bridge_module
+
+    memory = SQLiteMemoryService(tmp_path / "memory.sqlite3")
+    monkeypatch.setattr(bridge_module, "memory_service", memory)
+
+    async def go():
+        eng = engine(tmp_path / "w.sqlite3", Jobs())
+        bridge, _, live = bridge_for(eng, tasks_opt_in=True)
+        bridge.tasks.submit_kind("job", {"name": "k"}, durable=True)
+        await settle()
+        result, _, _ = await bridge.forget_panel_memory({"all": True})
+        out = result["status"], rows(tmp_path / "w.sqlite3", "SELECT COUNT(*) FROM tasks"), rows(tmp_path / "w.sqlite3", f"SELECT COUNT(*) FROM work_consent WHERE owner_key = '{OWNER}'")
+        await bridge.close()
+        return out
+
+    assert run(go()) == ("forgotten", [(0,)], [(0,)])

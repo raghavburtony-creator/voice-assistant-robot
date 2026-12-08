@@ -65,6 +65,10 @@ class SQLiteTaskStore:
               payload TEXT NOT NULL,
               created_at INTEGER NOT NULL, delivered_at INTEGER, taken_at INTEGER, expires_at INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS task_inputs_task ON task_inputs(task_id, seq);
+            CREATE TABLE IF NOT EXISTS task_submits (
+              seq INTEGER PRIMARY KEY AUTOINCREMENT, owner_key TEXT NOT NULL,
+              created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS task_submits_owner ON task_submits(owner_key, created_at);
             """
         )
 
@@ -132,7 +136,12 @@ class SQLiteTaskStore:
         self.db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
 
     def count_since(self, key: str, since: int) -> int:
-        return self.db.execute("SELECT COUNT(*) FROM tasks WHERE owner_key = ? AND created_at >= ?", (key, since)).fetchone()[0]
+        """Durable submissions by this owner since `since`. Counted apart from `tasks`, so trimming finished rows cannot reset it."""
+        return self.db.execute("SELECT COUNT(*) FROM task_submits WHERE owner_key = ? AND created_at >= ?", (key, since)).fetchone()[0]
+
+    def note_submit(self, key: str) -> None:
+        now = self._now()
+        self.db.execute("INSERT INTO task_submits(owner_key, created_at, expires_at) VALUES(?, ?, ?)", (key, now, now + 86400))
 
     # ---- inputs ----
 

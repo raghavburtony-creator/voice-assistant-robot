@@ -11,6 +11,8 @@ from dataclasses import replace
 import base64
 import json
 import logging
+import tempfile
+from pathlib import Path
 import uuid
 import warnings
 from contextlib import asynccontextmanager
@@ -107,7 +109,15 @@ FRAME_GAP_SECONDS = 1.0
 TASK_UPDATE_GAP_SECONDS = 4.0
 TASK_UPDATE_LINES = 5
 
-continuity_store: ContinuityStore = SQLiteContinuityStore(settings.continuity_store_path)
+def _open_continuity_store() -> ContinuityStore:
+    try:
+        return SQLiteContinuityStore(settings.continuity_store_path)
+    except Exception as exc:  # noqa: BLE001 - a corrupt file must not stop the server booting
+        logger.error("Continuity store unavailable, using a throwaway one: %s", type(exc).__name__)
+        return SQLiteContinuityStore(Path(tempfile.mkdtemp(prefix="otto-continuity-")) / "continuity.sqlite3")
+
+
+continuity_store: ContinuityStore = _open_continuity_store()
 
 
 def _research_service():
@@ -121,7 +131,11 @@ def _research_service():
 WORKER_KINDS = {"project_research": project_research_kind(_research_service)}
 #: One engine for the whole process (D-35), beside the other stores. `main.py`'s lifespan starts and closes it. A bridge only
 #: attaches to its owner's tasks. One process only (see docs/architecture/deployment.md).
-task_store = SQLiteTaskStore(settings.work_store_path)
+try:
+    task_store: SQLiteTaskStore | None = SQLiteTaskStore(settings.work_store_path)
+except Exception as exc:  # noqa: BLE001 - a corrupt store must not stop the server booting; work is then session-only
+    logger.error("Durable work store unavailable, tasks are session-only: %s", type(exc).__name__)
+    task_store = None
 task_engine = TaskEngine(store=task_store, kinds=WORKER_KINDS)
 
 def context_bytes(data: object) -> int:
@@ -662,7 +676,8 @@ class Bridge:
         identity = self.live.continuity
         operation = "forget_all" if isinstance(event, dict) and event.get("all") is True else "forget_one"
         record_id = event.get("record_id") if isinstance(event, dict) else None
-        if identity is None or self.live.state.get("memory_enabled") is not True:
+        durable_forget = operation == "forget_all" and self.work_key is not None  # Forget all also clears durable work, memory on or off
+        if identity is None or (self.live.state.get("memory_enabled") is not True and not durable_forget):
             result = {"type": "memory_manage_result", "operation": operation, "status": "unavailable"}
         elif operation == "forget_all":
             try:
@@ -922,7 +937,12 @@ class Bridge:
             bind_work_session(self.live.session_id, key)
         elif not enabled and self.work_key is not None:
             await self.engine.drop_owner(key)
-            self.engine.store.forget(key)  # the consent row too: present means on
+            try:
+                self.engine.store.forget(key)  # the consent row too: present means on
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Durable work delete failed, switch left on: %s", type(exc).__name__)
+                self._announce_work()
+                return
             self._detaches.pop(key, lambda: None)()
             self.work_key = None
             unbind_work_session(self.live.session_id)
