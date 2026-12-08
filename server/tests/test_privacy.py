@@ -31,13 +31,15 @@ def test_unknown_or_malformed_class_fails_closed():
         assert persist_allowed(value) is False
 
 
-def test_only_the_five_declared_store_classes_may_persist():
+def test_only_the_declared_store_classes_may_persist():
     assert {n for n, p in DATA_CLASSES.items() if p.may_persist} == {
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
+        "durable_task", "work_consent",  # TASK-02 (#172, D-35)
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
+        "durable_task", "work_consent",
     }
 
 
@@ -70,7 +72,7 @@ def test_policy_states_the_truth_about_redaction():
         assert "never stored" in policy.redaction and policy.redaction != REDACTION_APPLIED, name
         assert "not stored" in policy.retention.lower() or "never kept" in policy.retention.lower() or "stores no" in policy.retention.lower(), name
     claiming = {n for n, p in DATA_CLASSES.items() if p.redaction == REDACTION_APPLIED}
-    assert claiming == {"memory_record", "memory_audit"}
+    assert claiming == {"memory_record", "memory_audit", "durable_task"}
     assert "no free text" in DATA_CLASSES["continuity_record"].redaction
     assert "no free text" in DATA_CLASSES["continuity_withdrawal"].redaction
 
@@ -409,13 +411,13 @@ def test_the_scanner_can_fail():
     assert _disk_sinks("p.write_bytes(b)") == ["p.write_bytes"] and _disk_sinks("sqlite3.connect(x)") == ["sqlite3.connect"]
 
 
-def test_only_the_two_stores_touch_disk_and_neither_handles_images():
+def test_only_the_stores_touch_disk_and_none_handles_images():  # the third is the durable-work db helper (#172)
     writers = {}
     for path in sorted(APP.rglob("*.py")):
         sinks = _disk_sinks(path.read_text(encoding="utf-8"))
         if sinks:
             writers[path.name] = sinks
-    assert set(writers) == {"memory_service.py", "continuity_store.py"}, writers
+    assert set(writers) == {"memory_service.py", "continuity_store.py", "work_db.py"}, writers
     for name in writers:
         tree = ast.parse((APP / "voice" / name).read_text(encoding="utf-8"))
         idents = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} \

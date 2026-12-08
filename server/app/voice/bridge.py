@@ -28,8 +28,12 @@ from app.voice.context import clear_page_context
 from app.voice.avatar import clean_avatar_event
 from app.voice.runtime import is_runtime_id, runtime_title
 from app.voice.sink import sink
-from app.voice.tasks import TERMINAL as TASK_TERMINAL, TaskEngine, TaskEvent, background_task_status
-from app.voice.task_workers import PROJECT_RESEARCH_TIMEOUT, PROJECT_RESEARCH_TITLE, has_summary, project_research_worker
+from app.voice import work_db
+from app.voice.work_db import bind_work_session, unbind_work_session
+from app.voice.privacy import redact_text
+from app.voice.task_store import SQLiteTaskStore
+from app.voice.tasks import TERMINAL as TASK_TERMINAL, OwnerTasks, TaskEngine, TaskEvent, background_task_status, task_list_items
+from app.voice.task_workers import MAX_QUERY_CHARS, project_research_kind
 from app.voice.forget import forget_identity
 from app.voice.memory_service import bind_memory_session, memory_owner_for_session, unbind_memory_session
 from app.voice.memory_runtime import memory_service
@@ -104,6 +108,21 @@ TASK_UPDATE_GAP_SECONDS = 4.0
 TASK_UPDATE_LINES = 5
 
 continuity_store: ContinuityStore = SQLiteContinuityStore(settings.continuity_store_path)
+
+
+def _research_service():
+    from app.voice import tools  # lazy: tools builds the registry, and the bridge is its one caller
+
+    return tools.PROJECT_RESEARCH_SERVICE
+
+
+#: The kinds of durable work, each rebuilt from its stored spec after a restart (tasks.KindSpec). The service is looked up on
+#: each build, so a test that swaps `tools.PROJECT_RESEARCH_SERVICE` still works.
+WORKER_KINDS = {"project_research": project_research_kind(_research_service)}
+#: One engine for the whole process (D-35), beside the other stores. `main.py`'s lifespan starts and closes it. A bridge only
+#: attaches to its owner's tasks. One process only (see docs/architecture/deployment.md).
+task_store = SQLiteTaskStore(settings.work_store_path)
+task_engine = TaskEngine(store=task_store, kinds=WORKER_KINDS)
 
 def context_bytes(data: object) -> int:
     """The UTF-8 length of `data` as compact JSON, as `contextBytes` in web/src/otto/contextBudget.ts measures it.
@@ -277,14 +296,22 @@ def _set_page(state: dict, page: object, title: object = None) -> None:
 
 
 class Bridge:
-    def __init__(self, ws: WebSocket, live: LiveSession, store: ContinuityStore | None = None) -> None:
+    work_key: str | None = None  # the durable owner, when the visitor has durable work switched on
+
+    def __init__(self, ws: WebSocket, live: LiveSession, store: ContinuityStore | None = None, engine: TaskEngine | None = None) -> None:
         self.ws = ws
         self.live = live
         self.continuity_store = store or continuity_store
+        self.engine = engine or task_engine  # looked up now, so a test can swap the module's engine
         self.continuity_resumed = False
         self.continuity_withdrawn = False
         self.seen_running_task = False
         self.pending_continuity = None
+        session_id = getattr(live, "session_id", None)
+        self.session_owner = work_db.session_owner(session_id if isinstance(session_id, str) and session_id else uuid.uuid4().hex)
+        # Durable work (D-35) is on when the owner has switched it on (a consent row) or the trusted proxy opted in. Then the
+        # tasks belong to the owner, not the session, and survive it. Otherwise they are the session's, in memory.
+        self.work_key = self._work_key_on_attach()
         if live.continuity is not None and live.continuity.tasks_opt_in:
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
             self.continuity_store.enable(live.continuity.scope, live.continuity.identity)
@@ -329,7 +356,53 @@ class Bridge:
         self._update_timer: asyncio.Task | None = None
         self._sleep = asyncio.sleep  # replaced in tests, so the gap is never a wall-clock wait
         self.live.state["background_tasks"] = []
-        self.tasks = TaskEngine(emit=self.avatar, on_event=self._task_event)
+        #: What the bridge submits to and reads: this session's view of the one engine.
+        self.tasks: OwnerTasks = self.engine.for_owner(lambda: self.owners)
+        self._detaches: dict[str, Any] = {}
+        self._attach(self.session_owner)
+        if self.work_key is not None:
+            self._attach(self.work_key)
+            if isinstance(session_id, str):
+                bind_work_session(session_id, self.work_key)
+            self.live.state["background_tasks"] = background_task_status(self.tasks.snapshots())
+        self._announce_work()
+
+    @property
+    def owners(self) -> tuple[str, ...]:
+        """Who this session submits as (first), and whose tasks it can see: the durable owner when there is one, and the
+        session's own (tasks started before the switch went on stay the session's; they are not migrated)."""
+        return (self.work_key, self.session_owner) if self.work_key is not None else (self.session_owner,)
+
+    def _attach(self, owner: str) -> None:
+        if owner not in self._detaches:
+            self._detaches[owner] = self.engine.attach(owner, emit=self.avatar, on_event=self._task_event)
+
+    def _work_key_on_attach(self) -> str | None:
+        identity = self.live.continuity
+        if identity is None or not self.engine.has_store:
+            return None
+        try:
+            key = work_db.owner_key(identity.scope, identity.identity)
+        except ValueError:
+            return None
+        if not identity.tasks_opt_in and not self.engine.store.has_consent(key):
+            return None
+        self.engine.store.enable_consent(key)  # the row is the switch; every attach pushes its 12 months out (D-34)
+        if not identity.tasks_opt_in:
+            self.live.continuity = replace(identity, tasks_opt_in=True)
+            self.continuity_store.enable(identity.scope, identity.identity)
+        return key
+
+    def _announce_work(self) -> None:
+        """Tells the panel whether durable work is on, and what the owner's tasks are (a reconnected page sees them)."""
+        if self.live.continuity is None:
+            return  # no owner, so nothing to switch on: the panel keeps its default
+        self.out.control({"type": "work_state", "available": self.engine.has_store, "enabled": self.work_key is not None})
+        if self.work_key is not None:
+            self._send_task_list()
+
+    def _send_task_list(self) -> None:
+        self.out.control({"type": "task_list", "items": task_list_items(self.tasks.snapshots())})
 
     # ---- browser to model ----
 
@@ -571,6 +644,18 @@ class Bridge:
             unbind_memory_session(self.live.session_id)
         return await self.memory_panel_state()
 
+    async def _forget_work(self, identity: ContinuityContext) -> None:
+        """Forget all: the owner's durable tasks stop, and every durable-work row for the owner is deleted (D-35)."""
+        engine = getattr(self, "engine", None)
+        if engine is None or not engine.has_store:
+            return
+        key = work_db.owner_key(identity.scope, identity.identity)
+        await engine.drop_owner(key)
+        engine.store.forget(key)
+        self._detaches.pop(key, lambda: None)()
+        self.work_key = None
+        unbind_work_session(self.live.session_id)
+
     async def forget_panel_memory(self, event: object) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
         """Forget one or all records only from the visitor's explicit panel action."""
         identity = self.live.continuity
@@ -580,6 +665,7 @@ class Bridge:
             result = {"type": "memory_manage_result", "operation": operation, "status": "unavailable"}
         elif operation == "forget_all":
             try:
+                await self._forget_work(identity)  # on the loop, not in the thread: the work store has one connection
                 counts = await asyncio.to_thread(
                     forget_identity, memory_service, self.continuity_store,
                     identity.scope, identity.identity, explicit=True,
@@ -688,6 +774,12 @@ class Bridge:
                 self.withdraw_continuity()
             elif kind == "cancel_task":
                 self.cancel_task(event.get("id"))
+            elif kind == "pause_task":
+                self.pause_task(event.get("id"))
+            elif kind == "resume_task":
+                self.resume_task(event.get("id"))
+            elif kind == "work_settings":
+                await self.set_work_enabled(event.get("enabled"))
             elif kind == "memory_consent":
                 result = await self.resolve_memory_consent(event)
                 if result is not None:
@@ -788,21 +880,67 @@ class Bridge:
         if self.tasks.cancel(task_id) == "not_cancellable":
             self.avatar({"kind": "waiting", "message": "That can't be stopped safely right now."})
 
+    def pause_task(self, task_id: object) -> None:
+        """The visitor pressed Pause (`pause_task` on the wire; visitor-only like Stop, D-22). The task stops and frees its
+        slot; a task being verified, or one that cannot be stopped safely, is left running and Otto says so."""
+        if not is_runtime_id(task_id):
+            return
+        outcome = self.tasks.pause(task_id)
+        if outcome == "not_pausable":
+            self.avatar({"kind": "waiting", "message": "That can't be paused right now."})
+        elif outcome == "paused":
+            self._send_task_list()
+
+    def resume_task(self, task_id: object) -> None:
+        """The visitor pressed Resume on a paused task: it is queued again and runs from its saved stage."""
+        if not is_runtime_id(task_id):
+            return
+        if self.tasks.resume(task_id) == "resumed":
+            self._send_task_list()
+
+    async def set_work_enabled(self, enabled: object) -> None:
+        """The visitor's one switch for durable work (D-35): keep background work between visits. On: the owner's consent is
+        stored and new tasks are kept; tasks already running stay this session's. Off: the owner's tasks are cancelled and
+        every durable row for them is deleted. Needs an owner and a store; otherwise the panel is told it is unavailable."""
+        identity = self.live.continuity
+        if type(enabled) is not bool or identity is None or not self.engine.has_store:
+            self.out.control({"type": "work_state", "available": False, "enabled": False})
+            return
+        key = work_db.owner_key(identity.scope, identity.identity)
+        if enabled and self.work_key is None:
+            self.engine.store.enable_consent(key)
+            self.continuity_store.enable(identity.scope, identity.identity)
+            self.continuity_withdrawn = False
+            self.live.continuity = replace(identity, tasks_opt_in=True)
+            self.work_key = key
+            self._attach(key)
+            bind_work_session(self.live.session_id, key)
+        elif not enabled and self.work_key is not None:
+            await self.engine.drop_owner(key)
+            self.engine.store.forget(key)  # the consent row too: present means on
+            self._detaches.pop(key, lambda: None)()
+            self.work_key = None
+            unbind_work_session(self.live.session_id)
+            self.withdraw_continuity()
+            self.live.continuity = replace(identity, tasks_opt_in=False)
+            self.live.state["background_tasks"] = background_task_status(self.tasks.snapshots())
+        self._announce_work()
+        self.out.control({"type": "task_list", "items": task_list_items(self.tasks.snapshots())})
+
     def _start_task(self, request: object) -> None:
         """Starts the background task a checked tool asked for. The request came through `tools.py`, which already checked
         it; it is read again here because the sink carries plain dicts. A refusal is told to the model as a closed status,
         since the tool answered before the engine could."""
-        from app.voice import tools  # lazy, like connect_adk: tools builds the registry, and the bridge is its one caller
-
         query = request.get("query") if isinstance(request, dict) else None
         if not isinstance(request, dict) or request.get("kind") != "project_research" or not isinstance(query, str) or not query.strip():
             logger.warning("Dropped a task request that was not a known kind with a query")
             return
-        submission = self.tasks.submit(
-            PROJECT_RESEARCH_TITLE,
-            project_research_worker(tools.PROJECT_RESEARCH_SERVICE, query),
-            verify=has_summary,
-            timeout=PROJECT_RESEARCH_TIMEOUT,
+        # A stored spec holds the query, so it goes through the same redaction as memory and is capped (D-35).
+        query = redact_text(query)[0][:MAX_QUERY_CHARS]
+        if not query.strip():
+            return
+        submission = self.tasks.submit_kind(
+            "project_research", {"query": query}, durable=self.work_key is not None, card_title=f"Project docs: {query}",
         )
         if submission.task_id is None:
             text = (
@@ -822,10 +960,13 @@ class Bridge:
         ending forgets the title. The text is the worker's, shown as text (never HTML, never a link), and it goes to the
         browser only. Through `checked_card` it is capped like any card, and the browser checks it again."""
         title = self._card_titles.pop(event.id, None)
-        if title is None or event.state != "completed":
+        if event.state != "completed":
             return
         snapshot = self.tasks.get(event.id)
         if snapshot is None or snapshot.result is None:
+            return
+        title = title or snapshot.card_title  # a task rebuilt after a restart has no entry in `_card_titles`
+        if title is None:
             return
         from app.voice.tools import checked_card
 
@@ -842,7 +983,9 @@ class Bridge:
     async def close(self) -> None:
         """Ends session work and drops the server-only memory owner binding."""
         try:
-            await self.tasks.close()
+            for detach in self._detaches.values():
+                detach()  # the durable owner's tasks go on without this session; only the session's own end here
+            await self.engine.close_owner(self.session_owner)
             self._card_titles.clear()
             self._ended.clear()
             for promotion in list(self._promotions):
@@ -853,6 +996,7 @@ class Bridge:
             session_id = getattr(self.live, "session_id", None)
             if isinstance(session_id, str):
                 unbind_memory_session(session_id)
+                unbind_work_session(session_id)
 
     # ---- model to browser ----
 

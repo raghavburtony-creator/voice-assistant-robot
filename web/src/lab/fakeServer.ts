@@ -124,6 +124,8 @@ export class FakeVoiceServer {
   private memoryRequestCounter = 0
   /** The ids of the background tasks the lab's "server" has said are working, so a Stop can end one. */
   private workingTasks = new Set<string>()
+  private pausedTasks = new Set<string>()
+  private workEnabled = false
   private pendingMemory: { request_id: string; content: string; kind: 'user_fact' | 'preference'; operation?: 'update' | 'forget'; record_id?: string } | null = null
   private resolvedMemory: string[] = []
   private readonly savedMemories: FakeMemoryItem[] = loadFakeMemoryProfile()
@@ -142,8 +144,16 @@ export class FakeVoiceServer {
     this.socket = socket
     this.log(`connect ${new URL(url).pathname}`)
     this.workingTasks.clear()
+    this.pausedTasks.clear()
     this.later(() => { socket.readyState = 1; socket.onopen?.() }, 300)
     return socket as unknown as WebSocket
+  }
+
+  /** The `task_list` items for the tasks the lab's "server" is running: closed fields only, as the real one sends. */
+  private taskListItems() {
+    return [...this.workingTasks].map(id => ({
+      id, title: 'Background task', state: this.pausedTasks.has(id) ? 'paused' : 'running', progress: 0, reason: null,
+    }))
   }
 
   receive(socket: FakeSocket, data: unknown) {
@@ -213,6 +223,23 @@ export class FakeVoiceServer {
         this.send({ type: 'memory_manage_result', operation: 'forget_one', status: index >= 0 ? 'forgotten' : 'not_found', record_id: message.record_id })
       }
       this.send({ type: 'memory_items', items: this.memoryEnabled ? this.savedMemories : [] })
+      return
+    }
+    if (message.type === 'work_settings') {
+      if (typeof message.enabled === 'boolean') this.workEnabled = message.enabled
+      this.send({ type: 'work_state', available: true, enabled: this.workEnabled })
+      this.send({ type: 'task_list', items: this.taskListItems() })
+      this.log(`background work kept: ${this.workEnabled}`)
+      return
+    }
+    if (message.type === 'pause_task' || message.type === 'resume_task') {
+      // Like the server: only a task it is running can be paused, and only a paused one resumed; the page is told with `task_list`.
+      if (typeof message.id === 'string' && this.workingTasks.has(message.id)) {
+        if (message.type === 'pause_task') this.pausedTasks.add(message.id)
+        else this.pausedTasks.delete(message.id)
+        this.send({ type: 'task_list', items: this.taskListItems() })
+        this.log(`${message.type === 'pause_task' ? 'paused' : 'resumed'} ${message.id}`)
+      }
       return
     }
     if (message.type === 'cancel_task') {
@@ -380,7 +407,7 @@ export class FakeVoiceServer {
   avatar(event: Record<string, unknown>) {
     if (!this.socket || !this.connected) return false
     if (event.kind === 'working' && typeof event.id === 'string') this.workingTasks.add(event.id)
-    if ((event.kind === 'success' || event.kind === 'failure') && typeof event.id === 'string') this.workingTasks.delete(event.id)
+    if ((event.kind === 'success' || event.kind === 'failure') && typeof event.id === 'string') { this.workingTasks.delete(event.id); this.pausedTasks.delete(event.id) }
     this.send({ type: 'avatar', event })
     this.log(`avatar: ${JSON.stringify(event)}`)
     return true

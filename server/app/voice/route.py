@@ -8,6 +8,8 @@
                              | {"type":"frame","data":<base64 JPEG>}   (while sharing: at most 1/s, 256 KB; others dropped)
                              | {"type":"continuity_clear"}   (visitor withdrawal: deletes the saved task and suppresses task saves for this session)
                              | {"type":"cancel_task","id":...}   (visitor presses Stop on one running background task; only the visitor can, no tool reaches it, D-22)
+                             | {"type":"pause_task","id":...} | {"type":"resume_task","id":...}   (visitor presses Pause or Resume on one background task; visitor-only like Stop, D-22)
+                             | {"type":"work_settings","enabled":true|false}   (visitor's one switch for durable background work; off deletes the owner's stored tasks, D-35)
                              | {"type":"memory_consent","request_id":...,"accepted":true|false}   (visitor confirms or rejects one pending memory proposal)
                              | {"type":"memory_settings","enabled":true|false} | {"type":"memory_list"}   (visitor toggles or refreshes owner memory)
                              | {"type":"memory_forget","record_id":...} | {"type":"memory_forget","all":true}   (visitor forgets one record or confirms owner-wide withdrawal)
@@ -20,6 +22,7 @@
                              {"type":"environmental","generation":...,"proposal":{"topic":"object"|"activity"|"scene_change"|"potential_hazard","message":...}}   (bounded camera awareness proposal, D-30)
                              {"type":"memory_proposal","request_id":...,"content":...,"kind":"user_fact"|"preference"|"instruction"|"episodic"|"session"|"temporary","redacted":true|false,"operation"?:"update"|"forget","record_id"?:...}   (ephemeral proposal, not yet stored; operation absent means add)
                              {"type":"memory_result","request_id":...,"status":"saved"|"discarded"|"expired"|"unavailable"|"failed"}   (outcome of one visitor-confirmed request)
+                             | {"type":"work_state","available":true|false,"enabled":true|false} | {"type":"task_list","items":[{"id","title","state","progress","reason"}]}   (durable work switch; the owner's tasks, closed fields, at most 20, never a result; sent only when the visitor has an owner)
                              | {"type":"memory_state","available":true|false,"enabled":true|false} | {"type":"memory_items","items":[...]}   (bounded owner list; visitor view includes sensitive records)
                              | {"type":"memory_manage_result","operation":"forget_one"|"forget_all","status":"forgotten"|"not_found"|"unavailable"|"failed"}   (outcome of a visitor panel action)
                              {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are

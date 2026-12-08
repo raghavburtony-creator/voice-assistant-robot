@@ -131,7 +131,7 @@ def test_an_illegal_transition_is_refused_by_the_table():
     with pytest.raises(ValueError):
         eng._transition(record, "running")
     assert all(not tasks.TRANSITIONS[state] for state in tasks.TERMINAL)
-    assert set(tasks.TRANSITIONS) == {"created", "queued", "running", "waiting", "verifying", "completed", "failed", "cancelled"}
+    assert set(tasks.TRANSITIONS) == {"created", "queued", "running", "waiting", "verifying", "paused", "interrupted", "completed", "failed", "cancelled"}
 
 
 # ---- bounds ----

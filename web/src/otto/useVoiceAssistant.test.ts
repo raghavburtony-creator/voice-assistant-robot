@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DESTINATIONS_CONTEXT_KEY, publishContext } from './context'
 import {
-  applyBackgroundTask, applyMemoryResult, cancelTaskMessage, currentPageInfo, MAX_BACKGROUND_TASKS, pageMessage, startMessage,
+  applyBackgroundTask, applyMemoryResult, backgroundTasksFromList, cancelTaskMessage, pauseTaskMessage, resumeTaskMessage, workSettingsMessage, currentPageInfo, MAX_BACKGROUND_TASKS, pageMessage, startMessage,
   type BackgroundTask, type MemoryProposalEntry,
 } from './useVoiceAssistant'
 
@@ -90,5 +90,22 @@ describe('the background tasks the panel lets the visitor stop', () => {
 
   it('stops one task with a message that holds only its id', () => {
     expect(cancelTaskMessage('task-1')).toEqual({ type: 'cancel_task', id: 'task-1' })
+  })
+
+  it('pauses, resumes and switches durable work with messages that hold only what the server checks', () => {
+    expect(pauseTaskMessage('task-1')).toEqual({ type: 'pause_task', id: 'task-1' })
+    expect(resumeTaskMessage('task-1')).toEqual({ type: 'resume_task', id: 'task-1' })
+    expect(workSettingsMessage(true)).toEqual({ type: 'work_settings', enabled: true })
+  })
+
+  it('replaces the list from the server task_list: unfinished tasks only, paused ones kept, bad items dropped', () => {
+    const item = (id: string, state: string) => ({ id, title: `Job ${id}`, state, progress: 0, reason: null })
+    expect(backgroundTasksFromList([
+      item('task-1', 'running'), item('task-2', 'paused'), item('task-3', 'completed'), item('task-4', 'cancelled'),
+      item('task-5', 'failed'), item('bad id', 'running'), 'junk',
+    ])).toEqual([
+      { id: 'task-1', label: 'Job task-1', state: 'running' }, { id: 'task-2', label: 'Job task-2', state: 'paused' },
+    ])
+    expect(backgroundTasksFromList([])).toEqual([])
   })
 })

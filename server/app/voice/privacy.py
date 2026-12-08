@@ -87,6 +87,20 @@ _POLICIES = (
         "No expiry, so withdrawal cannot silently lapse.",
         _NO_TEXT,
     ),
+    DataClassPolicy(
+        "durable_task", True, "normal",
+        "Only while the visitor has durable background work switched on (D-35): a task's kind, server label, closed spec "
+        "(the search query, capped at 200 characters), state, a one-line result of at most 500 characters, and times; at "
+        "most 20 finished tasks per owner. Tasks and their inputs are deleted 30 days after creation, and at once when the "
+        "switch goes off or on Forget all.",
+        REDACTION_APPLIED,
+    ),
+    DataClassPolicy(
+        "work_consent", True, "normal",
+        "A hashed owner key and two times only; expires 365 days after the owner's last visit, and is deleted when the "
+        "switch goes off or on Forget all (D-34, D-35).",
+        _NO_TEXT,
+    ),
 )
 
 DATA_CLASSES: dict[str, DataClassPolicy] = {item.name: item for item in _POLICIES}

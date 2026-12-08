@@ -34,6 +34,9 @@ const messageSchema = z.discriminatedUnion('type', [
     status: z.enum(['saved', 'discarded', 'expired', 'unavailable', 'failed']),
   }),
   z.object({ type: z.literal('memory_state'), available: z.boolean(), enabled: z.boolean() }),
+  z.object({ type: z.literal('work_state'), available: z.boolean(), enabled: z.boolean() }),
+  // The items are checked one by one in `toTaskListItems`, so one bad item drops itself and not the whole list.
+  z.object({ type: z.literal('task_list'), items: z.array(z.unknown()).max(20) }),
   z.object({
     type: z.literal('memory_items'),
     items: z.array(z.object({
@@ -58,6 +61,27 @@ const messageSchema = z.discriminatedUnion('type', [
 ])
 
 export type ServerMessage = z.infer<typeof messageSchema>
+
+export const TASK_STATES = ['created', 'queued', 'running', 'waiting', 'verifying', 'paused', 'interrupted', 'completed', 'failed', 'cancelled'] as const
+export type TaskState = typeof TASK_STATES[number]
+const taskListItemSchema = z.object({
+  id: z.string().refine(isRuntimeId),
+  title: z.string().max(80).transform(value => value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()).pipe(z.string().min(1)),
+  state: z.enum(TASK_STATES),
+  progress: z.number().min(0).max(1),
+  reason: z.string().max(40).nullable(),
+})
+export type TaskListItem = z.infer<typeof taskListItemSchema>
+
+/** The items of a `task_list` message that pass the check (a result or note is never in one). At most 20; the rest are dropped. */
+export function toTaskListItems(items: readonly unknown[]): TaskListItem[] {
+  const out: TaskListItem[] = []
+  for (const item of items.slice(0, 20)) {
+    const parsed = taskListItemSchema.safeParse(item)
+    if (parsed.success) out.push(parsed.data)
+  }
+  return out
+}
 export type MemoryProposal = Extract<ServerMessage, { type: 'memory_proposal' }>
 export type MemoryItem = Extract<ServerMessage, { type: 'memory_items' }>['items'][number]
 export type MemoryManageResult = Extract<ServerMessage, { type: 'memory_manage_result' }>

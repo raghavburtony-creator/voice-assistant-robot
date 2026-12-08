@@ -90,6 +90,7 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
     memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
     setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
+    pauseBackgroundTask, resumeBackgroundTask, workAvailable, workEnabled, setWorkEnabled,
   } = assistant
   const [draft, setDraft] = useState('')
   const [confirmForgetAll, setConfirmForgetAll] = useState(false)
@@ -254,7 +255,10 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
 
     {backgroundTasks.length > 0 && <ul className="voice-assistant__tasks" aria-label="Running in the background">
       {backgroundTasks.map(task => <li key={task.id}>
-        <span>{task.label}</span>
+        <span>{task.label}{task.state === 'paused' ? ' (paused)' : task.state === 'interrupted' ? ' (restarting)' : ''}</span>
+        {task.state === 'paused'
+          ? <Button variant="text" aria-label={`Resume: ${task.label}`} onClick={() => resumeBackgroundTask(task.id)}>Resume</Button>
+          : task.state !== 'interrupted' && <Button variant="text" aria-label={`Pause: ${task.label}`} onClick={() => pauseBackgroundTask(task.id)}>Pause</Button>}
         <Button variant="text" aria-label={`Stop: ${task.label}`} onClick={() => stopBackgroundTask(task.id)}>Stop</Button>
       </li>)}
     </ul>}
@@ -265,6 +269,18 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
         proposal={proposal}
         onResolve={resolveMemoryProposal}
       />)}
+    </section>}
+
+    {active && workAvailable && <section className="voice-assistant__work" aria-label="Background work">
+      <label className="ui-choice">
+        <input type="checkbox" checked={workEnabled} onChange={event => setWorkEnabled(event.target.checked)} />
+        <span>Keep my background work between visits</span>
+      </label>
+      <p className="voice-assistant__why">
+        {workEnabled
+          ? 'Background searches and their one-line results are kept on the server for 30 days, so they can finish after you leave. Turn this off to delete them.'
+          : 'Off: background work ends when this conversation does and nothing is kept.'}
+      </p>
     </section>}
 
     {active && <section className="voice-assistant__memory-panel" aria-labelledby="voice-memory-title">

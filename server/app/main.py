@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +12,19 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 if settings.origin_required and not settings.owner_cookie_secret.get_secret_value():
     logging.getLogger(__name__).warning("OWNER_COOKIE_SECRET is not set: browsers get no anonymous owner, so memory stays off")
 
-app = FastAPI(title=settings.app_name)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Lazy, like route.py: the bridge opens the durable stores when it is imported. Recover first, then serve.
+    from app.voice.bridge import task_engine
+
+    await task_engine.start()
+    try:
+        yield
+    finally:
+        await task_engine.close()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,
                    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
                    allow_headers=["Content-Type"])
