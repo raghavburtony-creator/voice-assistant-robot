@@ -173,6 +173,7 @@ def test_process_wide_completion_hook_redacts_and_persists_only_completed_cards(
     serialized = f'{events[0].card["title"]} {events[0].card["body"]}'
     assert "owner@example.com" not in serialized
     assert "[email]" in serialized
+    assert store.acknowledge("owner-a", events[0].id)
 
     bridge_module._queue_completed_result(
         "owner-a",
