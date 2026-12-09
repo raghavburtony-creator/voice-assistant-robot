@@ -1,5 +1,5 @@
 // Otto's public parts. Most apps only need <Otto /> and useAssistantContext.
-export { default as Otto } from './Otto'
+export { default as Otto, type PanelControls } from './Otto'
 export { useAssistantContext, publishContext, findDestination, DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD } from './context'
 export type { Destination } from './context'
 export type { AssistantAction } from './messages'
