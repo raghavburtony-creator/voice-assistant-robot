@@ -223,7 +223,9 @@ test('phone AR keeps the 2D Otto experience when WebXR immersive AR is unavailab
 test('Android WebXR permission denial reports an error and leaves the voice panel usable', async ({ page }) => {
   await page.addInitScript(() => {
     const calls: string[] = []
+    const options: unknown[] = []
     Object.defineProperty(window, '__xrRequests', { value: calls, configurable: true })
+    Object.defineProperty(window, '__xrOptions', { value: options, configurable: true })
     Object.defineProperty(navigator, 'userAgent', {
       configurable: true,
       value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
@@ -232,8 +234,9 @@ test('Android WebXR permission denial reports an error and leaves the voice pane
       configurable: true,
       value: {
         isSessionSupported: async (mode: string) => mode === 'immersive-ar',
-        requestSession: async (mode: string) => {
+        requestSession: async (mode: string, init: unknown) => {
           calls.push(mode)
+          options.push(init)
           throw new DOMException('Camera permission denied', 'NotAllowedError')
         },
       },
@@ -250,4 +253,5 @@ test('Android WebXR permission denial reports an error and leaves the voice pane
   await expect(panel.getByRole('button', { name: 'Try AR again' })).toBeVisible()
   await expect(panel.getByRole('textbox', { name: 'Type a question instead' })).toBeVisible()
   expect(await page.evaluate(() => (window as Window & { __xrRequests?: string[] }).__xrRequests)).toEqual(['immersive-ar'])
+  expect(await page.evaluate(() => (window as Window & { __xrOptions?: { requiredFeatures?: string[] }[] }).__xrOptions?.[0]?.requiredFeatures)).toEqual(['dom-overlay'])
 })

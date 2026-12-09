@@ -19,7 +19,7 @@ export type XRSessionLike = {
 export type XRSystemLike = {
   isSessionSupported(mode: 'immersive-ar'): Promise<boolean>
   requestSession(mode: 'immersive-ar', init: {
-    optionalFeatures: string[]
+    requiredFeatures: string[]
     domOverlay: { root: HTMLElement }
   }): Promise<XRSessionLike>
 }
@@ -368,7 +368,7 @@ export function usePhoneAR(): PhoneARControls {
     try {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
-        optionalFeatures: ['dom-overlay'],
+        requiredFeatures: ['dom-overlay'],
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
