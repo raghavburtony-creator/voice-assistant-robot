@@ -471,7 +471,6 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
         }
       },
     }
-    const hitSource = { cancel: () => { stats.sourceCancels += 1 } }
     const viewPose = {
       getViewerPose: () => ({
         views: [{
@@ -482,43 +481,49 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
       getHitTestResults: () => [hit],
       getPose: () => ({ transform: { matrix } }),
     }
-    const callbacks = new Map<number, number>()
-    let frameId = 0
-    const listeners = new Set<(event: Event) => void>()
+    // A real requestSession() always gives the caller a fresh XRSession. Reusing one ended
+    // session made the second (target-attachment) pass unrealistic and left its end listeners
+    // coupled to the first pass.
+    const createSession = () => {
+      const hitSource = { cancel: () => { stats.sourceCancels += 1 } }
+      const callbacks = new Map<number, number>()
+      let frameId = 0
+      const listeners = new Set<(event: Event) => void>()
+      return {
+        addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: (event: Event) => void) => listeners.delete(listener),
+        updateRenderState: () => {},
+        requestReferenceSpace: async (_type: string) => ({}),
+        requestHitTestSource: async () => {
+          stats.hitTestRequests += 1
+          return hitSource
+        },
+        requestAnimationFrame: (callback: (time: number, frame: typeof viewPose) => void) => {
+          const id = ++frameId
+          const timer = window.setTimeout(() => {
+            callbacks.delete(id)
+            callback(performance.now(), viewPose)
+          }, 40)
+          callbacks.set(id, timer)
+          return id
+        },
+        cancelAnimationFrame: (id: number) => {
+          const timer = callbacks.get(id)
+          if (timer !== undefined) window.clearTimeout(timer)
+          callbacks.delete(id)
+        },
+        end: async () => {
+          stats.ended += 1
+          for (const listener of listeners) listener(new Event('end'))
+        },
+      }
+    }
     class MockXRWebGLLayer {
       framebuffer = null
       constructor(_session: unknown, _context: unknown, _options: unknown) {}
       getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
     }
     Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
-    const session = {
-      addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
-      removeEventListener: (_type: string, listener: (event: Event) => void) => listeners.delete(listener),
-      updateRenderState: () => {},
-      requestReferenceSpace: async (_type: string) => ({}),
-      requestHitTestSource: async () => {
-        stats.hitTestRequests += 1
-        return hitSource
-      },
-      requestAnimationFrame: (callback: (time: number, frame: typeof viewPose) => void) => {
-        const id = ++frameId
-        const timer = window.setTimeout(() => {
-          callbacks.delete(id)
-          callback(performance.now(), viewPose)
-        }, 40)
-        callbacks.set(id, timer)
-        return id
-      },
-      cancelAnimationFrame: (id: number) => {
-        const timer = callbacks.get(id)
-        if (timer !== undefined) window.clearTimeout(timer)
-        callbacks.delete(id)
-      },
-      end: async () => {
-        stats.ended += 1
-        for (const listener of listeners) listener(new Event('end'))
-      },
-    }
     const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       const context = originalGetContext.call(this, type, ...args)
@@ -536,7 +541,7 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
           stats.requiredFeatures = init.requiredFeatures ?? []
           stats.optionalFeatures = init.optionalFeatures ?? []
           if (mode !== 'immersive-ar') throw new Error('Unexpected XR mode')
-          return session
+          return createSession()
         },
       },
     })
