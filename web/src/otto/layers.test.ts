@@ -77,6 +77,14 @@ describe('layers', () => {
     expect(stripComments(SRC[`otto/${file}`]).match(BROWSER_GLOBALS)?.[0]).toBeUndefined()
   })
 
+  it('phone AR hit testing and anchor transforms stay inside the local browser adapter', () => {
+    const source = stripComments(SRC['otto/robot/usePhoneAR.ts'])
+    expect(source).toContain('requestHitTestSource')
+    expect(source).toContain('createAnchor')
+    expect(source).not.toMatch(/\\b(fetch|XMLHttpRequest|WebSocket)\\b/)
+    expect(source).not.toMatch(/\\b(sendText|sendCapture|sendFrame)\\b/)
+  })
+
   it('the kit never imports the host app', () => {
     const app = /^(App|main|lab)(\.tsx?)?$|^lab\//
     const wrong = Object.keys(SRC).filter(f => f.startsWith('otto/'))
