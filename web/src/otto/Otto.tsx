@@ -323,7 +323,7 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     {showRobot
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
           events={otto} idleControls={idleControls} face={guideFace} onIdleState={state => { idleRef.current = state }} onTalk={open ? () => {} : openPanel}
-          onRobotFrame={phoneAR.capturing ? phoneAR.captureRobotFrame : undefined} />
+          onRobotFrame={phoneAR.capturing ? phoneAR.captureRobotFrame : undefined} avoidPanel={phoneAR.phase !== 'active'} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
     <canvas ref={phoneAR.canvasRef} className="otto-ar-render-surface" aria-hidden="true" />
     <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'active'}>

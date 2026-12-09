@@ -1458,12 +1458,12 @@ export default function ClayRobot({
                 if (query) g.beginQuery(timerExt.TIME_ELAPSED_EXT, query)
             }
             g.drawArrays(g.TRIANGLES, 0, 3)
-            // Otto: offer the just-drawn frame to a local adapter only; capture never enters the voice WebSocket.
-            try { p.onFrame?.(canvas!) } catch { /* a presentation capture must never break the robot render loop */ }
             if (query && timerExt) {
                 g.endQuery(timerExt.TIME_ELAPSED_EXT)
                 queries.push({ q: query, level })
             }
+            // Otto: offer the just-drawn frame after the GPU timer query; capture never enters the voice WebSocket.
+            try { p.onFrame?.(canvas!) } catch { /* a presentation capture must never break the robot render loop */ }
             drawn++
         }
 
