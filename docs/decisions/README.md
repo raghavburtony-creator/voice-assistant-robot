@@ -57,7 +57,7 @@ This is the single index for Otto's accepted decisions (`D-xx`) and open/resolve
 | D-34 | A web visitor's memory belongs to an anonymous per-browser owner | memory, privacy | [memory-and-privacy](memory-and-privacy.md) | current |
 | D-35 | Durable work belongs to the web owner, is separately consented and time-bounded | persistence, privacy | [memory-and-privacy](memory-and-privacy.md) | amended by D-36 |
 | D-36 | Durable task results use an acknowledged web reconnect outbox | persistence, delivery | [memory-and-privacy](memory-and-privacy.md) | current |
-| Q-01 | Gemini Live wire and provider boundary | question | [voice-and-sessions](voice-and-sessions.md) | open |
+| Q-01 | Gemini Live wire and provider boundary | question | [voice-and-sessions](voice-and-sessions.md) | dropped |
 | Q-02 | Task-state storage and retention | question | [extensions-and-tasks](extensions-and-tasks.md) | answered by D-20 |
 | Q-03 | Visitor identity across sessions/interfaces | question | [memory-and-privacy](memory-and-privacy.md) | answered by D-26 |
 | Q-04 | Runtime authority chain or single component | question | [architecture-boundaries](architecture-boundaries.md) | answered by D-22 |
