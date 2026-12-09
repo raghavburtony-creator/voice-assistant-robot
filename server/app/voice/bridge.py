@@ -293,6 +293,7 @@ class _AdkLiveSession:
 
 def build_live_run_config():
     """Build the exact pinned ADK/GenAI Live configuration (google-adk 2.13.0, google-genai 2.34.0)."""
+    from google.adk.agents.run_config import RunConfig, StreamingMode
     from google.genai import types
 
     return RunConfig(
@@ -315,10 +316,8 @@ async def connect_adk(language: str, page: str, page_title: str, detail: str) ->
     """One ADK live session for one browser connection. ADK is imported only when a session starts."""
     from google.adk.agents import LlmAgent
     from google.adk.agents.live_request_queue import LiveRequestQueue
-    from google.adk.agents.run_config import RunConfig, StreamingMode
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
-    from google.genai import types
 
     from app.voice.extensions import ExtensionContext, ExtensionManager
     from app.voice.model import keyed_model
@@ -1084,7 +1083,7 @@ class Bridge:
         if not isinstance(note, str) or not 1 <= len(note) <= MAX_HANDOFF_CHARS:
             self.out.control({"type": "handoff_result", "status": "invalid", "redacted": False})
             return
-        one_line = re.sub(r"\\s+", " ", re.sub(r"[\\x00-\\x1f\\x7f]", " ", note)).strip()
+        one_line = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", note)).strip()
         clean, categories = redact_text(one_line)
         clean = clean[:MAX_HANDOFF_CHARS].strip()
         if not clean:
