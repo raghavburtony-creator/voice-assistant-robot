@@ -130,7 +130,7 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
     memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
     setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
-    pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled,
+    pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled, setWorkEnabled,
     contextUsage, handoffOptions, handoffResult, handoffSaving, saveHandoff,
   } = assistant
   const [draft, setDraft] = useState('')
