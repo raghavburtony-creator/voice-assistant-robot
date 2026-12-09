@@ -113,3 +113,39 @@ def test_expired_events_are_dropped_without_tombstones():
     assert store.due("owner-a", force=True) == []
     assert db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 0
     db.close()
+
+
+def test_unacknowledged_event_survives_a_database_reopen(tmp_path):
+    path = tmp_path / "work.sqlite3"
+    clock = Clock()
+    db = work_db.open_db(path)
+    first_store = OutboxStore(db, clock=clock)
+    event_id = first_store.enqueue("owner-a", "task-1", {"title": "Finished", "body": "Persisted result"})
+    assert event_id
+    assert first_store.due("owner-a")[0].id == event_id
+    db.close()
+
+    # A fresh DB connection represents a server process restart.
+    restarted_db = work_db.open_db(path)
+    restarted_store = OutboxStore(restarted_db, clock=clock)
+    replay = restarted_store.due("owner-a", force=True)
+    assert [(item.id, item.card["body"]) for item in replay] == [(event_id, "Persisted result")]
+    restarted_db.close()
+
+
+def test_shared_owner_forget_and_expiry_include_outbox_rows(tmp_path):
+    db = work_db.open_db(tmp_path / "work.sqlite3")
+    clock = Clock()
+    store = OutboxStore(db, clock=clock)
+    first = store.enqueue("owner-a", "task-1", {"title": "Private result", "body": "Delete with owner"})
+    second = store.enqueue("owner-b", "task-2", {"title": "Expired result", "body": "Purge with retention"})
+    assert first and second
+
+    forgotten = work_db.forget_owner(db, "owner-a")
+    assert forgotten["outbox"] == 1
+    assert store.due("owner-a", force=True) == []
+
+    clock.advance(OUTBOX_RETENTION)
+    assert work_db.purge_expired(db, clock()) >= 1
+    assert store.due("owner-b", force=True) == []
+    db.close()
