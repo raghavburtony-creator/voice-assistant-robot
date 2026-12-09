@@ -1,0 +1,58 @@
+"""D-35 handoff notes: explicit, bounded, owner-scoped and consumed once."""
+from __future__ import annotations
+
+from app.voice import work_db
+from app.voice.handoff import HANDOFF_RETENTION_SECONDS, MAX_HANDOFF_CHARS, HandoffStore
+
+
+class Clock:
+    def __init__(self, now: int = 10_000) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: int) -> None:
+        self.now += seconds
+
+
+def test_one_note_per_owner_is_replaced_and_consumed_once():
+    db = work_db.open_db(":memory:")
+    clock = Clock()
+    store = HandoffStore(db, clock=clock)
+    expires = store.save("owner-a", "Visitor-approved summary")
+    assert expires == clock() + HANDOFF_RETENTION_SECONDS
+    assert store.save("owner-a", "Replacement summary") == expires
+    assert store.consume("owner-b") is None
+    assert store.consume("owner-a") == "Replacement summary"
+    assert store.consume("owner-a") is None
+    db.close()
+
+
+def test_note_bounds_and_24_hour_expiry():
+    db = work_db.open_db(":memory:")
+    clock = Clock()
+    store = HandoffStore(db, clock=clock)
+    assert store.save("owner-a", "") is None
+    assert store.save("owner-a", "x" * (MAX_HANDOFF_CHARS + 1)) is None
+    assert store.save("owner-a", "Valid short note")
+    clock.advance(HANDOFF_RETENTION_SECONDS)
+    assert store.consume("owner-a") is None
+    assert db.execute("SELECT COUNT(*) FROM handoff_notes").fetchone()[0] == 0
+    db.close()
+
+
+def test_shared_forget_and_expiry_remove_handoff_notes(tmp_path):
+    db = work_db.open_db(tmp_path / "work.sqlite3")
+    clock = Clock()
+    store = HandoffStore(db, clock=clock)
+    assert store.save("owner-a", "Forget this note")
+    assert store.save("owner-b", "Expire this note")
+    forgotten = work_db.forget_owner(db, "owner-a")
+    assert forgotten["handoff_notes"] == 1
+    assert store.consume("owner-a") is None
+
+    clock.advance(HANDOFF_RETENTION_SECONDS)
+    assert work_db.purge_expired(db, clock()) >= 1
+    assert store.consume("owner-b") is None
+    db.close()

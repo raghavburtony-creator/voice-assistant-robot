@@ -120,6 +120,13 @@ _POLICIES = (
         "deleted on acknowledgement, after 7 days, or when the switch goes off or on Forget all (D-36).",
         REDACTION_APPLIED,
     ),
+    DataClassPolicy(
+        "handoff_note", True, "sensitive",
+        "Only while durable background work is on (D-35) and after the visitor explicitly saves it: one redacted note "
+        "of at most 600 characters, consumed and deleted by the next matching web session or after 24 hours; "
+        "also deleted when the switch goes off or on Forget all (CTX-01).",
+        REDACTION_APPLIED,
+    ),
 )
 
 DATA_CLASSES: dict[str, DataClassPolicy] = {item.name: item for item in _POLICIES}

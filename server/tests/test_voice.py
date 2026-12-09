@@ -20,7 +20,7 @@ from app.config import settings
 from app.main import app
 from app.voice import bridge as bridge_module, route, tools
 from app.voice.app_config import COMMANDS, PAGE_IDS, system_instruction
-from app.voice.bridge import FRAME_GAP_SECONDS, JPEG_MAGIC, MAX_CONTEXT_BYTES, MAX_FRAME_BYTES, Bridge, context_bytes
+from app.voice.bridge import FRAME_GAP_SECONDS, JPEG_MAGIC, MAX_CONTEXT_BYTES, MAX_FRAME_BYTES, Bridge, build_live_run_config, context_bytes
 from app.voice.runtime import RUNTIME_TITLE_CHARS, runtime_title
 from app.voice.sink import sink
 from app.voice.tool_registry import TOOL_FAMILIES, TOOL_METADATA, ToolRegistry
@@ -116,6 +116,14 @@ def test_bad_start(keyed):
     with TestClient(app).websocket_connect("/api/v1/voice/live") as ws:
         ws.send_json({"type": "nonsense"})
         assert ws.receive_json()["code"] == "bad_start"
+
+
+def test_pinned_adk_live_run_config_enables_resumption_and_compression():
+    config = build_live_run_config()
+    assert config.session_resumption is not None
+    assert config.context_window_compression.trigger_tokens == 104_858
+    assert config.context_window_compression.sliding_window.target_tokens == 65_536
+    assert config.save_live_blob is False
 
 
 def test_a_scripted_turn(keyed):
