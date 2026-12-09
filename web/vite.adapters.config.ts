@@ -7,6 +7,7 @@ import { defineConfig } from 'vite'
 const elementEntry = path.resolve(import.meta.dirname, 'src/otto/element/index.ts')
 
 export default defineConfig({
+  publicDir: false, // the site's images in public/ are not part of the package
   build: {
     outDir: 'dist-lib',
     emptyOutDir: false,

@@ -1402,7 +1402,7 @@ class Bridge:
                     self._user_turn_open = True
                     if not self._count_turn():
                         return
-                elif isinstance(item, TurnComplete):
+                elif isinstance(item, (TurnComplete, Interrupted)):  # an interrupted turn ends with no turn_complete
                     self._user_turn_open = False
                 self._deliver(item)
             if getattr(event, "turn_complete", False):

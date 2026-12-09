@@ -30,6 +30,8 @@ const size = f => { const b = readFileSync(resolve(dist, f)); return `${f} ${(b.
 const adapterMarkers = ['The microphone needs a transport', 'Gemini Live needs an ephemeral token', 'The voice connection failed.', 'onGestureStart']
 const root = closure('otto-mascot.js')
 for (const m of adapterMarkers) if (join(root).includes(m)) fail(`otto-mascot.js (or its chunks) contains adapter code: "${m}"`)
+// Only the library ships: nothing from the site's public/ folder.
+for (const f of readdirSync(dist, { recursive: true })) if (/\.(png|jpe?g|webp|svg|ico)$/i.test(String(f))) fail(`${f} is in dist-lib (the site's public/ must not reach the package)`)
 // The showcase site's animation libraries (devDependencies) belong to the site only.
 for (const f of readdirSync(dist, { recursive: true }).filter(name => String(name).endsWith('.js')))
   for (const m of ['ScrollTrigger', 'lenis-smooth', 'GreenSock']) if (read(String(f)).includes(m)) fail(`${f} contains the site's animation library ("${m}")`)
