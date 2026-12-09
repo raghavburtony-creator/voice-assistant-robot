@@ -188,7 +188,8 @@ export class FakeVoiceServer {
   private sendPending() { this.send({ type: 'pending_items', items: this.pending ? [this.pending] : [] }) }
 
   /** Test/lab helper: a completed durable result can arrive while no browser socket is attached. */
-  queueTaskResult(title = 'Task finished', body = 'The background task is complete.') {
+  queueTaskResult(title = 'Task finished', body = 'The background task is complete.'): string | null {
+    if (!this.workEnabled) return null
     const id = `o-${(++this.outboxCounter).toString(16).padStart(32, '0')}`
     this.outbox.push({ id, card: { title, body } })
     if (this.connected) this.replayOutbox()
@@ -301,6 +302,7 @@ export class FakeVoiceServer {
     }
     if (message.type === 'work_settings') {
       if (typeof message.enabled === 'boolean') this.workEnabled = message.enabled
+      if (!this.workEnabled) this.outbox = []
       this.send({ type: 'work_state', available: true, enabled: this.workEnabled })
       this.send({ type: 'task_list', items: this.taskListItems() })
       this.log(`background work kept: ${this.workEnabled}`)
