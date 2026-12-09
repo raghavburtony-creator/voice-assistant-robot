@@ -257,8 +257,6 @@ test('an XR session ending during WebGL setup prevents later setup and releases 
   await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
   const panel = page.getByRole('region', { name: 'Voice guide' })
   await panel.getByRole('button', { name: 'View Otto in AR' }).click()
-  const overlayExit = page.locator('.otto-ar-overlay__exit')
-  await expect(overlayExit).toBeVisible()
   await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => (window as Window & { __xrSetup: { ended: number } }).__xrSetup.ended)).toBe(1)
   expect(await page.evaluate(() => (window as Window & { __xrSetup: { referenceSpaceRequested: number } }).__xrSetup.referenceSpaceRequested)).toBe(0)
@@ -287,6 +285,7 @@ test('pagehide exits phone AR even when the session request resolves late', asyn
   const panel = page.getByRole('region', { name: 'Voice guide' })
   await panel.getByRole('button', { name: 'View Otto in AR' }).click()
   await expect(panel).toContainText('Starting the AR session…')
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
 
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
   await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
