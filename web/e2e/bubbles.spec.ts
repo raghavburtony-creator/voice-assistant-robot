@@ -38,7 +38,23 @@ async function exchange(page: Page, theme: 'light' | 'dark') {
   await expect(log).toContainText('Just ask.') // the fake server's full reply
   // Let the reply finish so status chrome is stable (the log itself is what is captured).
   await page.waitForTimeout(500)
-  await expect(log).toHaveScreenshot(`kit-log-${theme}.png`, { ...shot, mask: [page.locator('canvas')] })
+  // Not a pixel baseline: the kit's text is system-ui, which is a different font on every machine. Assert the design instead.
+  const css = (selector: string, props: string[]) => log.locator(selector).first().evaluate((el, names) => {
+    const cs = getComputedStyle(el)
+    return Object.fromEntries(names.map(n => [n, cs.getPropertyValue(n)]))
+  }, props)
+  expect((await log.boundingBox())!.height).toBeGreaterThan(40)
+  const mine = await css('.voice-assistant__line--user', ['background-image', 'border-bottom-right-radius', 'border-top-left-radius'])
+  expect(mine['background-image']).toContain('gradient') // the accent gradient
+  expect(mine['border-bottom-right-radius']).toBe('6px') // the tail corner, on the visitor's side
+  expect(mine['border-top-left-radius']).toBe('18px')
+  const otto = await css('.voice-assistant__line--assistant', ['border-bottom-left-radius', 'border-top-left-radius', 'border-top-width', 'backdrop-filter'])
+  expect(otto['border-bottom-left-radius']).toBe('6px') // the tail corner, toward Otto
+  expect(otto['border-top-left-radius']).toBe('18px')
+  expect(otto['border-top-width']).toBe('1px')
+  expect(otto['backdrop-filter']).toContain('blur') // frosted
+  const token = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--otto-bubble-otto-border').trim())
+  expect(token).not.toBe('') // the bubble tokens exist in both themes
 }
 
 test('kit log bubbles, light', async ({ page }) => exchange(page, 'light'))
