@@ -18,7 +18,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `main.py` | The FastAPI app, CORS middleware, `/api/v1/health`, mounting the voice router |
 | `config.py` | `settings`: the key (a `SecretStr`), `CORS_ORIGINS` (no wildcard, D-09), `max_session_seconds` / `max_sessions` (D-04), extensions, continuity, owner cookie (`OWNER_COOKIE_SECRET`, D-34) |
 | `voice/route.py` | The `/api/v1/voice/live` WebSocket. Its **docstring is the wire protocol** (both directions). Origin check, the busy check, the start timeout, `_active`, `_scrub` |
-| `voice/bridge.py` | `connect_adk` (the ADK `Runner.run_live` session, pinned compression/resumption config and agent) and `Bridge`: browser, model, outbox and output pumps; visitor-approved handoff seeding and save path; `close()` |
+| `voice/bridge.py` | `connect_adk` (the ADK `Runner.run_live` session, pinned compression/resumption config and agent) and `Bridge`: browser, model, outbox and output pumps; visitor-approved ID-only task/decision handoff seeding and save path; `close()` |
 | `voice/events.py`, `output.py` | Typed model events, and the one ordered writer to the browser (`interrupted` drops queued speech) |
 | `voice/tools.py` | Otto's checked tools and `TOOL_FUNCTIONS`. Every argument is checked against a `Literal` or an allow-list (D-02). The `PageId` and `Command` literals live here |
 | `voice/tool_registry.py` | Tool metadata, the policy gate, schemas, validation, the result envelope |
@@ -28,7 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `voice/app_config.py` | **Edit per project:** pages, commands, languages, `system_instruction`. Must match `web/src/otto.config.ts` (D-03) |
 | `voice/runtime.py`, `context.py` | Checks for runtime page ids and labels, and page-scoped context rules (D-23) |
 | `voice/tasks.py` | The task engine: one per process, long work beside the live session, never inside it; durable for an opted-in owner |
-| `voice/task_store.py`, `voice/work_db.py`, `voice/outbox.py`, `voice/handoff.py` | Durable work, checked result cards and one-use visitor-approved handoff notes; hashed owner key, ordered retries, expiry, shared purge and forget lifecycle |
+| `voice/task_store.py`, `voice/work_db.py`, `voice/outbox.py`, `voice/handoff.py` | Durable work, checked result cards and one-use ID-only task/decision handoffs; hashed owner key, expiry, shared purge and forget lifecycle |
 | `voice/task_workers.py` | Worker adapters for the engine (today the project-docs search). A leaf that returns a string; the bridge starts it and shows the result on a card |
 | `voice/avatar.py`, `environmental.py`, `perception.py` | The `avatar` message, camera-awareness proposals (D-30), the perception gateway |
 | `voice/memory_service.py`, `memory_consent.py` | Identity-scoped memory, and visitor-confirmed memory proposals (D-26) |
@@ -44,7 +44,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 1. **Origin check.** A missing or foreign Origin is refused with 1008 when `origin_required` (production).
 2. `accept`. Then `not_configured` if there's no key, then **`busy` if `_active >= max_sessions`**. Both checks run *before* any ADK work.
 3. Wait at most 10 s for the `start` message, then sanitise language, page, title and detail.
-4. `_active += 1`, then `_run`, which opens the ADK session, seeds any consumed visitor-approved one-use handoff note, sends `ready` and runs the four pumps (browser, model, outbox, output) under `_wait` (capped by `max_session_seconds`). **The `finally` does `_active -= 1` exactly once.**
+4. `_active += 1`, then `_run`, which opens the ADK session, seeds any consumed visitor-approved task/decision ID selection, sends `ready` and runs the four pumps (browser, model, outbox, output) under `_wait` (capped by `max_session_seconds`). **The `finally` does `_active -= 1` exactly once.**
 5. `_wait` cancels and awaits the pumps still pending. A `WebSocketDisconnect` is a normal end, never `upstream`. Errors go out through `_scrub`, so the key can't leak.
 
 When you change this flow, keep every rule in "Session caps" and "Async in the server" in the root CLAUDE.md's review guidelines.

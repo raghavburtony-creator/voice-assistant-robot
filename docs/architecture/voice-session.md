@@ -1,9 +1,9 @@
 > **Section:** A4 · **Scope:** The production browser/server voice connection, model session and provider adapter seam.
 > **Responsibilities and boundaries:** The browser uses the app-owned WebSocket protocol. The server owns the API key, Gemini Live model connection, ADK bridge and session lifecycle. The optional direct Gemini package transport is separate and experimental.
 > **Relationships and contracts:** The route docstring defines inbound/outbound message shapes; PCM audio is binary and control/context are JSON. Output ordering and interruption are handled by the server writer.
-> **Status:** Production path is implemented in source. Optional direct browser-to-Gemini transport is Experimental. CTX-01 adds pinned ADK compression/resumption and visitor-authored handoff notes. Q-01 remains open for a credential-backed smoke test.
+> **Status:** Production path is implemented in source. Optional direct browser-to-Gemini transport is Experimental. CTX-01 adds pinned ADK compression/resumption and visitor-approved ID-only task/decision handoff. Q-01 remains open for a credential-backed smoke test.
 > **Decisions:** D-01, D-04, D-05, D-08, D-09, D-33, D-35; Q-01.
-> **Implementation:** server/app/voice/route.py; bridge.py; context_steward.py; model.py; events.py; output.py; web/src/otto/messages.ts; web/src/otto/useVoiceAssistant.ts; web/src/otto/VoiceAssistant.tsx; web/src/otto/gemini/transports.ts.
+> **Implementation:** server/app/voice/route.py; bridge.py; context_steward.py; handoff.py; model.py; events.py; output.py; web/src/otto/messages.ts; web/src/otto/useVoiceAssistant.ts; web/src/otto/VoiceAssistant.tsx; web/src/otto/gemini/transports.ts.
 > **Tests:** server/tests/test_voice.py; test_voice_split.py; test_context_steward.py; web message and lab fake-server tests.
 > **Related:** A2, A3, A5, A6; voice-and-sessions and contracts-and-protocol decisions; UML 02–04; map/processes/session-start.md and voice-turn.md.
 # A4 Voice session and provider boundary
