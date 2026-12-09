@@ -273,7 +273,13 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
         ? <p className="voice-assistant__why">Enable the robot to use phone AR. Otto's voice and text controls remain available.</p>
         : phoneAR.phase === 'active'
           ? <div className="voice-assistant__ar-actions">
-              <p role="status">Otto is in AR. Move your phone to look around him.</p>
+              <p role="status">{phoneAR.placementNotice ?? (phoneAR.placementMode === 'floating'
+                ? 'Otto is floating in front of you. Move your phone to look around him.'
+                : phoneAR.placed
+                  ? 'Otto is placed at the pose you selected.'
+                  : phoneAR.hasPlacementHit
+                    ? 'A surface or target pose is ready. Confirm to place Otto.'
+                    : 'Aim your phone at a surface or target pose.')}</p>
               <Button variant="tonal" onClick={phoneAR.exit}>Exit AR</Button>
             </div>
           : phoneAR.phase === 'starting'
@@ -281,7 +287,12 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
             : phoneAR.supported === null
               ? <p role="status" className="voice-assistant__why">Checking this Android browser for WebXR AR…</p>
               : phoneAR.supported
-                ? <Button variant="tonal" onClick={() => { void phoneAR.start() }}>{phoneAR.phase === 'error' ? 'Try AR again' : 'View Otto in AR'}</Button>
+                ? <div className="voice-assistant__ar-actions">
+                    <p className="voice-assistant__why">Choose a presentation mode. Surface placement uses a reticle; target attachment uses only the pose you point at and confirm.</p>
+                    <Button variant="tonal" onClick={() => { void phoneAR.start('floating') }}>View Otto in AR</Button>
+                    <Button variant="tonal" onClick={() => { void phoneAR.start('surface') }}>Place Otto on a surface</Button>
+                    <Button variant="tonal" onClick={() => { void phoneAR.start('object') }}>Attach Otto to a chosen target</Button>
+                  </div>
                 : <p className="voice-assistant__why">Phone AR currently requires a compatible Android phone and browser with WebXR immersive AR. iPhones keep the regular 2D Otto experience.</p>}
       {phoneAR.error && <p className="voice-assistant__ar-error" role="alert">{phoneAR.error}</p>}
     </section>
