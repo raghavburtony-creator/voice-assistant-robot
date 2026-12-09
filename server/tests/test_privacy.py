@@ -70,8 +70,9 @@ def test_retention_text_states_the_existing_rules():
     assert "7 days" in outbox.retention and "acknowledgement" in outbox.retention
     assert outbox.sensitivity == "normal" and outbox.redaction == REDACTION_APPLIED
     handoff = DATA_CLASSES["handoff_note"]
-    assert "600 characters" in handoff.retention and "24 hours" in handoff.retention
-    assert "explicitly saves" in handoff.retention and "consumed and deleted" in handoff.retention
+    assert "four task ids and four pending decision ids" in handoff.retention
+    assert "24 hours" in handoff.retention and "consumed and deleted" in handoff.retention
+    assert "explicitly selects" in handoff.retention
     assert handoff.sensitivity == "normal"
     assert "no free text" in handoff.redaction and handoff.redaction != REDACTION_APPLIED
 
