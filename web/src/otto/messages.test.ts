@@ -260,8 +260,16 @@ describe('context stewardship and handoff messages', () => {
       type: 'context_usage', used_tokens: -1, window_tokens: 131072, percent: 80, level: 'warning',
     }))).toBeNull()
     expect(parseServerMessage(JSON.stringify({
-      type: 'handoff_result', status: 'saved', redacted: true, expires_at: 1_800_000_000,
-    }))).toMatchObject({ type: 'handoff_result', status: 'saved', redacted: true })
+      type: 'handoff_options',
+      tasks: [{ id: 'task-1', title: 'Background task', state: 'running' }],
+      decisions: [{ id: 'a'.repeat(32), tool_label: 'Delete draft', risk: 'high' }],
+    }))).toMatchObject({ type: 'handoff_options', tasks: [{ id: 'task-1' }], decisions: [{ risk: 'high' }] })
+    expect(parseServerMessage(JSON.stringify({
+      type: 'handoff_options', tasks: [{ id: 'task-1', title: 'Task', state: 'completed' }], decisions: [],
+    }))).toBeNull()
+    expect(parseServerMessage(JSON.stringify({
+      type: 'handoff_result', status: 'saved', redacted: false, expires_at: 1_800_000_000, task_count: 1, decision_count: 1,
+    }))).toMatchObject({ type: 'handoff_result', status: 'saved', task_count: 1, decision_count: 1 })
     expect(parseServerMessage(JSON.stringify({
       type: 'handoff_result', status: 'unknown', redacted: false,
     }))).toBeNull()

@@ -146,6 +146,12 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     return () => window.clearInterval(timer)
   }, [hasPending])
   const [confirmForgetAll, setConfirmForgetAll] = useState(false)
+  useEffect(() => {
+    const tasks = new Set(handoffOptions?.tasks.map(task => task.id) ?? [])
+    const decisions = new Set(handoffOptions?.decisions.map(decision => decision.id) ?? [])
+    setSelectedHandoffTasks(current => current.filter(id => tasks.has(id)))
+    setSelectedHandoffDecisions(current => current.filter(id => decisions.has(id)))
+  }, [handoffOptions])
   const [wakeOn, setWakeOn] = useWakeSetting()
   const canWake = recognitionCtor() !== null
   const log = useRef<HTMLOListElement>(null)
