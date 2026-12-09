@@ -50,6 +50,13 @@ describe('phone AR errors and cleanup', () => {
     const onEnd = vi.fn()
     disposePhoneARResources({ cancelAnimationFrame, removeEventListener }, null, onEnd, disposeRenderer)
     expect(cancelAnimationFrame).not.toHaveBeenCalled()
+    expect(removeEventListener).toHaveBeenCalledWith('end', onEnd)
+    expect(disposeRenderer).toHaveBeenCalledOnce()
+  })
+
+  it('disposes the renderer when session creation fails before an XR session exists', () => {
+    const disposeRenderer = vi.fn()
+    disposePhoneARResources(null, null, null, disposeRenderer)
     expect(disposeRenderer).toHaveBeenCalledOnce()
   })
 })

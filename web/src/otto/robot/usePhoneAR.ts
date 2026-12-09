@@ -76,13 +76,13 @@ export function phoneARErrorMessage(error: unknown): string {
 }
 
 export function disposePhoneARResources(
-  session: Pick<XRSessionLike, 'cancelAnimationFrame' | 'removeEventListener'>,
+  session: Pick<XRSessionLike, 'cancelAnimationFrame' | 'removeEventListener'> | null,
   frameId: number | null,
-  onEnd: (event: Event) => void,
+  onEnd: ((event: Event) => void) | null,
   disposeRenderer: () => void,
 ): void {
-  if (frameId !== null) session.cancelAnimationFrame(frameId)
-  session.removeEventListener('end', onEnd)
+  if (session && frameId !== null) session.cancelAnimationFrame(frameId)
+  if (session && onEnd) session.removeEventListener('end', onEnd)
   disposeRenderer()
 }
 
@@ -340,10 +340,10 @@ export function usePhoneAR(): PhoneARControls {
     const cleanup = (next: 'idle' | 'error', message?: string) => {
       if (cleaned) return
       cleaned = true
-      if (session && frameId !== null) session.cancelAnimationFrame(frameId)
-      if (session && endedListener) session.removeEventListener('end', endedListener)
-      renderer?.dispose()
-      renderer = null
+      disposePhoneARResources(session, frameId, endedListener, () => {
+        renderer?.dispose()
+        renderer = null
+      })
       if (snapshotRef.current && snapshotContextRef.current) {
         snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
       }
