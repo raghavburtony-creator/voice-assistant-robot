@@ -287,12 +287,14 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
             : phoneAR.supported === null
               ? <p role="status" className="voice-assistant__why">Checking this Android browser for WebXR AR…</p>
               : phoneAR.supported
-                ? <div className="voice-assistant__ar-actions">
-                    <p className="voice-assistant__why">Choose a presentation mode. Surface placement uses a reticle; target attachment uses only the pose you point at and confirm.</p>
-                    <Button variant="tonal" onClick={() => { void phoneAR.start('floating') }}>View Otto in AR</Button>
-                    <Button variant="tonal" onClick={() => { void phoneAR.start('surface') }}>Place Otto on a surface</Button>
-                    <Button variant="tonal" onClick={() => { void phoneAR.start('object') }}>Attach Otto to a chosen target</Button>
-                  </div>
+                ? phoneAR.phase === 'error'
+                  ? <Button variant="tonal" onClick={() => { void phoneAR.start('floating') }}>Try AR again</Button>
+                  : <div className="voice-assistant__ar-actions">
+                      <p className="voice-assistant__why">Choose a presentation mode. Surface placement uses a reticle; target attachment uses only the pose you point at and confirm.</p>
+                      <Button variant="tonal" onClick={() => { void phoneAR.start('floating') }}>View Otto in AR</Button>
+                      <Button variant="tonal" onClick={() => { void phoneAR.start('surface') }}>Place Otto on a surface</Button>
+                      <Button variant="tonal" onClick={() => { void phoneAR.start('object') }}>Attach Otto to a chosen target</Button>
+                    </div>
                 : <p className="voice-assistant__why">Phone AR currently requires a compatible Android phone and browser with WebXR immersive AR. iPhones keep the regular 2D Otto experience.</p>}
       {phoneAR.error && <p className="voice-assistant__ar-error" role="alert">{phoneAR.error}</p>}
     </section>
