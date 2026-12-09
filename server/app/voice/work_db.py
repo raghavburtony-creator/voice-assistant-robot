@@ -1,8 +1,8 @@
 """The durable-work database helpers (D-35, #172): one SQLite file for every table that outlives a session.
 
-A leaf: it imports nothing from the voice package. Each durable store (`task_store.py` now; approvals, pending items, the
-outbox and handoff notes later) creates its own tables and appends them to `OWNER_TABLES`, so one purge and one
-"forget this owner" cover them all.
+A leaf: it imports nothing from the voice package. Each durable store creates its own tables and appends them to
+`OWNER_TABLES`, so one purge and one "forget this owner" cover them all. The task, approval and pending stores and the
+result outbox are implemented; future handoff notes must join the same owner lifecycle.
 
 Owners. A *durable* owner is `owner_key(scope, identity)`: a hash of the host identity, never the identity itself, and only
 used while the visitor has switched durable work on (`work_consent`). A *session* owner is `session_owner(session_id)`; it is
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Iterator
 
 SESSION_PREFIX = "session:"
-#: Every table with `owner_key` and `expires_at` columns. A later PR adds its tables here (one line).
+#: Every durable table with `owner_key` and `expires_at`; purge and forget apply to the full set.
 OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs", "task_submits", "approvals", "policy_audit", "pending_items", "outbox")
 
 _SESSION_OWNERS: dict[str, str] = {}

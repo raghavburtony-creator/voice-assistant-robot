@@ -209,7 +209,8 @@ def _queue_completed_result(owner: str, snapshot: object) -> None:
         return
     try:
         from app.voice.tools import checked_card
-        card = checked_card(title, result)
+        # Match D-35's redaction rule before persisting the already bounded result card.
+        card = checked_card(redact_text(title)[0], redact_text(result)[0])
         if card is not None:
             outbox_store.enqueue(owner, task_id, card)
     except Exception as exc:  # noqa: BLE001 - persistence must not stop task completion
@@ -1155,7 +1156,7 @@ class Bridge:
             return
         from app.voice.tools import checked_card
 
-        card = checked_card(title, snapshot.result)
+        card = checked_card(redact_text(title)[0], redact_text(snapshot.result)[0])
         if card is not None:
             self._deliver(Action({"action": "card", "card": card}))
 

@@ -132,7 +132,7 @@ This answers Q-14. It builds on the D-34 owner and the D-26 continuity store.
 
 **Why:** Background work needs enough state to survive a restart without turning the server into a transcript archive or an activity log. A separate switch stops memory consent from silently authorising work persistence. Minimal typed payloads, one-use re-approval after restart, acknowledgement-based delivery and short fixed retention keep the stored data bounded and deletable.
 
-**Where:** `server/app/voice/tasks.py` (task lifecycle), `server/app/voice/policy.py` (approvals and audit), `server/app/voice/route.py` (delivery and replay), `server/app/voice/forget.py`, `web/src/otto/useVoiceAssistant.ts` (dedup and ack), `server/app/voice/privacy.py` and their tests. This decision is the contract; the implementation lands later (#172 to #175).
+**Where:** `server/app/voice/tasks.py` (task lifecycle), `server/app/voice/policy.py` (approvals and audit), `server/app/voice/route.py` (delivery and replay), `server/app/voice/forget.py`, `web/src/otto/useVoiceAssistant.ts` (dedup and ack), `server/app/voice/privacy.py` and their tests. Implementation: TASK-02 (#172), POL-03 (#173), pending items (#174) and the web reconnect outbox (OUT-01, #175, D-36) implement this contract.
 ## Open questions
 
 | ID | Question | Blocks | Owner | Status |
@@ -148,7 +148,7 @@ This answers Q-14. It builds on the D-34 owner and the D-26 continuity store.
 This refines the outbox contract in D-35 for OUT-01. “Reconnect” means a browser tab reconnecting its WebSocket or opening a new tab; Otto is web-only under D-32.
 
 **Decision:**
-- **What enters the outbox.** Only the checked, bounded result card for a completed durable background task. The existing server `checked_card` contract and browser `toAssistantCard` validation remain the two checks (D-02, D-18). The outbox never stores audio, transcripts, pending-item tokens, approval arguments, page context, attachments or arbitrary tool output.
+- **What enters the outbox.** Only the checked, bounded, redacted result card for a completed durable background task. The existing server `checked_card` contract and browser `toAssistantCard` validation remain the two checks (D-02, D-18). The outbox never stores audio, transcripts, pending-item tokens, approval arguments, page context, attachments or arbitrary tool output.
 - **Owner and write condition.** An outbox row belongs to the same hashed owner key as the durable task and is written only while that owner's separate durable-work consent (D-35) is enabled. The process-wide task completion hook writes the card even when no browser session is attached. Session-only work creates no outbox row.
 - **Identity and order.** Each completed task has at most one outbox row per owner, keyed by a stable opaque event id and ordered by SQLite insertion sequence. The payload is compact JSON containing only the already-checked card. The row expires seven days after it is created.
 - **Delivery and retry.** On every WebSocket connection, the server replays all unacknowledged, unexpired events for that owner in insertion order, regardless of the previous retry time. While connected, unacknowledged events are retried after 5 seconds, then 10, 20, 40, 80, 160 and at most 300 seconds. The wire message is a control event; audio is never queued or replayed.
@@ -158,5 +158,5 @@ This refines the outbox contract in D-35 for OUT-01. “Reconnect” means a bro
 
 **Why:** The result needs to survive a disconnected tab without changing the server's single-writer output path or retaining more conversation data. Stable ids, acknowledgement, bounded payloads and fixed retry/expiry keep re-delivery safe and storage finite. Reissuing pending-item tokens through their existing store avoids reviving an already-used approval or answer.
 
-**Where:** `server/app/voice/outbox.py` stores and retries the owner-scoped rows; `work_db.py` includes them in expiry and forgetting; `TaskEngine.set_listener_hook` writes on completion; `Bridge.outbox_pump` and `outbox_ack` implement the WebSocket side; `web/src/otto/messages.ts` and `useVoiceAssistant.ts` validate, deduplicate and acknowledge; `web/src/lab/fakeServer.ts` mirrors reconnect delivery; `server/tests/test_outbox.py`, `web/src/otto/messages.test.ts` and `web/src/lab/fakeServer.test.ts` cover the contract.
+**Where:** `server/app/voice/outbox.py` stores and retries the owner-scoped rows (after text redaction in `bridge.py`); `privacy.py` declares the outbox data class; `work_db.py` includes them in expiry and forgetting; `TaskEngine.set_listener_hook` writes on completion; `Bridge.outbox_pump` and `outbox_ack` implement the WebSocket side; `web/src/otto/messages.ts` and `useVoiceAssistant.ts` validate, deduplicate and acknowledge; `web/src/lab/fakeServer.ts` mirrors reconnect delivery; `server/tests/test_outbox.py`, `web/src/otto/messages.test.ts` and `web/src/lab/fakeServer.test.ts` cover the contract.
 

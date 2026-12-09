@@ -36,11 +36,12 @@ def test_only_the_declared_store_classes_may_persist():
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
         "durable_task", "work_consent",  # TASK-02 (#172, D-35)
         "approval_request", "policy_audit",  # POL-03 (#173, D-35)
+        "outbox_event",  # OUT-01 (#175, D-36)
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
-        "durable_task", "work_consent", "approval_request", "policy_audit",
+        "durable_task", "work_consent", "approval_request", "policy_audit", "outbox_event",
     }
 
 
@@ -64,6 +65,9 @@ def test_retention_text_states_the_existing_rules():
     assert "until the host explicitly re-enables" in withdrawal.retention
     assert "No expiry" in withdrawal.retention
     assert withdrawal.sensitivity == "sensitive" and "no free text" in withdrawal.redaction
+    outbox = DATA_CLASSES["outbox_event"]
+    assert "7 days" in outbox.retention and "acknowledgement" in outbox.retention
+    assert outbox.sensitivity == "normal" and outbox.redaction == REDACTION_APPLIED
 
 
 def test_policy_states_the_truth_about_redaction():
@@ -73,7 +77,7 @@ def test_policy_states_the_truth_about_redaction():
         assert "never stored" in policy.redaction and policy.redaction != REDACTION_APPLIED, name
         assert "not stored" in policy.retention.lower() or "never kept" in policy.retention.lower() or "stores no" in policy.retention.lower(), name
     claiming = {n for n, p in DATA_CLASSES.items() if p.redaction == REDACTION_APPLIED}
-    assert claiming == {"memory_record", "memory_audit", "durable_task"}
+    assert claiming == {"memory_record", "memory_audit", "durable_task", "outbox_event"}
     assert "no free text" in DATA_CLASSES["continuity_record"].redaction
     assert "no free text" in DATA_CLASSES["continuity_withdrawal"].redaction
 
