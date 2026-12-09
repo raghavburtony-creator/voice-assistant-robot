@@ -21,7 +21,7 @@ import { parseAvatarEvent, type AvatarEvent } from './awareness/avatar'
 import { toEnvironmentalAttention } from './awareness/environmental'
 import type { OttoEvent } from './awareness/events'
 import {
-  parseServerMessage, toAssistantAction, toPendingItems, toTaskListItems, type PendingItem,
+  parseServerMessage, toAssistantAction, toAssistantCard, toPendingItems, toTaskListItems, type PendingItem,
   type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult, type TaskState,
 } from './messages'
 import { isRuntimeId } from './runtimeId'
@@ -267,6 +267,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   /** The microphone's peak level, 0 to 1. A ref, so 20 updates a second re-render nothing; the meter reads it. */
   const levelRef = useRef(0)
   const socket = useRef<WebSocket | null>(null)
+  // A page-lifetime id set makes at-least-once reconnect delivery idempotent in the current transcript.
+  const seenOutboxEvents = useRef(new Set<string>())
   // What the visitor is sharing (D-21) and when its last frame went; both end with the conversation.
   const sharing = useRef<CaptureSource | null>(null)
   /** Monotonic client generation: a Stop/re-share invalidates proposals already in flight. */
@@ -676,6 +678,28 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             break
           case 'pending_items':
             setPendingCards(current => pendingFromSnapshot(current, message.items, Date.now() / 1000))
+            break
+          case 'outbox_event':
+            {
+              const acknowledge = () => {
+                if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'outbox_ack', id: message.id }))
+              }
+              if (seenOutboxEvents.current.has(message.id)) {
+                acknowledge()
+                break
+              }
+              const card = toAssistantCard(message.card)
+              if (card) {
+                seenOutboxEvents.current.add(message.id)
+                // At most 700 durable submissions are possible in the seven-day retention window (100/day).
+                if (seenOutboxEvents.current.size > 700) {
+                  const oldest = seenOutboxEvents.current.values().next().value
+                  if (oldest) seenOutboxEvents.current.delete(oldest)
+                }
+                addCard(card)
+                acknowledge()
+              }
+            }
             break
           case 'approval_request':
             setPendingCards(current => pendingWithApproval(current, message))

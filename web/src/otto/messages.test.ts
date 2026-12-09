@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memoryProposalCopy, parseServerMessage, pendingCopy, toAssistantAction, toPendingItems, toTaskListItems } from './messages'
+import { memoryProposalCopy, parseServerMessage, pendingCopy, toAssistantAction, toAssistantCard, toPendingItems, toTaskListItems } from './messages'
 
 describe('navigation actions', () => {
   it('accepts a static page or a live reported destination, as an id only', () => {
@@ -237,3 +237,15 @@ describe('pending items (TASK-03, #174)', () => {
   })
 })
 
+
+
+describe('durable result outbox events', () => {
+  it('accepts only a stable event id and leaves card validation to the card parser', () => {
+    const id = `o-${'a'.repeat(32)}`
+    expect(parseServerMessage(JSON.stringify({ type: 'outbox_event', id, card: { title: 'Finished', body: 'The result is ready.' } })))
+      .toMatchObject({ type: 'outbox_event', id })
+    expect(parseServerMessage(JSON.stringify({ type: 'outbox_event', id: 'not-an-event', card: { title: 'x', body: 'y' } }))).toBeNull()
+    expect(toAssistantCard({ title: 'Finished', body: 'The result is ready.' })).toEqual({ title: 'Finished', body: 'The result is ready.' })
+    expect(toAssistantCard({ title: '', body: 'missing title' })).toBeNull()
+  })
+})
