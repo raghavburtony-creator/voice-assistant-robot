@@ -565,20 +565,29 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   await expect(panel).toContainText('Otto is floating in front of you.')
   await expect(reticle).toHaveCount(0)
 
+  // A visitor-selected real-world target uses the same explicit hit-test/confirm flow; no object classifier is involved.
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Attach Otto to a chosen target' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Attach Otto to a chosen target' }).click()
+  await expect(reticle).toBeVisible()
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(page.locator('.otto-ar-overlay__placement')).toContainText('Otto is attached to the target pose you selected.')
+  await page.locator('.otto-ar-overlay__exit').click()
+
   const stats = await page.evaluate(() => (window as Window & { __placementStats: {
     requests: number; requiredFeatures: string[]; optionalFeatures: string[]
     hitTestRequests: number; anchors: number; anchorDeletes: number; sourceCancels: number
   } }).__placementStats)
   expect(stats).toMatchObject({
-    requests: 1,
+    requests: 2,
     requiredFeatures: ['dom-overlay'],
     optionalFeatures: ['local', 'hit-test', 'anchors'],
-    hitTestRequests: 1,
-    anchors: 2,
-    anchorDeletes: 2,
-    sourceCancels: 1,
+    hitTestRequests: 2,
+    anchors: 3,
+    anchorDeletes: 3,
+    sourceCancels: 2,
   })
-  await page.locator('.otto-ar-overlay__exit').click()
 })
 
 
@@ -635,7 +644,7 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
   const panel = page.getByRole('region', { name: 'Voice guide' })
   await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
   await expect(panel).toContainText('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
-  await expect(panel).toContainText('Otto is in AR.')
+  await expect(page.locator('.otto-ar-overlay__placement')).toHaveCount(0)
   expect(await page.evaluate(() => (window as Window & { __placementFallbackStats: {
     optionalFeatures: string[]
   } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors'])
