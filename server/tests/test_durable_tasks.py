@@ -17,6 +17,7 @@ from app.voice.continuity_store import SQLiteContinuityStore
 from app.voice.forget import forget_identity
 from app.voice.memory_service import SQLiteMemoryService
 from app.voice.task_store import SQLiteTaskStore
+from app.voice.outbox import OutboxStore
 from app.voice.tasks import MAX_ACTIVE, MAX_RUNNING, MAX_SUBMITTED, TASK_RETENTION, KindSpec, TaskEngine
 from tests.test_tasks import Gate, run, settle
 from tests.test_voice import FakeLive, ScriptedSocket
@@ -680,3 +681,29 @@ def test_forget_all_clears_durable_work_even_with_memory_off(tmp_path, monkeypat
         return out
 
     assert run(go()) == ("forgotten", [(0,)], [(0,)])
+
+
+def test_completed_durable_task_is_queued_for_a_later_browser_session(tmp_path):
+    async def go():
+        jobs = Jobs()
+        eng = engine(tmp_path / "outbox.sqlite3", jobs)
+        outbox = OutboxStore(eng.store.db)
+
+        def persist_result(owner, snapshot):
+            if snapshot.state == "completed" and snapshot.result:
+                card = {"title": snapshot.card_title or "Task finished", "body": snapshot.result}
+                outbox.enqueue(owner, snapshot.id, card)
+
+        eng.set_listener_hook(persist_result)
+        task_id = submit(eng, "offline-result")
+        await jobs.gate("offline-result").started.wait()
+        jobs.gate("offline-result").open.set()
+        await settle(20)
+        events = outbox.due(OWNER, force=True)
+        await eng.close()
+        return task_id, events
+
+    task_id, events = run(go())
+    assert len(events) == 1
+    assert events[0].card["body"] == "done offline-result"
+    assert events[0].id.startswith("o-")
