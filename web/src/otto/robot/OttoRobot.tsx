@@ -31,6 +31,8 @@ type Props = {
   /** Dozing (idle.ts). */
   asleep?: boolean
   onActivate?: () => void
+  /** Optional frame capture for local spatial presentation; never sent to the server. */
+  onFrame?: (canvas: HTMLCanvasElement) => void
   /** The robot cannot be drawn: no WebGL 2 here, or the scene failed. Otto's words still work. */
   onError?: (reason: 'no-webgl' | 'failed') => void
   className?: string
@@ -86,7 +88,7 @@ function useTyped(text: string, clock?: SpeechClock): string {
   return shown
 }
 
-export default function OttoRobot({ pose, expression, say = '', mouth, gestures, speech, locomotion, asleep, onActivate, onError, className }: Props) {
+export default function OttoRobot({ pose, expression, say = '', mouth, gestures, speech, locomotion, asleep, onActivate, onFrame, onError, className }: Props) {
   const [canDraw] = useState(hasWebGL)
   const report = useRef(onError)
   report.current = onError
@@ -100,7 +102,7 @@ export default function OttoRobot({ pose, expression, say = '', mouth, gestures,
       {canDraw && <Quiet onError={() => report.current?.('failed')}>
         <Suspense fallback={null}>
           <ClayScene pose={pose} expression={expression} mouth={mouth} gestures={gestures} onActivate={onActivate}
-            locomotion={locomotion} asleep={asleep} />
+            locomotion={locomotion} asleep={asleep} onFrame={onFrame} />
         </Suspense>
       </Quiet>}
     </div>

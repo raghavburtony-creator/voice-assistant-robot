@@ -45,6 +45,8 @@ type Props = {
   /** The stage: null for the viewport. */
   container?: RefObject<HTMLElement | null> | null
   onActivate?: () => void
+  /** Optional local robot-frame capture for spatial presentation. */
+  onRobotFrame?: (canvas: HTMLCanvasElement) => void
   /** The robot could not be drawn (no WebGL 2, or it failed). */
   onRobotError?: (reason: 'no-webgl' | 'failed') => void
   className?: string
@@ -63,7 +65,7 @@ type Props = {
 
 export default function OttoStage({
   stage, pose, expression, say, mouth, speech, gestures, events, busy = false, conversing = false, obstacles, obstaclesKey,
-  container, onActivate, onRobotError, className, idle = true, idleTimes, onIdleState, idleControls, onReaction, awarenessRef, children,
+  container, onActivate, onRobotFrame, onRobotError, className, idle = true, idleTimes, onIdleState, idleControls, onReaction, awarenessRef, children,
 }: Props) {
   const config = useOttoConfig()
   const reduced = useReducedMotion()
@@ -144,7 +146,7 @@ export default function OttoStage({
     <div ref={element} className={['otto-stage', className].filter(Boolean).join(' ')} data-idle={life.state}>
       <OttoRobot className="otto-stage__robot" pose={shownPose} expression={face}
         say={say || aware.bubble} mouth={mouth} speech={say ? speech : undefined} gestures={gestures} locomotion={stage.frame}
-        asleep={asleep} onActivate={onActivate} onError={onRobotError} />
+        asleep={asleep} onActivate={onActivate} onFrame={onRobotFrame} onError={onRobotError} />
       {/* The robot is a picture; what Otto has to say about events is said here, for screen readers. */}
       <p className="otto-sr" role="status" aria-live="polite">{aware.announce}</p>
       {children}

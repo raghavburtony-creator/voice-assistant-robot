@@ -314,6 +314,8 @@ export interface ClayRobotProps {
     control?: ClayControl
     /** Otto: no backdrop -- only the robot and its floor shadow, over whatever is behind (read once, when the robot starts). */
     transparent?: boolean
+    /** Otto: expose a just-drawn local canvas frame to an optional presentation adapter. */
+    onFrame?: (canvas: HTMLCanvasElement) => void
 }
 
 /* ------------------------------------------------------------- colours */
@@ -1009,7 +1011,7 @@ export default function ClayRobot({
     const [failed, setFailed] = useState(false)
 
     // Live mirror read by the loop, so a control drag never rebuilds GL.
-    const live = { bgc, col, place, resp, adv, scale, animate, delay, walk, walkSpeed, wave, glance, blink, transparent }
+    const live = { bgc, col, place, resp, adv, scale, animate, delay, walk, walkSpeed, wave, glance, blink, transparent, onFrame }
     const propsRef = useRef(live)
     propsRef.current = live
     // Otto: read every frame, outside `live` so it never rebuilds GL.
@@ -1019,7 +1021,7 @@ export default function ClayRobot({
     const propKey = JSON.stringify(live)
     useEffect(() => {
         wakeRef.current()
-    }, [propKey])
+    }, [propKey, onFrame]) // Otto: wake once when a local presentation capture is enabled or disabled
 
     useEffect(() => {
         const host = hostRef.current
@@ -1455,6 +1457,8 @@ export default function ClayRobot({
                 if (query) g.beginQuery(timerExt.TIME_ELAPSED_EXT, query)
             }
             g.drawArrays(g.TRIANGLES, 0, 3)
+            // Otto: offer the just-drawn frame to a local adapter only; capture never enters the voice WebSocket.
+            try { p.onFrame?.(canvas!) } catch { /* a presentation capture must never break the robot render loop */ }
             if (query && timerExt) {
                 g.endQuery(timerExt.TIME_ELAPSED_EXT)
                 queries.push({ q: query, level })
