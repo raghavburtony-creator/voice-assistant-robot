@@ -131,6 +131,9 @@ export class FakeVoiceServer {
   private workingTasks = new Set<string>()
   private pausedTasks = new Set<string>()
   private workEnabled = false
+  /** Completed result cards waiting for a browser acknowledgement, retained across fake-socket reconnects. */
+  private outbox: { id: string; card: { title: string; body: string } }[] = []
+  private outboxCounter = 0
   /** The one pending item the lab's "server" is waiting on (#174), and the one tool approval it asked for. */
   private pending: { id: string; token: string; task_id: string; reason: PendingReasonName; action: string; risk: string; expires_at: number } | null = null
   private approval: string | null = null
@@ -184,6 +187,19 @@ export class FakeVoiceServer {
 
   private sendPending() { this.send({ type: 'pending_items', items: this.pending ? [this.pending] : [] }) }
 
+  /** Test/lab helper: a completed durable result can arrive while no browser socket is attached. */
+  queueTaskResult(title = 'Task finished', body = 'The background task is complete.'): string | null {
+    if (!this.workEnabled) return null
+    const id = `o-${(++this.outboxCounter).toString(16).padStart(32, '0')}`
+    this.outbox.push({ id, card: { title, body } })
+    if (this.connected) this.replayOutbox()
+    return id
+  }
+
+  private replayOutbox() {
+    for (const item of this.outbox) this.send({ type: 'outbox_event', id: item.id, card: item.card })
+  }
+
   /** Like the server: the token must match, the answer must fit the reason, and one answer resumes the task. */
   private answerPending(message: { id?: unknown; token?: unknown; answer?: unknown }) {
     const item = this.pending
@@ -219,6 +235,10 @@ export class FakeVoiceServer {
       type: string; text?: string; key?: string; data?: unknown; source?: unknown; generation?: unknown;
       proposal?: unknown; request_id?: unknown; accepted?: unknown; id?: unknown;
       enabled?: unknown; record_id?: unknown; all?: unknown; approved?: unknown; token?: unknown; answer?: unknown;
+    }
+    if (message.type === 'outbox_ack') {
+      if (typeof message.id === 'string') this.outbox = this.outbox.filter(item => item.id !== message.id)
+      return
     }
     if (message.type === 'memory_consent') {
       const pending = this.pendingMemory
@@ -282,6 +302,7 @@ export class FakeVoiceServer {
     }
     if (message.type === 'work_settings') {
       if (typeof message.enabled === 'boolean') this.workEnabled = message.enabled
+      if (!this.workEnabled) this.outbox = []
       this.send({ type: 'work_state', available: true, enabled: this.workEnabled })
       this.send({ type: 'task_list', items: this.taskListItems() })
       this.log(`background work kept: ${this.workEnabled}`)
@@ -351,7 +372,7 @@ export class FakeVoiceServer {
         }
       }
     }
-    if (message.type === 'start') this.later(() => { this.connected = true; this.send({ type: 'ready', limitSeconds: 600 }) }, 500)
+    if (message.type === 'start') this.later(() => { this.connected = true; this.send({ type: 'ready', limitSeconds: 600 }); this.replayOutbox() }, 500)
     else if (message.type === 'text') {
       // A new message while Otto is mid-sentence ends that turn: Gemini reports it as `interrupted` ([verify], Q-01).
       // It takes a round trip to say so, so the page cuts Otto off on its own first.

@@ -977,11 +977,13 @@ class TaskEngine:
         if new == "running":
             record.started = True
         self._save(record)
+        if new in TERMINAL:
+            # Persist the durable result before listeners publish the completion event to a live Bridge.
+            self._end_pending(record)
+            self._ended(record)
         self._announce(record, first)
         self._notify(record)
         if new in TERMINAL:
-            self._end_pending(record)
-            self._ended(record)
             self._forget_old(record.owner)
 
     def _fail(self, record: _Record, reason: Reason) -> None:

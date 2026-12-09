@@ -38,6 +38,7 @@ from app.voice.policy import POLICY_ENGINE
 from app.voice.work_db import bind_work_session, unbind_work_session
 from app.voice.privacy import redact_text
 from app.voice.pending import PendingStore
+from app.voice.outbox import OutboxStore
 from app.voice.task_store import SQLiteTaskStore
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, OwnerTasks, TaskEngine, TaskEvent, background_task_status, task_list_items
 from app.voice.task_workers import MAX_QUERY_CHARS, project_research_kind
@@ -111,6 +112,7 @@ FRAME_GAP_SECONDS = 1.0
 PENDING_TOKEN = re.compile(r"[A-Za-z0-9_-]{16,64}")  # `secrets.token_urlsafe(16)` is 22 of these
 MAX_PENDING_TEXT = 400  # read before redaction; the engine keeps the first 200 of one line
 APPROVAL_ID = re.compile(r"[0-9a-f]{32}")  # the form `uuid4().hex` gives an approval request id
+OUTBOX_ID = re.compile(r"o-[0-9a-f]{32}")
 #: At least this long between two "a background task ended" messages to the model. Each one costs a model turn (D-04), and a
 #: model that can start tasks could otherwise make one per ending. Endings that land inside the gap are held and go out as
 #: one message, listing at most `TASK_UPDATE_LINES` of them and counting the rest.
@@ -152,6 +154,11 @@ except sqlite3.Error as exc:
 #: A session owner's pending items live in memory only, so nothing is written to disk with the switch off.
 task_engine = TaskEngine(store=task_store, kinds=WORKER_KINDS, pending_durable=pending_durable,
                          pending_session=PendingStore(work_db.open_db(":memory:")))
+try:
+    outbox_store: OutboxStore | None = OutboxStore(task_store.db) if task_store is not None else None
+except sqlite3.Error as exc:
+    logger.error("Durable result outbox unavailable: %s", type(exc).__name__)
+    outbox_store = None
 #: Visitor approvals and the policy audit (#173). The policy engine is a leaf, so the bridge hands it this. A corrupt durable
 #: file leaves the approvals session-only instead of stopping the boot. `main.py`'s lifespan runs `approvals.start()`.
 approvals = Approvals(settings.work_store_path)
@@ -189,6 +196,28 @@ def _decide_task_approval(owner: str, request_id: str, approved: bool) -> None:
 
 
 task_engine.set_approval_hooks(_request_task_approval, _decide_task_approval)
+
+
+def _queue_completed_result(owner: str, snapshot: object) -> None:
+    """Persist a completed durable task's already-checked result card, even when no Bridge is attached."""
+    if outbox_store is None or getattr(snapshot, "state", None) != "completed":
+        return
+    task_id = getattr(snapshot, "id", None)
+    title = getattr(snapshot, "card_title", None)
+    result = getattr(snapshot, "result", None)
+    if not isinstance(task_id, str) or not isinstance(title, str) or not isinstance(result, str):
+        return
+    try:
+        from app.voice.tools import checked_card
+        # Match D-35's redaction rule before persisting the already bounded result card.
+        card = checked_card(redact_text(title)[0], redact_text(result)[0])
+        if card is not None:
+            outbox_store.enqueue(owner, task_id, card)
+    except Exception as exc:  # noqa: BLE001 - persistence must not stop task completion
+        logger.warning("Completed result could not enter the outbox: %s", type(exc).__name__)
+
+
+task_engine.set_listener_hook(_queue_completed_result)
 
 def context_bytes(data: object) -> int:
     """The UTF-8 length of `data` as compact JSON, as `contextBytes` in web/src/otto/contextBudget.ts measures it.
@@ -379,6 +408,8 @@ class Bridge:
         # Durable work (D-35) is on when the owner has switched it on (a consent row) or the trusted proxy opted in. Then the
         # tasks belong to the owner, not the session, and survive it. Otherwise they are the session's, in memory.
         self.work_key = self._work_key_on_attach()
+        self._outbox_replay = True
+        self._outbox_cursor = 0
         if live.continuity is not None and live.continuity.tasks_opt_in:
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
             self.continuity_store.enable(live.continuity.scope, live.continuity.identity)
@@ -492,6 +523,15 @@ class Bridge:
 
     def _send_task_list(self) -> None:
         self.out.control({"type": "task_list", "items": task_list_items(self.tasks.snapshots())})
+
+    def acknowledge_outbox(self, event: dict) -> None:
+        event_id = event.get("id")
+        if self.work_key is None or outbox_store is None or not isinstance(event_id, str) or not OUTBOX_ID.fullmatch(event_id):
+            return
+        try:
+            outbox_store.acknowledge(self.work_key, event_id)
+        except sqlite3.Error as exc:
+            logger.warning("Outbox acknowledgement failed: %s", type(exc).__name__)
 
     # ---- browser to model ----
 
@@ -872,6 +912,8 @@ class Bridge:
                 self.answer_approval(event)
             elif kind == "pending_answer":
                 self.answer_pending(event)
+            elif kind == "outbox_ack":
+                self.acknowledge_outbox(event)
             elif kind == "work_settings":
                 await self.set_work_enabled(event.get("enabled"))
             elif kind == "memory_consent":
@@ -1041,6 +1083,8 @@ class Bridge:
             return
         if enabled and self.work_key is None:
             self.engine.store.enable_consent(key)
+            self._outbox_replay = True
+            self._outbox_cursor = 0
             self.continuity_store.enable(identity.scope, identity.identity)
             self.continuity_withdrawn = False
             self.live.continuity = replace(identity, tasks_opt_in=True)
@@ -1103,12 +1147,18 @@ class Bridge:
         snapshot = self.tasks.get(event.id)
         if snapshot is None or snapshot.result is None:
             return
+        if self.work_key is not None and snapshot.owner == self.work_key and outbox_store is not None:
+            try:
+                if outbox_store.has_task(self.work_key, event.id):
+                    return
+            except sqlite3.Error as exc:
+                logger.warning("Outbox lookup failed: %s", type(exc).__name__)
         title = title or snapshot.card_title  # a task rebuilt after a restart has no entry in `_card_titles`
         if title is None:
             return
         from app.voice.tools import checked_card
 
-        card = checked_card(title, snapshot.result)
+        card = checked_card(redact_text(title)[0], redact_text(snapshot.result)[0])
         if card is not None:
             self._deliver(Action({"action": "card", "card": card}))
 
@@ -1196,6 +1246,28 @@ class Bridge:
             for item in self.translator.translate(event):
                 self._deliver(item)
         await self.out.flush()  # the model is done: everything it said goes out before `ended`
+
+    async def outbox_pump(self) -> None:
+        """Replay durable result cards and retry unacknowledged events while this browser is connected."""
+        while True:
+            if self.work_key is not None and outbox_store is not None:
+                try:
+                    events = outbox_store.due(
+                        self.work_key,
+                        force=self._outbox_replay,
+                        after_seq=self._outbox_cursor if self._outbox_replay else None,
+                    )
+                    for event in events:
+                        self.out.control({"type": "outbox_event", "id": event.id, "card": event.card})
+                    if self._outbox_replay:
+                        if events:
+                            self._outbox_cursor = events[-1].seq
+                        else:
+                            # Only an empty page means the ordered replay is drained (a malformed row may be skipped).
+                            self._outbox_replay = False
+                except sqlite3.Error as exc:
+                    logger.warning("Outbox delivery lookup failed: %s", type(exc).__name__)
+            await asyncio.sleep(1)
 
     async def output_pump(self) -> None:
         """The one writer to the browser (output.py)."""

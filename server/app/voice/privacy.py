@@ -114,6 +114,12 @@ _POLICIES = (
         "The newest 1000 rows per owner, deleted 30 days after they are written, and when the switch goes off or on Forget all.",
         _NO_TEXT,
     ),
+    DataClassPolicy(
+        "outbox_event", True, "normal",
+        "Only while durable background work is on (D-35): a checked, redacted task-result card, ordered by creation; "
+        "deleted on acknowledgement, after 7 days, or when the switch goes off or on Forget all (D-36).",
+        REDACTION_APPLIED,
+    ),
 )
 
 DATA_CLASSES: dict[str, DataClassPolicy] = {item.name: item for item in _POLICIES}

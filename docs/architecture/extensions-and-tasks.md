@@ -1,10 +1,10 @@
 > **Section:** A8 · **Scope:** The in-session task engine, opt-in extension lifecycle and multimodal/perception attachment points.
 > **Responsibilities and boundaries:** Tasks run beside the voice loop under bridge ownership; extensions are deployment-enabled and contribute bounded capabilities/guidance through the existing registry; perception is consent-bound and transient.
 > **Relationships and contracts:** Task transitions/cancellation are governed by TaskEngine. Extension tools pass through ToolRegistry and PermissionPolicy. Perception proposals are validated before entering existing awareness/runtime paths.
-> **Status:** Task engine and extension loader are implemented in source with dedicated tests. No extension is enabled by default. The task engine is process-wide and durable for an opted-in owner (TASK-02, #172, D-35); approvals and the policy audit are persistent (POL-03, #173); pending items (`needs_you`, #174) are implemented; the outbox is a separately decided/planned contract.
-> **Decisions:** D-16, D-19, D-20, D-21, D-22, D-30, D-35; Q-02, Q-10, Q-14.
-> **Implementation:** server/app/voice/tasks.py; task_store.py; work_db.py; task_workers.py; extensions.py; bridge.py; config.py; perception.py; environmental.py; web/src/otto/guidance/.
-> **Tests:** server/tests/test_tasks.py; test_durable_tasks.py; test_task_start.py; test_task_cancel.py; test_extensions.py; test_environmental.py; CI map link checker.
+> **Status:** Task engine and extension loader are implemented in source with dedicated tests. No extension is enabled by default. The task engine is process-wide and durable for an opted-in owner (TASK-02, #172, D-35); approvals and the policy audit are persistent (POL-03, #173); pending items (`needs_you`, #174) are implemented; completed durable task cards are persisted, replayed and acknowledged through the web outbox (OUT-01, #175, D-36).
+> **Decisions:** D-16, D-19, D-20, D-21, D-22, D-30, D-35, D-36; Q-02, Q-10, Q-14.
+> **Implementation:** server/app/voice/tasks.py; task_store.py; work_db.py; outbox.py; task_workers.py; extensions.py; bridge.py; route.py; config.py; perception.py; environmental.py; web/src/otto/guidance/; web/src/otto/messages.ts; useVoiceAssistant.ts; lab/fakeServer.ts.
+> **Tests:** server/tests/test_tasks.py; test_durable_tasks.py; test_outbox.py; test_task_start.py; test_task_cancel.py; test_extensions.py; test_environmental.py; web/src/otto/messages.test.ts; web/src/lab/fakeServer.test.ts; CI map link checker.
 > **Related:** A6–A7, A10–A12; extensions-and-tasks and tools-and-permissions decisions; UML 02, 05, 06; map/processes/background-task.md and guided-task-run.md.
 # A8 Tasks, extensions and perception
 
@@ -14,7 +14,7 @@
 
 The implemented state vocabulary is `created`, `queued`, `running`, `waiting`, `verifying`, `completed`, `failed` and `cancelled`. Allowed transitions are defined in `TRANSITIONS`; terminal states are completed, failed and cancelled. The engine has explicit bounds for active/running/kept/submitted work, retries, timeout and priority. Verification must return exactly `True` for a task to be completed; failed verification is failure, not success.
 
-**Boundary:** this is an in-session engine, not the durable, restart-recovering task system described by [D-35](../decisions/memory-and-privacy.md). Roadmap issues record the separately consented persistence and delivery slices; see [A11](plan.md).
+**Boundary:** session tasks remain in-memory. For opted-in owners, TASK-02 persists the task engine under D-35, while OUT-01 persists only completed result cards in the checked outbox under D-36. Pending visitor actions keep using their own durable store and receive refreshed one-use tokens on reconnect.
 
 ## Extension and MCP lifecycle
 
@@ -31,5 +31,6 @@ Perception is a provider-independent, consent-aware attachment to the live sessi
 | Capability | Source | Tests / map |
 |---|---|---|
 | Long-running task lifecycle | `server/app/voice/tasks.py`, `task_workers.py`, bridge | `server/tests/test_tasks.py`, `test_task_start.py`, `test_task_cancel.py`; [background task](../../map/processes/background-task.md) |
+| Durable result outbox | `server/app/voice/outbox.py`, `work_db.py`, bridge and route | `server/tests/test_outbox.py`; `web/src/otto/messages.test.ts`; `web/src/lab/fakeServer.test.ts`; D-36 |
 | Extensions and MCP | `server/app/voice/extensions.py`, `config.py`, bridge | `server/tests/test_extensions.py`; [extension packages](../../map/objects/tools-policy/extension-packages.md) |
 | Perception | `server/app/voice/perception.py`, `environmental.py`, web share path | `server/tests/test_environmental.py`, specialist [perception doc](../perception.md) |

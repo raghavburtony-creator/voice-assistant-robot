@@ -43,6 +43,8 @@ const messageSchema = z.discriminatedUnion('type', [
     expires_at: z.number().int().nonnegative(),
   }),
   z.object({ type: z.literal('work_state'), available: z.boolean(), enabled: z.boolean() }),
+  // A checked task result, delivered at least once until the browser acknowledges its stable id (D-36).
+  z.object({ type: z.literal('outbox_event'), id: z.string().regex(/^o-[0-9a-f]{32}$/), card: z.unknown() }),
   // The items are checked one by one in `toTaskListItems`, so one bad item drops itself and not the whole list.
   z.object({ type: z.literal('task_list'), items: z.array(z.unknown()).max(20) }),
   // Work that needs the visitor (#174): a full snapshot of at most four open items, checked one by one in `toPendingItems`.

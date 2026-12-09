@@ -11,6 +11,7 @@
                              | {"type":"cancel_task","id":...}   (visitor presses Stop on one running background task; only the visitor can, no tool reaches it, D-22)
                              | {"type":"pause_task","id":...} | {"type":"resume_task","id":...}   (visitor presses Pause or Resume on one background task; visitor-only like Stop, D-22)
                              | {"type":"pending_answer","id":"p-...","token":str,"answer":{"approved":bool}|{"confirmed":bool}|{"retry":bool}|{"text":str<=200}}   (the visitor answers one pending card with the item's own token; one answer per item; visitor-only, D-22)
+                             | {"type":"outbox_ack","id":"o-..."}   (the browser has added this durable result card; owner-scoped, D-36)
                              | {"type":"work_settings","enabled":true|false}   (visitor's one switch for durable background work; off deletes the owner's stored tasks, D-35)
                              | {"type":"memory_consent","request_id":...,"accepted":true|false}   (visitor confirms or rejects one pending memory proposal)
                              | {"type":"memory_settings","enabled":true|false} | {"type":"memory_list"}   (visitor toggles or refreshes owner memory)
@@ -27,6 +28,7 @@
                              {"type":"approval_request","request_id":hex32,"tool_label":str<=80,"risk":"high","expires_at":int}   (a high-risk tool is waiting for the visitor; the tool has not run; the page may show it as the "asking permission" avatar until #174 adds buttons)
                              | {"type":"pending_items","items":[{"id","task_id","reason":"approval"|"input"|"confirmation"|"retry","action":str<=80,"risk":"low"|"medium"|"high","expires_at":int,"token":str}]}   (work that needs the visitor, a full snapshot of at most 4 open items, sent on connect and on every change; the page shows each as a text card, D-06)
                              | {"type":"work_state","available":true|false,"enabled":true|false} | {"type":"task_list","items":[{"id","title","state","progress","reason"}]}   (durable work switch; the owner's tasks, closed fields, at most 20, never a result; sent only when the visitor has an owner)
+                             | {"type":"outbox_event","id":"o-...","card":{"title":...,"body":...,"code"?:...,"follow_ups"?:[...]}}   (checked durable result card replayed until acknowledgement or 7-day expiry, D-36)
                              | {"type":"memory_state","available":true|false,"enabled":true|false} | {"type":"memory_items","items":[...]}   (bounded owner list; visitor view includes sensitive records)
                              | {"type":"memory_manage_result","operation":"forget_one"|"forget_all","status":"forgotten"|"not_found"|"unavailable"|"failed"}   (outcome of a visitor panel action)
                              {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are
@@ -130,6 +132,7 @@ async def _run(ws: WebSocket, language: str, page: str, page_title: str, detail:
             return await _wait({
                 asyncio.create_task(bridge.browser_to_model(), name="browser"),
                 asyncio.create_task(bridge.model_to_browser(), name="model"),
+                asyncio.create_task(bridge.outbox_pump(), name="outbox"),
                 asyncio.create_task(bridge.output_pump(), name="output"),
             })
         finally:

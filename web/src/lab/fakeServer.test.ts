@@ -195,3 +195,48 @@ describe('FakeVoiceServer pending items (#174)', () => {
   })
 })
 
+type OutboxReceived = { type: string; id?: string; card?: { title: string; body: string } }
+
+function connectWithOutbox(server: FakeVoiceServer, received: OutboxReceived[]) {
+  const socket = server.createSocket('ws://localhost/api/v1/voice/live')
+  socket.onmessage = event => {
+    if (typeof event.data === 'string') received.push(JSON.parse(event.data) as OutboxReceived)
+  }
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'start' }))
+  return socket
+}
+
+describe('lab outbox reconnect (OUT-01)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('replays a result created while disconnected until the browser acknowledges it', async () => {
+    vi.useFakeTimers()
+    const server = new FakeVoiceServer()
+    const received: OutboxReceived[] = []
+    let socket = connectWithOutbox(server, received)
+    await vi.advanceTimersByTimeAsync(900)
+    expect(received.some(message => message.type === 'ready')).toBe(true)
+    socket.send(JSON.stringify({ type: 'work_settings', enabled: true }))
+
+    socket.close()
+    const eventId = server.queueTaskResult('Research complete', 'Three useful documents were found.')
+    if (!eventId) throw new Error('The lab outbox should accept results only after durable-work opt-in.')
+    received.length = 0
+
+    socket = connectWithOutbox(server, received)
+    await vi.advanceTimersByTimeAsync(900)
+    expect(received.filter(message => message.type === 'outbox_event')).toEqual([
+      { type: 'outbox_event', id: eventId, card: { title: 'Research complete', body: 'Three useful documents were found.' } },
+    ])
+
+    socket.send(JSON.stringify({ type: 'outbox_ack', id: eventId }))
+    socket.close()
+    received.length = 0
+    socket = connectWithOutbox(server, received)
+    await vi.advanceTimersByTimeAsync(900)
+    expect(received.some(message => message.type === 'outbox_event')).toBe(false)
+    socket.close()
+    server.dispose()
+  })
+})
+
