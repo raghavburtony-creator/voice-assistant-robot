@@ -18,7 +18,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `main.py` | The FastAPI app, CORS middleware, `/api/v1/health`, mounting the voice router |
 | `config.py` | `settings`: the key (a `SecretStr`), `CORS_ORIGINS` (no wildcard, D-09), `max_session_seconds` / `max_sessions` (D-04), extensions, continuity, owner cookie (`OWNER_COOKIE_SECRET`, D-34) |
 | `voice/route.py` | The `/api/v1/voice/live` WebSocket. Its **docstring is the wire protocol** (both directions). Origin check, the busy check, the start timeout, `_active`, `_scrub` |
-| `voice/bridge.py` | `connect_adk` (the ADK `Runner.run_live` session and agent) and `Bridge`: the three pumps (browser→model, model→browser, output) and `close()` |
+| `voice/bridge.py` | `connect_adk` (the ADK `Runner.run_live` session, pinned compression/resumption config and agent) and `Bridge`: browser, model, outbox and output pumps; visitor-approved handoff seeding and save path; `close()` |
 | `voice/events.py`, `output.py` | Typed model events, and the one ordered writer to the browser (`interrupted` drops queued speech) |
 | `voice/tools.py` | Otto's checked tools and `TOOL_FUNCTIONS`. Every argument is checked against a `Literal` or an allow-list (D-02). The `PageId` and `Command` literals live here |
 | `voice/tool_registry.py` | Tool metadata, the policy gate, schemas, validation, the result envelope |
