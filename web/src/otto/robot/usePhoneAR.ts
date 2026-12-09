@@ -259,6 +259,7 @@ export function usePhoneAR(): PhoneARControls {
   const snapshotContextRef = useRef<CanvasRenderingContext2D | null>(null)
   const textureDirtyRef = useRef(false)
   const sessionRef = useRef<XRSessionLike | null>(null)
+  const glRef = useRef<XRCompatibleContext | null>(null)
   const cleanupRef = useRef<((next: 'idle' | 'error', message?: string) => void) | null>(null)
   const generationRef = useRef(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -404,6 +405,7 @@ export function usePhoneAR(): PhoneARControls {
       const context = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: false, stencil: false })
       if (!context) throw new Error('This browser could not create a WebGL2 AR context.')
       const gl = context as XRCompatibleContext
+      glRef.current = gl
       if (!gl.makeXRCompatible) throw new Error('This browser does not expose WebXR-compatible WebGL.')
       await gl.makeXRCompatible()
       if (generationRef.current !== attempt) {
@@ -458,6 +460,10 @@ export function usePhoneAR(): PhoneARControls {
     cleanupRef.current?.('idle')
     generationRef.current += 1
     if (session) void session.end().catch(() => {})
+    // Keep the compatible context reusable between AR sessions, but explicitly release it when Otto unmounts.
+    const context = glRef.current
+    glRef.current = null
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
   }, [])
 
   return { supported, phase, error, capturing, canvasRef, overlayRootRef, captureRobotFrame, start, exit }
