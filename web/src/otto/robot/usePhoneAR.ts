@@ -578,14 +578,14 @@ export function usePhoneAR(): PhoneARControls {
             return
           }
           const hitTestSource = await session.requestHitTestSource!({ space: viewerSpace })
+          if (!hitTestSource || typeof hitTestSource.cancel !== 'function') {
+            throw new Error('The browser did not provide a usable hit-test source.')
+          }
           if (generationRef.current !== attempt) {
             hitTestSource.cancel()
             await session.end()
             cleanup('idle')
             return
-          }
-          if (!hitTestSource || typeof hitTestSource.cancel !== 'function') {
-            throw new Error('The browser did not provide a usable hit-test source.')
           }
           localSpaceRef.current = localSpace
           hitTestSourceRef.current = hitTestSource

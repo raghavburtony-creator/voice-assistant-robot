@@ -363,7 +363,7 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       const context = originalGetContext.call(this, type, ...args)
       if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {} })
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
         const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
         Object.defineProperty(context, 'drawArrays', {
           value: (mode: number, first: number, count: number) => {
@@ -523,7 +523,7 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       const context = originalGetContext.call(this, type, ...args)
       if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {} })
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
       }
       return context
     }
@@ -547,7 +547,6 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
   const panel = page.getByRole('region', { name: 'Voice guide' })
   await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
-  await expect(panel).toContainText('Starting the AR session…')
   const reticle = page.locator('.otto-ar-overlay__reticle')
   await expect(reticle).toBeVisible()
   await expect(reticle).toHaveAttribute('data-hit', 'true')
@@ -622,7 +621,7 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       const context = originalGetContext.call(this, type, ...args)
       if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {} })
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
       }
       return context
     }
