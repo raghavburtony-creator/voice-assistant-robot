@@ -131,6 +131,7 @@ export class FakeVoiceServer {
   private workingTasks = new Set<string>()
   private pausedTasks = new Set<string>()
   private workEnabled = false
+  private handoffSelection: { taskIds: string[]; decisionIds: string[]; expiresAt: number } | null = null
   /** Completed result cards waiting for a browser acknowledgement, retained across fake-socket reconnects. */
   private outbox: { id: string; card: { title: string; body: string } }[] = []
   private outboxCounter = 0
@@ -155,10 +156,13 @@ export class FakeVoiceServer {
     const socket = new FakeSocket(this)
     this.socket = socket
     this.log(`connect ${new URL(url).pathname}`)
-    this.workingTasks.clear()
-    this.pausedTasks.clear()
+    if (!this.workEnabled) {
+      this.workingTasks.clear()
+      this.pausedTasks.clear()
+      this.approval = null
+      this.handoffSelection = null
+    }
     this.pending = null
-    this.approval = null
     this.later(() => { socket.readyState = 1; socket.onopen?.() }, 300)
     return socket as unknown as WebSocket
   }
@@ -181,11 +185,22 @@ export class FakeVoiceServer {
     if (!this.socket || !this.connected) return false
     this.approval = (++this.pendingCounter).toString(16).padStart(32, '0')
     this.send({ type: 'approval_request', request_id: this.approval, tool_label: 'Delete the draft', risk: 'high', expires_at: Math.floor(Date.now() / 1000) + 120 })
+    this.sendHandoffOptions()
     this.log('approval request: Delete the draft')
     return true
   }
 
   private sendPending() { this.send({ type: 'pending_items', items: this.pending ? [this.pending] : [] }) }
+
+  private sendHandoffOptions() {
+    const tasks = this.workEnabled ? this.taskListItems().slice(0, 4).map(item => ({
+      id: item.id, title: item.title, state: item.state,
+    })) : []
+    const decisions = this.workEnabled && this.approval
+      ? [{ id: this.approval, tool_label: 'Delete the draft', risk: 'high' as const }]
+      : []
+    this.send({ type: 'handoff_options', tasks, decisions })
+  }
 
   /** Test/lab helper: a completed durable result can arrive while no browser socket is attached. */
   queueTaskResult(title = 'Task finished', body = 'The background task is complete.'): string | null {
@@ -198,6 +213,14 @@ export class FakeVoiceServer {
 
   private replayOutbox() {
     for (const item of this.outbox) this.send({ type: 'outbox_event', id: item.id, card: item.card })
+  }
+
+  contextUsage(level: 'warning' | 'critical' = 'warning') {
+    if (!this.connected) return false
+    const percent = level === 'critical' ? 95 : 80
+    const window_tokens = 131_072
+    this.send({ type: 'context_usage', used_tokens: Math.ceil(window_tokens * percent / 100), window_tokens, percent, level })
+    return true
   }
 
   /** Like the server: the token must match, the answer must fit the reason, and one answer resumes the task. */
@@ -235,9 +258,31 @@ export class FakeVoiceServer {
       type: string; text?: string; key?: string; data?: unknown; source?: unknown; generation?: unknown;
       proposal?: unknown; request_id?: unknown; accepted?: unknown; id?: unknown;
       enabled?: unknown; record_id?: unknown; all?: unknown; approved?: unknown; token?: unknown; answer?: unknown;
+      task_ids?: unknown; decision_ids?: unknown;
     }
     if (message.type === 'outbox_ack') {
       if (typeof message.id === 'string') this.outbox = this.outbox.filter(item => item.id !== message.id)
+      return
+    }
+    if (message.type === 'handoff_save') {
+      const taskIds = Array.isArray(message.task_ids) ? message.task_ids : []
+      const decisionIds = Array.isArray(message.decision_ids) ? message.decision_ids : []
+      const validTasks = taskIds.every(id => typeof id === 'string' && this.workingTasks.has(id))
+      const validDecisions = decisionIds.every(id => typeof id === 'string' && id === this.approval)
+      if (!this.workEnabled) {
+        this.send({ type: 'handoff_result', status: 'unavailable', redacted: false })
+      } else if (taskIds.length > 4 || decisionIds.length > 4 || (!taskIds.length && !decisionIds.length)
+        || new Set(taskIds).size !== taskIds.length || new Set(decisionIds).size !== decisionIds.length
+        || !validTasks || !validDecisions) {
+        this.send({ type: 'handoff_result', status: 'invalid', redacted: false })
+      } else {
+        const expiresAt = Date.now() + 24 * 60 * 60 * 1000
+        this.handoffSelection = { taskIds: taskIds as string[], decisionIds: decisionIds as string[], expiresAt }
+        this.send({
+          type: 'handoff_result', status: 'saved', redacted: false, expires_at: Math.floor(expiresAt / 1000),
+          task_count: taskIds.length, decision_count: decisionIds.length,
+        })
+      }
       return
     }
     if (message.type === 'memory_consent') {
@@ -302,9 +347,10 @@ export class FakeVoiceServer {
     }
     if (message.type === 'work_settings') {
       if (typeof message.enabled === 'boolean') this.workEnabled = message.enabled
-      if (!this.workEnabled) this.outbox = []
+      if (!this.workEnabled) { this.outbox = []; this.handoffSelection = null }
       this.send({ type: 'work_state', available: true, enabled: this.workEnabled })
       this.send({ type: 'task_list', items: this.taskListItems() })
+      this.sendHandoffOptions()
       this.log(`background work kept: ${this.workEnabled}`)
       return
     }
@@ -314,6 +360,7 @@ export class FakeVoiceServer {
         if (message.type === 'pause_task') this.pausedTasks.add(message.id)
         else this.pausedTasks.delete(message.id)
         this.send({ type: 'task_list', items: this.taskListItems() })
+        this.sendHandoffOptions()
         this.log(`${message.type === 'pause_task' ? 'paused' : 'resumed'} ${message.id}`)
       }
       return
@@ -331,6 +378,7 @@ export class FakeVoiceServer {
       if (message.request_id === this.approval && typeof message.approved === 'boolean') {
         this.approval = null
         this.avatar({ kind: 'permission', id: 'lab-approval', state: message.approved ? 'granted' : 'denied' })
+        this.sendHandoffOptions()
       }
       return
     }
@@ -372,7 +420,23 @@ export class FakeVoiceServer {
         }
       }
     }
-    if (message.type === 'start') this.later(() => { this.connected = true; this.send({ type: 'ready', limitSeconds: 600 }); this.replayOutbox() }, 500)
+    if (message.type === 'start') this.later(() => {
+      this.connected = true
+      this.send({ type: 'ready', limitSeconds: 600 })
+      this.replayOutbox()
+      this.sendHandoffOptions()
+      if (this.handoffSelection) {
+        const saved = this.handoffSelection
+        this.handoffSelection = null
+        if (saved.expiresAt > Date.now()) {
+          const taskRows = saved.taskIds.filter(id => this.workingTasks.has(id)).map(id =>
+            `Task ${id} is ${this.pausedTasks.has(id) ? 'paused' : 'running'}.`)
+          const decisionRows = saved.decisionIds.filter(id => id === this.approval).map(id => `Decision ${id} is pending.`)
+          const body = [...taskRows, ...decisionRows].join(' ')
+          if (body) this.send({ type: 'action', action: 'card', card: { title: 'Your saved session handoff', body } })
+        }
+      }
+    }, 500)
     else if (message.type === 'text') {
       // A new message while Otto is mid-sentence ends that turn: Gemini reports it as `interrupted` ([verify], Q-01).
       // It takes a round trip to say so, so the page cuts Otto off on its own first.
@@ -497,6 +561,7 @@ export class FakeVoiceServer {
     if (event.kind === 'working' && typeof event.id === 'string') this.workingTasks.add(event.id)
     if ((event.kind === 'success' || event.kind === 'failure') && typeof event.id === 'string') { this.workingTasks.delete(event.id); this.pausedTasks.delete(event.id) }
     this.send({ type: 'avatar', event })
+    if (this.workEnabled) this.sendHandoffOptions()
     this.log(`avatar: ${JSON.stringify(event)}`)
     return true
   }

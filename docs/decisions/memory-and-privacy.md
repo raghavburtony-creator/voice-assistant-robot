@@ -133,6 +133,23 @@ This answers Q-14. It builds on the D-34 owner and the D-26 continuity store.
 **Why:** Background work needs enough state to survive a restart without turning the server into a transcript archive or an activity log. A separate switch stops memory consent from silently authorising work persistence. Minimal typed payloads, one-use re-approval after restart, acknowledgement-based delivery and short fixed retention keep the stored data bounded and deletable.
 
 **Where:** `server/app/voice/tasks.py` (task lifecycle), `server/app/voice/policy.py` (approvals and audit), `server/app/voice/route.py` (delivery and replay), `server/app/voice/forget.py`, `web/src/otto/useVoiceAssistant.ts` (dedup and ack), `server/app/voice/privacy.py` and their tests. Implementation: TASK-02 (#172), POL-03 (#173), pending items (#174) and the web reconnect outbox (OUT-01, #175, D-36) implement this contract.
+## D-37 Long Gemini Live sessions use bounded compression and visitor-approved ID-only web handoff
+
+This decision answers CTX-01 (#176) and supplements D-35 without widening its handoff data classes. It is web-only under D-32; no desktop state is introduced.
+
+**Decision:**
+- **Provider configuration.** The production ADK RunConfig enables SessionResumptionConfig and ContextWindowCompressionConfig for the pinned Gemini 3.8 Live model. Session resumption recovers the provider Live connection within the current web session; it does not persist a conversation across a new WebSocket session. Provider resumption handles are never written to SQLite or exposed to the browser.
+- **Context window and compression.** Use the model's 131,072-token input window. ADK sliding-window compression triggers at 104,858 prompt tokens (80%) and targets 65,536 tokens. The server's existing 600-second session cap and concurrency limits (D-04) remain unchanged.
+- **Context steward.** Read final-turn prompt_token_count from provider usage metadata only. Emit at most one warning at 80% and one critical notice at 95% per live session. Missing, malformed or non-positive usage is unknown; never estimate token use from transcript length. Notices are ephemeral and no usage history is persisted.
+- **Handoff selection.** A handoff is not a generated or typed summary. While the separate D-35 durable-work switch is enabled, the visitor may select up to four current owner-scoped background task IDs and up to four pending approval/decision IDs from the panel. The server revalidates every ID against that owner's current tasks and open decisions before saving. The stored row contains only these opaque identifier arrays, the hashed owner key and timestamps. It holds no title, summary, typed value, transcript, task result, tool argument, page snapshot, attachment, frame, desktop state or provider handle.
+- **Retention and consumption.** At most one selection exists per owner. Saving replaces the prior unconsumed selection. It expires after 24 hours and is atomically consumed/deleted by the next matching web voice session. On consume, the server revalidates the IDs again and supplies only surviving IDs and closed task/decision states to Otto as read-only reference data. A visible checked card shows the same status. It never authorizes task resumption or approval; Otto asks the visitor what to do next.
+- **Deletion.** Switching durable work off and the explicit Forget all action delete the selection through the shared owner-table lifecycle. This is separate from MemoryService and is never created automatically from a conversation.
+- **Failure behavior.** If provider usage metadata is absent, the steward emits no guessed usage notice and compression remains provider-managed. If durable storage is unavailable or the visitor has not opted in, handoff selection is refused and the live session continues.
+
+**Why:** ADK owns compression and provider connection resumption, avoiding a homemade transcript summarizer or guessed token counts. An ID-only selection gives the visitor explicit control over what carries forward while preserving D-35's prohibition on typed values, tool results and arbitrary conversation content.
+
+**Where:** server/app/voice/bridge.py configures the pinned RunConfig, observes final usage, publishes options, validates saves and seeds the next session; context_steward.py implements thresholds; handoff.py stores and consumes only IDs; work_db.py applies expiry and forgetting; privacy.py declares the data class; route.py owns the wire protocol; web/src/otto/VoiceAssistant.tsx, useVoiceAssistant.ts and messages.ts expose selection and warning UI. Server and web tests pin the contract.
+
 ## Open questions
 
 | ID | Question | Blocks | Owner | Status |

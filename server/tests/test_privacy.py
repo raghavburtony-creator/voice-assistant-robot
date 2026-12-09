@@ -37,11 +37,12 @@ def test_only_the_declared_store_classes_may_persist():
         "durable_task", "work_consent",  # TASK-02 (#172, D-35)
         "approval_request", "policy_audit",  # POL-03 (#173, D-35)
         "outbox_event",  # OUT-01 (#175, D-36)
+        "handoff_note",  # CTX-01 (#176, D-35)
     }
     assert set(DATA_CLASSES) == {
         "voice_transcript", "screenshot", "camera_frame", "file", "tool_arguments", "tool_results",
         "memory_record", "memory_never_relearn", "memory_audit", "continuity_record", "continuity_withdrawal",
-        "durable_task", "work_consent", "approval_request", "policy_audit", "outbox_event",
+        "durable_task", "work_consent", "approval_request", "policy_audit", "outbox_event", "handoff_note",
     }
 
 
@@ -68,6 +69,12 @@ def test_retention_text_states_the_existing_rules():
     outbox = DATA_CLASSES["outbox_event"]
     assert "7 days" in outbox.retention and "acknowledgement" in outbox.retention
     assert outbox.sensitivity == "normal" and outbox.redaction == REDACTION_APPLIED
+    handoff = DATA_CLASSES["handoff_note"]
+    assert "four task ids and four pending decision ids" in handoff.retention
+    assert "24 hours" in handoff.retention and "consumed and deleted" in handoff.retention
+    assert "explicitly selects" in handoff.retention
+    assert handoff.sensitivity == "normal"
+    assert "no free text" in handoff.redaction and handoff.redaction != REDACTION_APPLIED
 
 
 def test_policy_states_the_truth_about_redaction():

@@ -188,10 +188,11 @@ describe('FakeVoiceServer pending items (#174)', () => {
     expect(items.items[0].reason).toBe('input')
 
     expect(server.approvalRequest()).toBe(true)
-    const request = messages.at(-1) as { type: string; request_id: string }
+    const request = messages.filter(m => m.type === 'approval_request').at(-1) as { type: string; request_id: string }
     expect(request.type).toBe('approval_request')
     socket.send(JSON.stringify({ type: 'approval_answer', request_id: request.request_id, approved: false }))
-    expect(messages.at(-1)).toMatchObject({ type: 'avatar', event: { kind: 'permission', state: 'denied' } })
+    const denial = messages.filter(m => m.type === 'avatar').at(-1)
+    expect(denial).toMatchObject({ type: 'avatar', event: { kind: 'permission', state: 'denied' } })
   })
 })
 
@@ -240,3 +241,75 @@ describe('lab outbox reconnect (OUT-01)', () => {
   })
 })
 
+
+
+describe('lab context stewardship and handoff (CTX-01)', () => {
+  afterEach(() => { vi.useRealTimers(); localStorage.clear() })
+
+  it('requires opt-in, saves selected IDs only and consumes the selection once on reconnect', async () => {
+    vi.useFakeTimers()
+    const server = new FakeVoiceServer()
+    const received: Record<string, any>[] = []
+    let socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data)) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+
+    socket.send(JSON.stringify({ type: 'handoff_save', task_ids: ['lab-task-1'], decision_ids: [] }))
+    expect(received.at(-1)).toMatchObject({ type: 'handoff_result', status: 'unavailable' })
+
+    socket.send(JSON.stringify({ type: 'work_settings', enabled: true }))
+    server.avatar({ kind: 'working', id: 'lab-task-1', topic: 'Background task' })
+    server.approvalRequest()
+    const decisionId = received.find(message => message.type === 'approval_request')?.request_id as string
+    expect(received.some(message => message.type === 'handoff_options'
+      && message.tasks.some((task: { id: string }) => task.id === 'lab-task-1')
+      && message.decisions.some((decision: { id: string }) => decision.id === decisionId))).toBe(true)
+
+    socket.send(JSON.stringify({ type: 'handoff_save', task_ids: ['lab-task-1'], decision_ids: [decisionId] }))
+    expect(received.at(-1)).toMatchObject({ type: 'handoff_result', status: 'saved', task_count: 1, decision_count: 1 })
+
+    socket.close()
+    received.length = 0
+    socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data)) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    const handoff = received.find(message => message.type === 'action' && message.action === 'card'
+      && message.card?.title === 'Your saved session handoff')
+    expect(handoff?.card.body).toContain('lab-task-1')
+    expect(handoff?.card.body).toContain(decisionId)
+    expect(handoff?.card.body).not.toContain('tool result')
+
+    socket.close()
+    received.length = 0
+    socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data)) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(received.some(message => message.type === 'action' && message.action === 'card'
+      && message.card?.title === 'Your saved session handoff')).toBe(false)
+    socket.close()
+    server.dispose()
+  })
+
+  it('shows context pressure at 80% and 95%', async () => {
+    vi.useFakeTimers()
+    const server = new FakeVoiceServer()
+    const received: Record<string, unknown>[] = []
+    const socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data) as Record<string, unknown>) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(server.contextUsage('warning')).toBe(true)
+    expect(received.at(-1)).toMatchObject({ type: 'context_usage', percent: 80, level: 'warning' })
+    expect(server.contextUsage('critical')).toBe(true)
+    expect(received.at(-1)).toMatchObject({ type: 'context_usage', percent: 95, level: 'critical' })
+    socket.close()
+    server.dispose()
+  })
+})
