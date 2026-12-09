@@ -24,7 +24,7 @@ The browser must never hold the Gemini key. The bridge accepts a proxy to a back
 - Two transports, proxy (recommended) or live with an ephemeral token: [`web/src/otto/gemini/transports.ts:4-7`](../../../web/src/otto/gemini/transports.ts), [`web/src/otto/gemini/transports.ts:148`](../../../web/src/otto/gemini/transports.ts).
 - `createGeminiVoiceBridge` and `mapEvent`: [`web/src/otto/gemini/bridge.ts:86`](../../../web/src/otto/gemini/bridge.ts), [`web/src/otto/gemini/bridge.ts:71`](../../../web/src/otto/gemini/bridge.ts); the target type: [`web/src/otto/gemini/bridge.ts:16`](../../../web/src/otto/gemini/bridge.ts).
 - Spoken and visual split of a reply (D-18): [`web/src/otto/gemini/channels.ts:59`](../../../web/src/otto/gemini/channels.ts); prompt: [`web/src/otto/gemini/prompt.ts:32`](../../../web/src/otto/gemini/prompt.ts).
-- Open points are marked `[verify]` and tracked as Q-01, not flagged each time: [`web/src/otto/gemini/transports.ts:40`](../../../web/src/otto/gemini/transports.ts).
+- Open points are marked `[verify]` and left unverified (Q-01 is dropped; the transport is experimental and unsupported), not flagged each time: [`web/src/otto/gemini/transports.ts:40`](../../../web/src/otto/gemini/transports.ts).
 - `gemini.js` must not import React or the element: [`web/scripts/check-dist.mjs:49`](../../../web/scripts/check-dist.mjs), [`web/scripts/check-dist.mjs:50`](../../../web/scripts/check-dist.mjs).
 
 ## Connected to

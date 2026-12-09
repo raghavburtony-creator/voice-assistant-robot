@@ -24,7 +24,7 @@ Otto's clay robot is a presentation layer, not a source of authority. Its WebGL 
 
 ## Package entry points
 
-The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The direct Gemini transport in `web/src/otto/gemini/transports.ts` is not the production app voice path; see [A4](voice-session.md) and Q-01.
+The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The direct Gemini transport in `web/src/otto/gemini/transports.ts` is not the production app voice path; see [A4](voice-session.md) and D-33; it is experimental and unsupported (Q-01 dropped).
 
 ## Local hand control (D-31)
 

@@ -2,7 +2,7 @@
 
 **Question:** How does the production browser/server voice session start, exchange media and close? This sequence is based on the server route contract and bridge lifecycle.
 
-**Authority:** [A4 voice session](../architecture/voice-session.md), [A5 protocol contracts](../architecture/contracts.md). Decisions: D-01, D-04, D-05, D-09, D-33; open question Q-01. Diagrams are explanatory views of the accepted Otto design. The decisions and architecture fragments named below are authoritative; diagrams never define new runtime behaviour. Dashed arrows are reserved for proposed or planned relationships. Update a diagram in the same change as the source fragment it illustrates, and keep Mermaid syntax valid.
+**Authority:** [A4 voice session](../architecture/voice-session.md), [A5 protocol contracts](../architecture/contracts.md). Decisions: D-01, D-04, D-05, D-09, D-33; Q-01 (dropped). Diagrams are explanatory views of the accepted Otto design. The decisions and architecture fragments named below are authoritative; diagrams never define new runtime behaviour. Dashed arrows are reserved for proposed or planned relationships. Update a diagram in the same change as the source fragment it illustrates, and keep Mermaid syntax valid.
 
 ```mermaid
 sequenceDiagram
