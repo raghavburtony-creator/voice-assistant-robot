@@ -18,6 +18,7 @@ MAX_BACKOFF_SECONDS = 300
 
 @dataclass(frozen=True)
 class OutboxEvent:
+    seq: int
     id: str
     card: dict
 
@@ -89,19 +90,35 @@ class OutboxStore:
             )
         return event_id
 
-    def due(self, owner: str, *, force: bool = False, limit: int = MAX_BATCH) -> list[OutboxEvent]:
-        """Claims an ordered batch and advances retry times before events enter the output queue."""
+    def due(
+        self, owner: str, *, force: bool = False, limit: int = MAX_BATCH, after_seq: int | None = None,
+    ) -> list[OutboxEvent]:
+        """Claims an ordered replay batch, or retries only the oldest unacknowledged event.
+
+        Live retry is deliberately head-of-line: a newer event cannot overtake an older one whose retry timer
+        has not elapsed. Reconnect replay uses after_seq to page through the complete ordered list in bounded batches.
+        """
         now = self._now()
         limit = max(1, min(int(limit), MAX_BATCH))
         claimed: list[OutboxEvent] = []
         with work_db.transaction(self.db):
             self.db.execute("DELETE FROM outbox WHERE expires_at <= ?", (now,))
-            rows = self.db.execute(
-                "SELECT id, payload, attempts FROM outbox WHERE owner_key = ? AND expires_at > ? "
-                "AND (? OR next_attempt_at <= ?) ORDER BY seq LIMIT ?",
-                (owner, now, 1 if force else 0, now, limit),
-            ).fetchall()
-            for event_id, payload, attempts in rows:
+            if force:
+                rows = self.db.execute(
+                    "SELECT seq, id, payload, attempts FROM outbox WHERE owner_key = ? AND expires_at > ? "
+                    "AND (? IS NULL OR seq > ?) ORDER BY seq LIMIT ?",
+                    (owner, now, after_seq, after_seq, limit),
+                ).fetchall()
+            else:
+                rows = self.db.execute(
+                    "SELECT seq, id, payload, attempts, next_attempt_at FROM outbox "
+                    "WHERE owner_key = ? AND expires_at > ? ORDER BY seq LIMIT 1",
+                    (owner, now),
+                ).fetchall()
+                if rows and rows[0][4] > now:
+                    return []
+            for row in rows:
+                seq, event_id, payload, attempts = row[:4]
                 try:
                     card = json.loads(payload)
                 except (TypeError, ValueError):
@@ -114,7 +131,7 @@ class OutboxStore:
                     "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?, next_attempt_at = ? WHERE id = ?",
                     (attempts, now, now + delay, event_id),
                 )
-                claimed.append(OutboxEvent(event_id, card))
+                claimed.append(OutboxEvent(seq, event_id, card))
         return claimed
 
     def acknowledge(self, owner: str, event_id: str) -> bool:

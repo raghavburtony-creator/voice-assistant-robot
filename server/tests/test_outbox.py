@@ -24,7 +24,7 @@ def test_enqueue_is_idempotent_and_events_are_delivered_in_owner_order():
     assert store.enqueue("owner-a", "task-1", {"title": "First", "body": "Result one"}) == first
     second = store.enqueue("owner-a", "task-2", {"title": "Second", "body": "Result two"})
     assert second and second != first
-    batch = store.due("owner-a")
+    batch = store.due("owner-a", force=True)
     assert [(item.id, item.card["title"]) for item in batch] == [(first, "First"), (second, "Second")]
     assert store.due("owner-a") == []
     assert store.due("owner-b", force=True) == []
@@ -42,6 +42,24 @@ def test_retry_backoff_replays_after_five_seconds_and_caps_at_five_minutes():
         clock.advance(delay)
         assert store.due("owner-a")[0].id == event_id
     assert MAX_BACKOFF_SECONDS == 300
+    db.close()
+
+
+def test_connected_retry_does_not_overtake_the_oldest_unacknowledged_event():
+    db = work_db.open_db(":memory:")
+    clock = Clock()
+    store = OutboxStore(db, clock=clock)
+    first = store.enqueue("owner-a", "task-1", {"title": "First", "body": "First result"})
+    second = store.enqueue("owner-a", "task-2", {"title": "Second", "body": "Second result"})
+    assert first and second
+
+    assert [item.id for item in store.due("owner-a")] == [first]
+    # The second event is new, but the first still owns the retry slot until its ack.
+    assert store.due("owner-a") == []
+    clock.advance(5)
+    assert [item.id for item in store.due("owner-a")] == [first]
+    assert store.acknowledge("owner-a", first)
+    assert [item.id for item in store.due("owner-a")] == [second]
     db.close()
 
 

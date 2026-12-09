@@ -38,7 +38,7 @@ from app.voice.policy import POLICY_ENGINE
 from app.voice.work_db import bind_work_session, unbind_work_session
 from app.voice.privacy import redact_text
 from app.voice.pending import PendingStore
-from app.voice.outbox import OutboxStore
+from app.voice.outbox import MAX_BATCH as OUTBOX_BATCH, OutboxStore
 from app.voice.task_store import SQLiteTaskStore
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, OwnerTasks, TaskEngine, TaskEvent, background_task_status, task_list_items
 from app.voice.task_workers import MAX_QUERY_CHARS, project_research_kind
@@ -409,6 +409,7 @@ class Bridge:
         # tasks belong to the owner, not the session, and survive it. Otherwise they are the session's, in memory.
         self.work_key = self._work_key_on_attach()
         self._outbox_replay = True
+        self._outbox_cursor = 0
         if live.continuity is not None and live.continuity.tasks_opt_in:
             # A host-supplied enabled identity is the explicit opt-in that re-enables a prior withdrawal.
             self.continuity_store.enable(live.continuity.scope, live.continuity.identity)
@@ -1083,6 +1084,7 @@ class Bridge:
         if enabled and self.work_key is None:
             self.engine.store.enable_consent(key)
             self._outbox_replay = True
+            self._outbox_cursor = 0
             self.continuity_store.enable(identity.scope, identity.identity)
             self.continuity_withdrawn = False
             self.live.continuity = replace(identity, tasks_opt_in=True)
@@ -1250,13 +1252,21 @@ class Bridge:
         while True:
             if self.work_key is not None and outbox_store is not None:
                 try:
-                    events = outbox_store.due(self.work_key, force=self._outbox_replay)
-                    self._outbox_replay = False
+                    events = outbox_store.due(
+                        self.work_key,
+                        force=self._outbox_replay,
+                        after_seq=self._outbox_cursor if self._outbox_replay else None,
+                    )
                     for event in events:
                         self.out.control({"type": "outbox_event", "id": event.id, "card": event.card})
+                    if self._outbox_replay:
+                        if events:
+                            self._outbox_cursor = events[-1].seq
+                        # A short page means the ordered replay is drained; exact-size pages need one empty fetch.
+                        if len(events) < OUTBOX_BATCH:
+                            self._outbox_replay = False
                 except sqlite3.Error as exc:
                     logger.warning("Outbox delivery lookup failed: %s", type(exc).__name__)
-                    self._outbox_replay = False
             await asyncio.sleep(1)
 
     async def output_pump(self) -> None:
