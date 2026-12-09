@@ -617,6 +617,7 @@ export function usePhoneAR(): PhoneARControls {
                 placeRequestedRef.current = false
                 const placementVersion = ++placementVersionRef.current
                 staticPlacementRef.current = phoneARPlacementMatrix(poseMatrix)
+                modelMatrix = staticPlacementRef.current
                 placedRef.current = true
                 setPlaced(true)
                 setPlacementHit(false)
