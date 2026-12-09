@@ -1,0 +1,79 @@
+"""Tests for the durable result outbox (OUT-01, D-35/D-36)."""
+from __future__ import annotations
+
+from app.voice import work_db
+from app.voice.outbox import MAX_BACKOFF_SECONDS, OUTBOX_RETENTION, OutboxStore
+
+
+class Clock:
+    def __init__(self, now: int = 1_000) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: int) -> None:
+        self.now += seconds
+
+
+def test_enqueue_is_idempotent_and_events_are_delivered_in_owner_order():
+    db = work_db.open_db(":memory:")
+    store = OutboxStore(db, clock=Clock())
+    first = store.enqueue("owner-a", "task-1", {"title": "First", "body": "Result one"})
+    assert first and first.startswith("o-")
+    assert store.enqueue("owner-a", "task-1", {"title": "First", "body": "Result one"}) == first
+    second = store.enqueue("owner-a", "task-2", {"title": "Second", "body": "Result two"})
+    assert second and second != first
+    batch = store.due("owner-a")
+    assert [(item.id, item.card["title"]) for item in batch] == [(first, "First"), (second, "Second")]
+    assert store.due("owner-a") == []
+    assert store.due("owner-b", force=True) == []
+    db.close()
+
+
+def test_retry_backoff_replays_after_five_seconds_and_caps_at_five_minutes():
+    db = work_db.open_db(":memory:")
+    clock = Clock()
+    store = OutboxStore(db, clock=clock)
+    event_id = store.enqueue("owner-a", "task-1", {"title": "A result", "body": "Ready"})
+    assert event_id and store.due("owner-a")[0].id == event_id
+    for delay in [5, 10, 20, 40, 80, 160, 300, 300]:
+        assert store.due("owner-a") == []
+        clock.advance(delay)
+        assert store.due("owner-a")[0].id == event_id
+    assert MAX_BACKOFF_SECONDS == 300
+    db.close()
+
+
+def test_reconnect_forces_replay_and_ack_is_owner_scoped():
+    db = work_db.open_db(":memory:")
+    store = OutboxStore(db, clock=Clock())
+    event_id = store.enqueue("owner-a", "task-1", {"title": "A result", "body": "Ready"})
+    assert event_id and store.due("owner-a")[0].id == event_id
+    assert store.due("owner-a", force=True)[0].id == event_id
+    assert store.acknowledge("owner-b", event_id) is False
+    assert store.acknowledge("owner-a", event_id) is True
+    assert store.acknowledge("owner-a", event_id) is False
+    assert store.due("owner-a", force=True) == []
+    db.close()
+
+
+def test_invalid_or_oversized_card_is_not_persisted():
+    db = work_db.open_db(":memory:")
+    store = OutboxStore(db, clock=Clock())
+    assert store.enqueue("owner-a", "task-1", {"title": "x", "body": "ok", "transcript": "not allowed"}) is None
+    assert store.enqueue("owner-a", "task-2", {"title": "x", "body": "z" * 601}) is None
+    assert store.due("owner-a", force=True) == []
+    db.close()
+
+
+def test_expired_events_are_dropped_without_tombstones():
+    db = work_db.open_db(":memory:")
+    clock = Clock()
+    store = OutboxStore(db, clock=clock)
+    event_id = store.enqueue("owner-a", "task-1", {"title": "A result", "body": "Ready"})
+    assert event_id
+    clock.advance(OUTBOX_RETENTION)
+    assert store.due("owner-a", force=True) == []
+    assert db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 0
+    db.close()

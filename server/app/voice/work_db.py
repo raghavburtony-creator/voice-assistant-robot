@@ -19,7 +19,7 @@ from typing import Iterator
 
 SESSION_PREFIX = "session:"
 #: Every table with `owner_key` and `expires_at` columns. A later PR adds its tables here (one line).
-OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs", "task_submits", "approvals", "policy_audit", "pending_items")
+OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs", "task_submits", "approvals", "policy_audit", "pending_items", "outbox")
 
 _SESSION_OWNERS: dict[str, str] = {}
 _SESSION_OWNERS_LOCK = threading.Lock()
