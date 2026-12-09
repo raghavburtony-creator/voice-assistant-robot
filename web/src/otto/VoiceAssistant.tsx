@@ -328,7 +328,10 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
 
     {active && workAvailable && <section className="voice-assistant__work" aria-label="Background work">
       <label className="ui-choice">
-        <input type="checkbox" checked={workEnabled} onChange={event => setWorkEnabled(event.target.checked)} />
+        <input type="checkbox" checked={workEnabled} onChange={event => {
+          setWorkEnabled(event.target.checked)
+          if (!event.target.checked) setHandoffDraft('')
+        }} />
         <span>Keep my background work between visits</span>
       </label>
       <p className="voice-assistant__why">
@@ -338,12 +341,13 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
       </p>
     </section>}
 
+    {active && contextUsage && <p className="voice-assistant__memory-status" role={contextUsage.level === 'critical' ? 'alert' : 'status'}>
+      {contextUsage.level === 'critical'
+        ? `Conversation context is nearly full (${contextUsage.percent}%). Start a new session soon to keep talking.`
+        : `Conversation context is getting full (${contextUsage.percent}%). Otto is compressing older context automatically.`}
+    </p>}
+
     {active && workAvailable && <section className="voice-assistant__work" aria-label="Conversation continuity">
-      {contextUsage && <p className="voice-assistant__memory-status" role={contextUsage.level === 'critical' ? 'alert' : 'status'}>
-        {contextUsage.level === 'critical'
-          ? `Conversation context is nearly full (${contextUsage.percent}%). Start a new session soon to keep talking.`
-          : `Conversation context is getting full (${contextUsage.percent}%). Otto is compressing older context automatically.`}
-      </p>}
       {workEnabled
         ? <>
             <h3>Continue in another session</h3>

@@ -938,6 +938,8 @@ class Bridge:
                 self.answer_pending(event)
             elif kind == "outbox_ack":
                 self.acknowledge_outbox(event)
+            elif kind == "handoff_save":
+                self.save_handoff(event)
             elif kind == "work_settings":
                 await self.set_work_enabled(event.get("enabled"))
             elif kind == "memory_consent":
