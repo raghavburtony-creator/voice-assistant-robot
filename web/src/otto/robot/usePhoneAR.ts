@@ -321,6 +321,7 @@ export function usePhoneAR(): PhoneARControls {
   const localSpaceRef = useRef<XRReferenceSpaceLike | null>(null)
   const anchorRef = useRef<XRAnchorLike | null>(null)
   const staticPlacementRef = useRef<Float32Array | null>(null)
+  const placementVersionRef = useRef(0)
   const captureEnabledRef = useRef(false)
   const snapshotRef = useRef<HTMLCanvasElement | null>(null)
   const snapshotContextRef = useRef<CanvasRenderingContext2D | null>(null)
@@ -385,6 +386,7 @@ export function usePhoneAR(): PhoneARControls {
   }, [])
 
   const clearPlacement = useCallback(() => {
+    placementVersionRef.current += 1
     placeRequestedRef.current = false
     currentHitResultRef.current = null
     staticPlacementRef.current = null
@@ -516,8 +518,8 @@ export function usePhoneAR(): PhoneARControls {
     try {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
-        requiredFeatures: mode === 'floating' ? ['dom-overlay'] : ['dom-overlay', 'local'],
-        ...(mode === 'floating' ? {} : { optionalFeatures: ['hit-test', 'anchors'] }),
+        requiredFeatures: ['dom-overlay'],
+        ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors'] }),
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
@@ -610,6 +612,7 @@ export function usePhoneAR(): PhoneARControls {
               setPlacementHit(true)
               if (placeRequestedRef.current) {
                 placeRequestedRef.current = false
+                const placementVersion = ++placementVersionRef.current
                 staticPlacementRef.current = phoneARPlacementMatrix(poseMatrix)
                 placedRef.current = true
                 setPlaced(true)
@@ -619,7 +622,8 @@ export function usePhoneAR(): PhoneARControls {
                   try {
                     const pendingAnchor = hit.createAnchor!()
                     void pendingAnchor.then(nextAnchor => {
-                      if (generationRef.current !== attempt || cleaned || !placedRef.current) {
+                      if (generationRef.current !== attempt || cleaned || !placedRef.current ||
+                        placementVersionRef.current !== placementVersion) {
                         try { nextAnchor.delete?.() } catch { /* the session is already gone */ }
                         return
                       }
@@ -660,7 +664,10 @@ export function usePhoneAR(): PhoneARControls {
           }
 
           const snapshot = ensureSnapshot()
-          renderer.draw(frame, viewerSpace, layer, snapshot, textureDirtyRef.current, modelMatrix)
+          // Hit-test poses and anchors are expressed in localSpace. Use the same base space for the viewer pose
+          // when drawing a placed Otto; floating mode remains viewer-relative.
+          const renderSpace = modelMatrix && localSpace ? localSpace : viewerSpace
+          renderer.draw(frame, renderSpace, layer, snapshot, textureDirtyRef.current, modelMatrix)
           textureDirtyRef.current = false
           frameId = session.requestAnimationFrame(render)
         } catch (cause) {
