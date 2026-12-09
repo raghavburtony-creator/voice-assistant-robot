@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  disposePhoneARResources, isAndroidPhone, phoneARErrorMessage, supportsPhoneAR,
+  disposePhoneARResources, isAndroidPhone, isValidPhoneARPose, phoneARPlacementMatrix,
+  phoneARErrorMessage, supportsPhoneAR, supportsPhoneARAnchors, supportsPhoneARHitTest,
   type XRSystemLike,
 } from './usePhoneAR'
 
@@ -57,6 +58,55 @@ describe('phone AR errors and cleanup', () => {
   it('disposes the renderer when session creation fails before an XR session exists', () => {
     const disposeRenderer = vi.fn()
     disposePhoneARResources(null, null, null, disposeRenderer)
+    expect(disposeRenderer).toHaveBeenCalledOnce()
+  })
+})
+
+
+describe('phone AR placement capabilities', () => {
+  it('detects hit-test and anchor support without assuming either capability exists', () => {
+    expect(supportsPhoneARHitTest({ requestHitTestSource: async () => ({ cancel: () => {} }) })).toBe(true)
+    expect(supportsPhoneARHitTest({})).toBe(false)
+    expect(supportsPhoneARAnchors({ createAnchor: async () => ({ anchorSpace: {} }) })).toBe(true)
+    expect(supportsPhoneARAnchors({})).toBe(false)
+  })
+
+  it('rejects missing, malformed and non-finite hit-test poses', () => {
+    expect(isValidPhoneARPose(null)).toBe(false)
+    expect(isValidPhoneARPose(new Float32Array(15))).toBe(false)
+    const invalid = new Float32Array(16)
+    invalid[4] = Number.NaN
+    expect(isValidPhoneARPose(invalid)).toBe(false)
+    const valid = new Float32Array(16)
+    valid[0] = valid[5] = valid[10] = valid[15] = 1
+    expect(isValidPhoneARPose(valid)).toBe(true)
+  })
+
+  it('offsets Otto from the confirmed hit pose without changing its orientation', () => {
+    const hitPose = new Float32Array([
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      2, 0.5, -3, 1,
+    ])
+    const placed = phoneARPlacementMatrix(hitPose)
+    expect(placed[0]).toBe(1)
+    expect(placed[5]).toBe(1)
+    expect(placed[10]).toBe(1)
+    expect(placed[12]).toBe(2)
+    expect(placed[13]).toBeCloseTo(0.86)
+    expect(placed[14]).toBe(-3)
+  })
+
+  it('cancels hit testing and deletes an anchor during resource cleanup', () => {
+    const cancel = vi.fn()
+    const deleteAnchor = vi.fn()
+    const disposeRenderer = vi.fn()
+    const source = { cancel }
+    const anchor = { anchorSpace: {}, delete: deleteAnchor }
+    disposePhoneARResources(null, null, null, disposeRenderer, source, anchor)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(deleteAnchor).toHaveBeenCalledOnce()
     expect(disposeRenderer).toHaveBeenCalledOnce()
   })
 })
