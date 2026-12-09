@@ -38,7 +38,7 @@ from app.voice.policy import POLICY_ENGINE
 from app.voice.work_db import bind_work_session, unbind_work_session
 from app.voice.privacy import redact_text
 from app.voice.pending import PendingStore
-from app.voice.outbox import MAX_BATCH as OUTBOX_BATCH, OutboxStore
+from app.voice.outbox import OutboxStore
 from app.voice.task_store import SQLiteTaskStore
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, OwnerTasks, TaskEngine, TaskEvent, background_task_status, task_list_items
 from app.voice.task_workers import MAX_QUERY_CHARS, project_research_kind
@@ -1262,8 +1262,8 @@ class Bridge:
                     if self._outbox_replay:
                         if events:
                             self._outbox_cursor = events[-1].seq
-                        # A short page means the ordered replay is drained; exact-size pages need one empty fetch.
-                        if len(events) < OUTBOX_BATCH:
+                        else:
+                            # Only an empty page means the ordered replay is drained (a malformed row may be skipped).
                             self._outbox_replay = False
                 except sqlite3.Error as exc:
                     logger.warning("Outbox delivery lookup failed: %s", type(exc).__name__)
