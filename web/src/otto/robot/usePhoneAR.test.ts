@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
   disposePhoneARResources, isAndroidPhone, isValidPhoneARPose, phoneARPlacementMatrix,
@@ -108,5 +109,16 @@ describe('phone AR placement capabilities', () => {
     expect(cancel).toHaveBeenCalledOnce()
     expect(deleteAnchor).toHaveBeenCalledOnce()
     expect(disposeRenderer).toHaveBeenCalledOnce()
+  })
+})
+
+
+describe('phone AR privacy boundary', () => {
+  it('keeps hit-test and anchor handling local to the browser adapter', () => {
+    const source = readFileSync(new URL('./usePhoneAR.ts', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/\bfetch\s*\(/)
+    expect(source).not.toMatch(/\bnew\s+WebSocket\b/)
+    expect(source).not.toMatch(/\bXMLHttpRequest\b/)
+    expect(source).not.toMatch(/\b(sendFrame|sendCapture|sendText)\b/)
   })
 })
