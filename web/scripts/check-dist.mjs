@@ -30,6 +30,9 @@ const size = f => { const b = readFileSync(resolve(dist, f)); return `${f} ${(b.
 const adapterMarkers = ['The microphone needs a transport', 'Gemini Live needs an ephemeral token', 'The voice connection failed.', 'onGestureStart']
 const root = closure('otto-mascot.js')
 for (const m of adapterMarkers) if (join(root).includes(m)) fail(`otto-mascot.js (or its chunks) contains adapter code: "${m}"`)
+// The showcase site's animation libraries (devDependencies) belong to the site only.
+for (const f of readdirSync(dist, { recursive: true }).filter(name => String(name).endsWith('.js')))
+  for (const m of ['ScrollTrigger', 'lenis-smooth', 'GreenSock']) if (read(String(f)).includes(m)) fail(`${f} contains the site's animation library ("${m}")`)
 
 const react = closure('react.js')
 const reactSrc = read('react.js')

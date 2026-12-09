@@ -11,7 +11,7 @@ import './faces.css'
 // Triggers: OttoDock expressionFor/poseFor (voice status), OttoStage (asleep), awareness/reactions.ts, guidance/guide.ts.
 const WHEN: Record<RobotExpression, string> = {
   happy: 'Otto looks happy when he is ready and waiting for you.',
-  searching: 'Otto looks searching while he connects, as he gets ready to listen.',
+  searching: 'Otto looks like he is searching while he connects and gets ready to listen.',
   excited: 'Otto looks excited while he is speaking an answer out loud.',
   alert: 'Otto looks alert when something goes wrong or a big change catches his eye.',
   resting: 'Otto shows resting eyes when he falls asleep or the conversation ends.',

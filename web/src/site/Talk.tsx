@@ -71,7 +71,7 @@ function Replay({ onRetry }: { onRetry: () => void }) {
         {lines.slice(0, shown).map((line, i) => (
           <li key={i} className={`voice-assistant__line voice-assistant__line--${line.role}`}>{line.text}</li>
         ))}
-        {next?.role === 'assistant' && <li className="voice-assistant__line voice-assistant__line--assistant site-typing" aria-label="Otto is typing"><span /><span /><span /></li>}
+        {next?.role === 'assistant' && <li className="voice-assistant__line voice-assistant__line--assistant site-typing" aria-hidden="true"><span /><span /><span /></li>}
       </ol>
       <div className="site-chat__composer">
         <button type="button" className="site-btn site-btn--ghost" onClick={onRetry}>Try the live chat again</button>

@@ -149,7 +149,7 @@
   border: 1px solid var(--otto-bubble-otto-border); background: var(--otto-bubble-otto-bg); color: var(--otto-ink); font: inherit;
   transition: border-color 0.2s, box-shadow 0.2s; }
 .voice-assistant__input::placeholder { color: var(--otto-muted); }
-.voice-assistant__input:focus-visible { outline: none; border-color: var(--otto-accent);
+.voice-assistant__input:focus-visible { outline: 2px solid transparent; border-color: var(--otto-accent);
   box-shadow: 0 0 0 3px var(--otto-accent), 0 0 0 7px var(--otto-bubble-glow); }
 .voice-assistant__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .voice-assistant__ar { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem; border: 1px solid var(--otto-line); border-radius: 14px; background: var(--otto-surface-2); }

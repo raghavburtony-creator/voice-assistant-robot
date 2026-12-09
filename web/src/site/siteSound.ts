@@ -122,6 +122,8 @@ function fire(name: SiteCue | 'step') {
 }
 
 export function disposeSound() {
+  on = false
+  footsteps = false
   controller?.dispose()
   controller = null
   for (const { osc, gain } of live) { try { osc.stop() } catch { /* already stopped */ } osc.disconnect(); gain.disconnect() }

@@ -124,7 +124,7 @@ def test_proxy_header_only_when_trusted(monkeypatch):
     ws = SimpleNamespace(headers={"x-forwarded-for": " 9.9.9.9 , 10.0.0.1"}, client=SimpleNamespace(host="1.2.3.4"))
     assert route._client_ip(ws) == "1.2.3.4"
     monkeypatch.setattr(settings, "trust_proxy_headers", True)
-    assert route._client_ip(ws) == "9.9.9.9"
+    assert route._client_ip(ws) == "10.0.0.1"
     assert route._client_ip(SimpleNamespace(headers={}, client=SimpleNamespace(host="1.2.3.4"))) == "1.2.3.4"
 
 
@@ -192,3 +192,12 @@ def test_spoken_turns_count_once_per_turn_not_per_chunk(monkeypatch):
         elif isinstance(item, TurnComplete):
             b._user_turn_open = False
     assert results == [True, False] and b.end_reason == "turn_limit"
+
+
+def test_forged_forwarded_prefix_does_not_make_a_new_bucket(monkeypatch):
+    # A client prepends its own X-Forwarded-For; the trusted proxy appends the real peer. Only the real one counts.
+    monkeypatch.setattr(settings, "trust_proxy_headers", True)
+    real = "203.0.113.7"
+    for forged in ("1.1.1.1", "2.2.2.2", "3.3.3.3"):
+        ws = SimpleNamespace(headers={"x-forwarded-for": f"{forged}, {real}"}, client=SimpleNamespace(host="10.0.0.2"))
+        assert route._client_ip(ws) == real

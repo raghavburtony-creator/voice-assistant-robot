@@ -32,9 +32,9 @@ export default function Showcase({ expression, pose = 'idle', gestures, theme = 
     // While this Otto is well in view, the walking one steps out (site.css), so there is only ever one Otto on screen.
     let inView = false
     const showing = new IntersectionObserver(([entry]) => {
-      const next = entry.intersectionRatio >= 0.35
+      const next = entry.isIntersecting
       if (next !== inView) { inView = next; showcases += next ? 1 : -1; document.documentElement.toggleAttribute('data-showcase', showcases > 0) }
-    }, { threshold: [0, 0.35] })
+    }, { rootMargin: '-30% 0px -30% 0px' }) // any part of it in the middle of the screen
     observer.observe(el)
     showing.observe(el)
     return () => {

@@ -27,7 +27,7 @@ export default function Preloader({ onDone }: { onDone: () => void }) {
     const fonts = document.fonts?.ready.then(() => setProgress(p => Math.max(p, 0.4))) ?? Promise.resolve()
     Promise.allSettled([robot, fonts]).then(finish)
     const cap = window.setTimeout(finish, MAX_MS)
-    return () => { window.clearTimeout(show); window.clearTimeout(cap) }
+    return () => { done = true; window.clearTimeout(show); window.clearTimeout(cap) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (phase === 'gone' || phase === 'wait') return null
   return (

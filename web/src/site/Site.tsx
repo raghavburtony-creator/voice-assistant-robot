@@ -19,11 +19,14 @@ import Features from './Features'
 import Privacy from './Privacy'
 import Customize from './Customize'
 
+// What the walking Otto steps clear of, so he never stands over the words or the chat.
+const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede']
+
 export type ServerState = 'checking' | 'online' | 'offline'
 
 export default function Site() {
   const [theme, setTheme] = useState<ThemeName>('default')
-  const config = useMemo(() => defineOttoConfig({ name: ASSISTANT_NAME, theme, hotkey: SHORTCUT_KEY }), [theme])
+  const config = useMemo(() => defineOttoConfig({ name: ASSISTANT_NAME, theme, hotkey: SHORTCUT_KEY, movement: { avoid: AVOID } }), [theme])
   const stage = useMemo(() => createOttoStage(config), []) // eslint-disable-line react-hooks/exhaustive-deps
   const gestures = useMemo(createGestureChannel, [])
   const guide = useMemo(createOttoGuide, [])

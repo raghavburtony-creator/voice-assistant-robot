@@ -38,6 +38,7 @@ export function startScroll(root: HTMLElement): () => void {
   return () => {
     ctx.revert()
     gsap.ticker.remove(tick)
+    gsap.ticker.lagSmoothing(500, 33) // GSAP's default
     lenis?.destroy()
     lenis = null
   }

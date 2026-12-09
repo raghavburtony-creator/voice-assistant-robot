@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     max_turns_per_session: int = Field(default=40, ge=0)
     max_sessions_per_ip: int = Field(default=2, ge=0)
     max_sessions_per_ip_per_hour: int = Field(default=12, ge=0)
-    # Only behind a proxy you trust: then the left-most X-Forwarded-For address is the client IP.
+    # Only behind one proxy you trust: then the right-most X-Forwarded-For address (the one it added) is the client IP.
     trust_proxy_headers: bool = False
     # Cross-session continuity is disabled unless the deployment explicitly trusts a host/proxy boundary.
     # The browser cannot set these WebSocket handshake headers itself.

@@ -79,11 +79,12 @@ _HOUR = 3600.0
 
 
 def _client_ip(ws: WebSocket) -> str:
-    """The proxy's left-most X-Forwarded-For only when TRUST_PROXY_HEADERS is on; otherwise the socket peer."""
+    """The right-most X-Forwarded-For address only when TRUST_PROXY_HEADERS is on; otherwise the socket peer.
+    Right-most: that is the one our proxy added; anything to its left came from the client and can be forged."""
     if settings.trust_proxy_headers:
-        first = ws.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        if first:
-            return first
+        last = ws.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        if last:
+            return last
     return ws.client.host if ws.client else "unknown"
 
 
