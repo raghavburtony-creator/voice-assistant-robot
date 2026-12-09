@@ -208,3 +208,122 @@ def test_fresh_bridge_for_the_same_owner_starts_with_empty_memory_context(tmp_pa
     asyncio.run(bridge.set_memory_enabled(False))
     fresh, _ = make_bridge(tmp_path, monkeypatch)
     assert fresh.live.state["memory_context"] == "[]"
+
+
+def test_web_owner_forget_all_clears_memory_and_every_durable_work_surface(tmp_path, monkeypatch):
+    """The parent web-assistant lifecycle shares one owner boundary across memory and durable work."""
+    import time
+
+    from app.voice import work_db
+    from app.voice.approvals import ApprovalCenter
+    from app.voice.continuity_store import ContinuityRecord
+    from app.voice.handoff import HandoffStore
+    from app.voice.outbox import OutboxStore
+    from app.voice.pending import PendingStore
+    from app.voice.policy import AuthorizationRecord
+    from app.voice.task_store import SQLiteTaskStore
+
+    bridge, memory = make_bridge(tmp_path, monkeypatch, enabled=True)
+    memory.remember(
+        "app", "owner-one", "Likes tea", kind="preference",
+        provenance="visitor save", explicit=True,
+    )
+    memory.remember(
+        "app", "owner-two", "Likes coffee", kind="preference",
+        provenance="visitor save", explicit=True,
+    )
+    now = int(time.time())
+    bridge.continuity_store.save(ContinuityRecord("app", "tour", "step-1", now), "owner-one")
+
+    work_path = tmp_path / "work.sqlite3"
+    tasks = SQLiteTaskStore(str(work_path))
+    outbox_db = work_db.open_db(work_path)
+    handoff_db = work_db.open_db(work_path)
+    pending_db = work_db.open_db(work_path)
+    outbox = OutboxStore(outbox_db)
+    pending = PendingStore(pending_db)
+    handoff = HandoffStore(handoff_db)
+    approvals = ApprovalCenter(str(work_path))
+
+    owner = work_db.owner_key("app", "owner-one")
+    other = work_db.owner_key("app", "owner-two")
+    owner_task, other_task = "task-owner-one", "task-owner-two"
+    owner_decision, other_decision = "1" * 32, "2" * 32
+
+    for key, task_id in ((owner, owner_task), (other, other_task)):
+        tasks.enable_consent(key)
+        tasks.save({
+            "id": task_id, "owner_key": key, "kind": "job", "title": "Research",
+            "spec": {}, "state": "queued", "priority": "normal",
+        })
+        assert outbox.enqueue(key, task_id, {"title": "Research result", "body": "Completed."})
+        assert tasks.add_input(task_id, key, "note", {"n": 1}) is not None
+        tasks.note_submit(key)
+        assert pending.open(
+            owner=key, task_id=task_id, reason="approval", action="Send the result", risk="high", expires_in=3600,
+        ) is not None
+    assert handoff.save(owner, [owner_task], [owner_decision]) is not None
+    assert handoff.save(other, [other_task], [other_decision]) is not None
+
+    for key, task_id in ((owner, owner_task), (other, other_task)):
+        approval = approvals.request(
+            tool="send_email", arguments={"recipient": f"{task_id}@example.com"},
+            risk="high", owner_key=key, task_id=task_id, context="task",
+        )
+        approvals.audit(key, AuthorizationRecord(
+            request_id=approval.request_id, tool="send_email", decision="allow", risk_level="high",
+            required_permission="approval_required", scope="app", execution_status="allowed",
+            verification_status="not_required", created_at=str(now),
+        ))
+
+    dropped = []
+
+    class Engine:
+        has_store = True
+        store = tasks
+
+        async def drop_owner(self, key):
+            dropped.append(key)
+
+    # Exercise the same Bridge withdrawal path used by the visitor's Forget all control.
+    bridge.engine = Engine()
+    bridge.work_key = owner
+    detached = []
+    bridge._detaches = {owner: lambda: detached.append(owner)}
+
+    try:
+        result, state, items = asyncio.run(bridge.forget_panel_memory({"all": True}))
+
+        assert result["status"] == "forgotten"
+        assert state == {"type": "memory_state", "available": False, "enabled": False}
+        assert items == {"type": "memory_items", "items": []}
+        assert dropped == [owner]
+        assert detached == [owner]
+        assert bridge.work_key is None
+        assert memory.recall("app", "owner-one", include_sensitive=True) == []
+        assert [item.content for item in memory.recall("app", "owner-two")] == ["Likes coffee"]
+        assert bridge.continuity_store.load("app", "owner-one") is None
+
+        assert not tasks.has_consent(owner)
+        assert tasks.has_consent(other)
+        assert {row["id"] for row in tasks.load_live()} == {other_task}
+        assert tasks.untaken(owner_task) == []
+        assert [kind for _, kind, _ in tasks.untaken(other_task)] == ["note"]
+        assert tasks.count_since(owner, 0) == 0
+        assert tasks.count_since(other, 0) == 1
+        assert pending.list_open(owner) == []
+        assert [item.task_id for item in pending.list_open(other)] == [other_task]
+        assert outbox.due(owner, force=True) == []
+        assert [event.card["body"] for event in outbox.due(other, force=True)] == ["Completed."]
+        assert handoff.consume(owner) is None
+        assert handoff.consume(other) == {"task_ids": [other_task], "decision_ids": [other_decision]}
+        assert approvals.open_for(owner_key=owner) == []
+        assert len(approvals.open_for(owner_key=other)) == 1
+        assert approvals.audit_rows(owner) == []
+        assert len(approvals.audit_rows(other)) == 1
+    finally:
+        approvals.close()
+        pending_db.close()
+        handoff_db.close()
+        outbox_db.close()
+        tasks.close()
