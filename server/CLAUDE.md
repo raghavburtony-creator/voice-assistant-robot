@@ -28,12 +28,13 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `voice/app_config.py` | **Edit per project:** pages, commands, languages, `system_instruction`. Must match `web/src/otto.config.ts` (D-03) |
 | `voice/runtime.py`, `context.py` | Checks for runtime page ids and labels, and page-scoped context rules (D-23) |
 | `voice/tasks.py` | The task engine: one per process, long work beside the live session, never inside it; durable for an opted-in owner |
-| `voice/task_store.py`, `voice/work_db.py`, `voice/outbox.py` | SQLite rows for durable work and checked result cards (owner key, sequence, retry, expiry); shared helpers apply purge and forget to the outbox too |
+| `voice/task_store.py`, `voice/work_db.py`, `voice/outbox.py`, `voice/handoff.py` | Durable work, checked result cards and one-use visitor-approved handoff notes; hashed owner key, ordered retries, expiry, shared purge and forget lifecycle |
 | `voice/task_workers.py` | Worker adapters for the engine (today the project-docs search). A leaf that returns a string; the bridge starts it and shows the result on a card |
 | `voice/avatar.py`, `environmental.py`, `perception.py` | The `avatar` message, camera-awareness proposals (D-30), the perception gateway |
 | `voice/memory_service.py`, `memory_consent.py` | Identity-scoped memory, and visitor-confirmed memory proposals (D-26) |
-| `voice/privacy.py`, `forget.py` | What may be stored, redaction, forgetting one visitor (D-17) |
+| `voice/privacy.py`, `forget.py` | What may be stored, redaction, forgetting one visitor (D-17), including handoff-note retention |
 | `voice/continuity.py`, `continuity_store.py` | Host-supplied identity, the signed anonymous owner cookie (D-34; `memory_opt_in`/`tasks_opt_in` stay off for it), and the SQLite guided-task record (D-20) |
+| `voice/context_steward.py` | Per-session final prompt-usage thresholds (80% warning, 95% critical); no usage history is stored |
 | `voice/extensions.py` | Opt-in, read-only skills, plugins and MCP adapters (`OTTO_ENABLED_EXTENSIONS`) |
 | `voice/research.py` | Provider-neutral retrieval, ranking and provenance |
 | `voice/model.py` | The Gemini model with the server's key. The only place the key is used |
@@ -43,7 +44,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 1. **Origin check.** A missing or foreign Origin is refused with 1008 when `origin_required` (production).
 2. `accept`. Then `not_configured` if there's no key, then **`busy` if `_active >= max_sessions`**. Both checks run *before* any ADK work.
 3. Wait at most 10 s for the `start` message, then sanitise language, page, title and detail.
-4. `_active += 1`, then `_run`, which opens the ADK session, sends `ready` and runs the four pumps (browser, model, outbox, output) under `_wait` (capped by `max_session_seconds`). **The `finally` does `_active -= 1` exactly once.**
+4. `_active += 1`, then `_run`, which opens the ADK session, seeds any consumed visitor-approved one-use handoff note, sends `ready` and runs the four pumps (browser, model, outbox, output) under `_wait` (capped by `max_session_seconds`). **The `finally` does `_active -= 1` exactly once.**
 5. `_wait` cancels and awaits the pumps still pending. A `WebSocketDisconnect` is a normal end, never `upstream`. Errors go out through `_scrub`, so the key can't leak.
 
 When you change this flow, keep every rule in "Session caps" and "Async in the server" in the root CLAUDE.md's review guidelines.
@@ -63,7 +64,7 @@ When you change this flow, keep every rule in "Session caps" and "Async in the s
 | `test_architecture.py`, `test_integration_chain.py`, `test_orchestration_contract.py` | The D-22 authority chain: dependency direction, tool → policy → host receipt → model |
 | `test_tool_registry.py`, `test_adk_state.py` | Registry envelopes; tools working on ADK's `State` |
 | `test_approvals.py` | Approval expiry, argument binding, allow-once, restart, audit retention, and that only the browser's answer approves |
-| `test_durable_tasks.py`, `test_outbox.py` | Restart recovery, pause and resume, inputs, retention, consent, outbox retry/ack/expiry |
+| `test_durable_tasks.py`, `test_outbox.py`, `test_handoff.py`, `test_context_steward.py` | Restart recovery, pause and resume, inputs, retention, consent, outbox delivery, handoff consumption/expiry and context thresholds |
 | `test_tasks.py`, `test_task_start.py`, `test_task_cancel.py` | Task engine lifecycle, bounds, cancellation; starting a task by voice, its worker, its card, and the voice loop turning meanwhile; the visitor's `cancel_task` |
 | `test_privacy.py`, `test_memory_*.py`, `test_continuity*.py` | Storage, redaction, consent, forgetting, continuity |
 | `test_extensions.py`, `test_research.py`, `test_perception.py`, `test_environmental.py`, `test_avatar.py` | The capability layers |
