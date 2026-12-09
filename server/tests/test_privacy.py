@@ -72,7 +72,8 @@ def test_retention_text_states_the_existing_rules():
     handoff = DATA_CLASSES["handoff_note"]
     assert "600 characters" in handoff.retention and "24 hours" in handoff.retention
     assert "explicitly saves" in handoff.retention and "consumed and deleted" in handoff.retention
-    assert handoff.sensitivity == "sensitive" and handoff.redaction == REDACTION_APPLIED
+    assert handoff.sensitivity == "normal"
+    assert "no free text" in handoff.redaction and handoff.redaction != REDACTION_APPLIED
 
 
 def test_policy_states_the_truth_about_redaction():
@@ -82,7 +83,7 @@ def test_policy_states_the_truth_about_redaction():
         assert "never stored" in policy.redaction and policy.redaction != REDACTION_APPLIED, name
         assert "not stored" in policy.retention.lower() or "never kept" in policy.retention.lower() or "stores no" in policy.retention.lower(), name
     claiming = {n for n, p in DATA_CLASSES.items() if p.redaction == REDACTION_APPLIED}
-    assert claiming == {"memory_record", "memory_audit", "durable_task", "outbox_event", "handoff_note"}
+    assert claiming == {"memory_record", "memory_audit", "durable_task", "outbox_event"}
     assert "no free text" in DATA_CLASSES["continuity_record"].redaction
     assert "no free text" in DATA_CLASSES["continuity_withdrawal"].redaction
 

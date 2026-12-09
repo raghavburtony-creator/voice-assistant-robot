@@ -12,7 +12,9 @@
                              | {"type":"pause_task","id":...} | {"type":"resume_task","id":...}   (visitor presses Pause or Resume on one background task; visitor-only like Stop, D-22)
                              | {"type":"pending_answer","id":"p-...","token":str,"answer":{"approved":bool}|{"confirmed":bool}|{"retry":bool}|{"text":str<=200}}   (the visitor answers one pending card with the item's own token; one answer per item; visitor-only, D-22)
                              | {"type":"outbox_ack","id":"o-..."}   (the browser has added this durable result card; owner-scoped, D-36)
-                             | {"type":"handoff_save","note":str<=600}   (visitor explicitly saves one short note; requires D-35 opt-in; CTX-01)
+                             | {"type":"handoff_save","task_ids":[runtime-id<=4],"decision_ids":[hex32<=4]}   (visitor selects current owner task/approval identifiers; D-35/D-37)
+                             | {"type":"handoff_options","tasks":[{"id","title","state"}],"decisions":[{"id","tool_label","risk"}]}   (ephemeral options only; no results/arguments)
+                             | {"type":"handoff_result","status":"saved"|"unavailable"|"invalid"|"failed","expires_at"?:int,"task_count"?:int,"decision_count"?:int}
                              | {"type":"work_settings","enabled":true|false}   (visitor's one switch for durable background work; off deletes the owner's stored tasks, D-35)
                              | {"type":"memory_consent","request_id":...,"accepted":true|false}   (visitor confirms or rejects one pending memory proposal)
                              | {"type":"memory_settings","enabled":true|false} | {"type":"memory_list"}   (visitor toggles or refreshes owner memory)
@@ -31,7 +33,8 @@
                              | {"type":"work_state","available":true|false,"enabled":true|false} | {"type":"task_list","items":[{"id","title","state","progress","reason"}]}   (durable work switch; the owner's tasks, closed fields, at most 20, never a result; sent only when the visitor has an owner)
                              | {"type":"outbox_event","id":"o-...","card":{"title":...,"body":...,"code"?:...,"follow_ups"?:[...]}}   (checked durable result card replayed until acknowledgement or 7-day expiry, D-36)
                              | {"type":"context_usage","used_tokens":int,"window_tokens":131072,"percent":int,"level":"warning"|"critical"}   (final per-turn prompt usage at 80%/95%; never stored)
-                             | {"type":"handoff_result","status":"saved"|"unavailable"|"invalid"|"failed","redacted":bool,"expires_at"?:int}   (visitor-approved handoff note outcome, CTX-01)
+                             | {"type":"handoff_options","tasks":[{"id","title","state"}],"decisions":[{"id","tool_label","risk"}]}   (owner-scoped ephemeral choices for visitor selection)
+                             | {"type":"handoff_result","status":"saved"|"unavailable"|"invalid"|"failed","expires_at"?:int,"task_count"?:int,"decision_count"?:int}   (visitor-approved id-only handoff selection outcome, D-37)
                              | {"type":"memory_state","available":true|false,"enabled":true|false} | {"type":"memory_items","items":[...]}   (bounded owner list; visitor view includes sensitive records)
                              | {"type":"memory_manage_result","operation":"forget_one"|"forget_all","status":"forgotten"|"not_found"|"unavailable"|"failed"}   (outcome of a visitor panel action)
                              {"type":"avatar","event":{"kind":"working","id":...,"topic"?:...,"message"?:...}}   (avatar.py: how things are
