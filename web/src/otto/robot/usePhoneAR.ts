@@ -1,0 +1,470 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+
+type XRReferenceSpaceLike = object
+type XRViewportLike = { x: number; y: number; width: number; height: number }
+type XRViewLike = { projectionMatrix: Float32Array; transform: { inverse: { matrix: Float32Array } } }
+type XRViewerPoseLike = { views: readonly XRViewLike[] }
+type XRFrameLike = { getViewerPose(referenceSpace: XRReferenceSpaceLike): XRViewerPoseLike | null }
+type XRFrameCallback = (time: number, frame: XRFrameLike) => void
+
+export type XRSessionLike = {
+  requestReferenceSpace(type: 'viewer'): Promise<XRReferenceSpaceLike>
+  updateRenderState(state: { baseLayer: XRWebGLLayerLike }): void
+  requestAnimationFrame(callback: XRFrameCallback): number
+  cancelAnimationFrame(handle: number): void
+  addEventListener(type: 'end', listener: (event: Event) => void): void
+  removeEventListener(type: 'end', listener: (event: Event) => void): void
+  end(): Promise<void>
+}
+export type XRSystemLike = {
+  isSessionSupported(mode: 'immersive-ar'): Promise<boolean>
+  requestSession(mode: 'immersive-ar', init: {
+    requiredFeatures: string[]
+    domOverlay: { root: HTMLElement }
+  }): Promise<XRSessionLike>
+}
+type XRWebGLLayerLike = {
+  framebuffer: WebGLFramebuffer | null
+  getViewport(view: XRViewLike): XRViewportLike | null
+}
+type XRWebGLLayerConstructor = new (
+  session: XRSessionLike,
+  context: WebGL2RenderingContext,
+  options: { alpha: boolean; antialias: boolean; depth: boolean; stencil: boolean; framebufferScaleFactor: number },
+) => XRWebGLLayerLike
+type XRNavigator = Navigator & { xr?: XRSystemLike }
+type XRCompatibleContext = WebGL2RenderingContext & { makeXRCompatible?: () => Promise<void> }
+
+export type PhoneARPhase = 'idle' | 'starting' | 'active' | 'error'
+export type PhoneARControls = {
+  supported: boolean | null
+  phase: PhoneARPhase
+  error: string | null
+  capturing: boolean
+  canvasRef: RefObject<HTMLCanvasElement | null>
+  overlayRootRef: RefObject<HTMLDivElement | null>
+  captureRobotFrame: (source: HTMLCanvasElement) => void
+  start: () => Promise<void>
+  exit: () => void
+}
+
+export function isAndroidPhone(userAgent: string): boolean {
+  return /Android/i.test(userAgent) && /Mobile/i.test(userAgent)
+}
+
+export async function supportsPhoneAR(xr: XRSystemLike | undefined, userAgent: string): Promise<boolean> {
+  if (!xr || !isAndroidPhone(userAgent)) return false
+  try {
+    return await xr.isSessionSupported('immersive-ar')
+  } catch {
+    return false
+  }
+}
+
+export function phoneARErrorMessage(error: unknown): string {
+  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'AR permission was not granted. Allow camera and motion access for this site, then try again.'
+  }
+  if (name === 'NotSupportedError') {
+    return 'This Android browser could not start immersive AR. Otto is still available in 2D.'
+  }
+  if (name === 'InvalidStateError') {
+    return 'The AR session could not start because the browser is busy. Close other AR sessions and try again.'
+  }
+  return 'Otto could not start AR on this device. The regular 2D experience is still available.'
+}
+
+export function disposePhoneARResources(
+  session: Pick<XRSessionLike, 'cancelAnimationFrame' | 'removeEventListener'> | null,
+  frameId: number | null,
+  onEnd: ((event: Event) => void) | null,
+  disposeRenderer: () => void,
+): void {
+  if (session && frameId !== null) session.cancelAnimationFrame(frameId)
+  if (session && onEnd) session.removeEventListener('end', onEnd)
+  disposeRenderer()
+}
+
+type PhoneARRenderer = {
+  draw: (
+    frame: XRFrameLike,
+    referenceSpace: XRReferenceSpaceLike,
+    layer: XRWebGLLayerLike,
+    snapshot: HTMLCanvasElement,
+    textureDirty: boolean,
+  ) => void
+  dispose: () => void
+}
+
+const MODEL = new Float32Array([
+  1, 0, 0, 0,
+  0, 1, 0, 0,
+  0, 0, 1, 0,
+  0, -0.22, -1.45, 1,
+])
+
+function multiply4(a: Float32Array, b: Float32Array): Float32Array {
+  const out = new Float32Array(16)
+  for (let column = 0; column < 4; column += 1) {
+    for (let row = 0; row < 4; row += 1) {
+      out[column * 4 + row] =
+        a[row] * b[column * 4] +
+        a[4 + row] * b[column * 4 + 1] +
+        a[8 + row] * b[column * 4 + 2] +
+        a[12 + row] * b[column * 4 + 3]
+    }
+  }
+  return out
+}
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
+  const shader = gl.createShader(type)
+  if (!shader) throw new Error('Could not allocate an AR shader.')
+  gl.shaderSource(shader, source)
+  gl.compileShader(shader)
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const detail = gl.getShaderInfoLog(shader) || 'unknown shader error'
+    gl.deleteShader(shader)
+    throw new Error('Could not compile the AR presentation shader: ' + detail)
+  }
+  return shader
+}
+
+/** Draw the existing Otto canvas as a transparent plane; this is a presentation adapter, not another robot. */
+function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
+  const vertex = compileShader(gl, gl.VERTEX_SHADER, [
+    '#version 300 es',
+    'in vec3 aPosition;',
+    'in vec2 aUv;',
+    'uniform mat4 uMvp;',
+    'out vec2 vUv;',
+    'void main() { vUv = aUv; gl_Position = uMvp * vec4(aPosition, 1.0); }',
+  ].join('\n'))
+  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, [
+    '#version 300 es',
+    'precision highp float;',
+    'uniform sampler2D uOtto;',
+    'in vec2 vUv;',
+    'out vec4 outColor;',
+    'void main() { outColor = texture(uOtto, vUv); }',
+  ].join('\n'))
+  const program = gl.createProgram()
+  if (!program) {
+    gl.deleteShader(vertex)
+    gl.deleteShader(fragment)
+    throw new Error('Could not allocate the AR presentation program.')
+  }
+  gl.attachShader(program, vertex)
+  gl.attachShader(program, fragment)
+  gl.bindAttribLocation(program, 0, 'aPosition')
+  gl.bindAttribLocation(program, 1, 'aUv')
+  gl.linkProgram(program)
+  gl.deleteShader(vertex)
+  gl.deleteShader(fragment)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const detail = gl.getProgramInfoLog(program) || 'unknown program error'
+    gl.deleteProgram(program)
+    throw new Error('Could not link the AR presentation program: ' + detail)
+  }
+
+  const vertices = new Float32Array([
+    -0.42, -0.315, 0, 0, 0,
+     0.42, -0.315, 0, 1, 0,
+    -0.42,  0.315, 0, 0, 1,
+     0.42,  0.315, 0, 1, 1,
+  ])
+  const buffer = gl.createBuffer()
+  const texture = gl.createTexture()
+  if (!buffer || !texture) {
+    if (buffer) gl.deleteBuffer(buffer)
+    if (texture) gl.deleteTexture(texture)
+    gl.deleteProgram(program)
+    throw new Error('Could not allocate the AR presentation resources.')
+  }
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0)
+  gl.enableVertexAttribArray(1)
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12)
+  gl.bindTexture(gl.TEXTURE_2D, texture)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]))
+
+  const mvpLocation = gl.getUniformLocation(program, 'uMvp')
+  const textureLocation = gl.getUniformLocation(program, 'uOtto')
+  gl.useProgram(program)
+  gl.uniform1i(textureLocation, 0)
+  gl.enable(gl.BLEND)
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  gl.disable(gl.DEPTH_TEST)
+  gl.disable(gl.CULL_FACE)
+
+  return {
+    draw(frame, referenceSpace, layer, snapshot, textureDirty) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
+      gl.clearColor(0, 0, 0, 0)
+      if (textureDirty && snapshot.width > 0 && snapshot.height > 0) {
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, snapshot)
+      }
+      const pose = frame.getViewerPose(referenceSpace)
+      if (!pose) {
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        return
+      }
+      gl.useProgram(program)
+      for (const view of pose.views) {
+        const viewport = layer.getViewport(view)
+        if (!viewport) continue
+        gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height)
+        gl.enable(gl.SCISSOR_TEST)
+        gl.scissor(viewport.x, viewport.y, viewport.width, viewport.height)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.disable(gl.SCISSOR_TEST)
+        const viewModel = multiply4(view.transform.inverse.matrix, MODEL)
+        const mvp = multiply4(view.projectionMatrix, viewModel)
+        gl.uniformMatrix4fv(mvpLocation, false, mvp)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      }
+    },
+    dispose() {
+      gl.deleteTexture(texture)
+      gl.deleteBuffer(buffer)
+      gl.deleteProgram(program)
+    },
+  }
+}
+
+/**
+ * Phone AR is an opt-in presentation path. The existing WebGL2 robot remains the source image and all robot state
+ * remains in the existing kit; only the image is placed on a viewer-relative WebXR plane.
+ */
+export function usePhoneAR(): PhoneARControls {
+  const [supported, setSupported] = useState<boolean | null>(null)
+  const [phase, setPhaseState] = useState<PhoneARPhase>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const [capturing, setCapturing] = useState(false)
+  const phaseRef = useRef<PhoneARPhase>('idle')
+  const captureEnabledRef = useRef(false)
+  const snapshotRef = useRef<HTMLCanvasElement | null>(null)
+  const snapshotContextRef = useRef<CanvasRenderingContext2D | null>(null)
+  const textureDirtyRef = useRef(false)
+  const sessionRef = useRef<XRSessionLike | null>(null)
+  const glRef = useRef<XRCompatibleContext | null>(null)
+  const cleanupRef = useRef<((next: 'idle' | 'error', message?: string) => void) | null>(null)
+  const generationRef = useRef(0)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const overlayRootRef = useRef<HTMLDivElement>(null)
+
+  const updatePhase = useCallback((next: PhoneARPhase) => {
+    phaseRef.current = next
+    setPhaseState(next)
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    if (typeof navigator === 'undefined') {
+      setSupported(false)
+      return
+    }
+    const nav = navigator as XRNavigator
+    void supportsPhoneAR(nav.xr, nav.userAgent).then(value => {
+      if (live) setSupported(value)
+    })
+    return () => { live = false }
+  }, [])
+
+  const ensureSnapshot = useCallback(() => {
+    let snapshot = snapshotRef.current
+    if (!snapshot) {
+      snapshot = document.createElement('canvas')
+      snapshot.width = 1
+      snapshot.height = 1
+      snapshotRef.current = snapshot
+      snapshotContextRef.current = snapshot.getContext('2d', { alpha: true })
+    }
+    return snapshot
+  }, [])
+
+  const captureRobotFrame = useCallback((source: HTMLCanvasElement) => {
+    if (!captureEnabledRef.current || source.width <= 0 || source.height <= 0) return
+    const snapshot = ensureSnapshot()
+    const width = Math.min(1024, source.width)
+    const height = Math.max(1, Math.round(source.height * width / source.width))
+    if (snapshot.width !== width || snapshot.height !== height) {
+      snapshot.width = width
+      snapshot.height = height
+    }
+    const context = snapshotContextRef.current
+    if (!context) return
+    context.clearRect(0, 0, width, height)
+    context.drawImage(source, 0, 0, width, height)
+    textureDirtyRef.current = true
+  }, [ensureSnapshot])
+
+  const exit = useCallback(() => {
+    const session = sessionRef.current
+    cleanupRef.current?.('idle')
+    generationRef.current += 1
+    if (session) void session.end().catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const onPageHide = () => exit()
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') exit()
+    }
+    window.addEventListener('pagehide', onPageHide)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [exit])
+
+  const start = useCallback(async () => {
+    if (phaseRef.current === 'starting' || phaseRef.current === 'active') return
+    if (supported !== true) return
+    const nav = navigator as XRNavigator
+    const xr = nav.xr
+    const overlayRoot = overlayRootRef.current
+    if (!xr || !overlayRoot) {
+      updatePhase('error')
+      setError('The AR interface is not available. Otto is still available in 2D.')
+      return
+    }
+
+    const attempt = generationRef.current + 1
+    generationRef.current = attempt
+    let session: XRSessionLike | null = null
+    let renderer: PhoneARRenderer | null = null
+    let frameId: number | null = null
+    let endedListener: ((event: Event) => void) | null = null
+    let cleaned = false
+
+    const cleanup = (next: 'idle' | 'error', message?: string) => {
+      if (cleaned) return
+      cleaned = true
+      disposePhoneARResources(session, frameId, endedListener, () => {
+        renderer?.dispose()
+        renderer = null
+      })
+      if (snapshotRef.current && snapshotContextRef.current) {
+        snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
+      }
+      if (sessionRef.current === session) sessionRef.current = null
+      if (cleanupRef.current === cleanup) cleanupRef.current = null
+      captureEnabledRef.current = false
+      setCapturing(false)
+      textureDirtyRef.current = false
+      if (generationRef.current === attempt) {
+        setError(message ?? null)
+        updatePhase(next)
+      }
+    }
+
+    cleanupRef.current = cleanup
+    ensureSnapshot()
+    captureEnabledRef.current = true
+    setCapturing(true)
+    setError(null)
+    updatePhase('starting')
+
+    try {
+      // requestSession is deliberately called before the first await, while the visitor's tap is still active.
+      const pendingSession = xr.requestSession('immersive-ar', {
+        requiredFeatures: ['dom-overlay'],
+        domOverlay: { root: overlayRoot },
+      })
+      session = await pendingSession
+      if (generationRef.current !== attempt) {
+        await session.end()
+        cleanup('idle')
+        return
+      }
+      sessionRef.current = session
+      // Listen before the first asynchronous setup step. A browser can end the immersive session while
+      // makeXRCompatible() is pending; invalidate the attempt so setup cannot continue and leak a renderer.
+      endedListener = () => {
+        cleanup('idle')
+        generationRef.current += 1
+      }
+      session.addEventListener('end', endedListener)
+
+      const canvas = canvasRef.current
+      if (!canvas) throw new Error('AR canvas is unavailable.')
+      const context = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: false, stencil: false })
+      if (!context) throw new Error('This browser could not create a WebGL2 AR context.')
+      const gl = context as XRCompatibleContext
+      glRef.current = gl
+      if (!gl.makeXRCompatible) throw new Error('This browser does not expose WebXR-compatible WebGL.')
+      await gl.makeXRCompatible()
+      if (generationRef.current !== attempt) {
+        await session.end()
+        cleanup('idle')
+        return
+      }
+
+      const Layer = (window as Window & { XRWebGLLayer?: XRWebGLLayerConstructor }).XRWebGLLayer
+      if (!Layer) throw new Error('This browser does not expose the WebXR WebGL layer.')
+      const layer = new Layer(session, gl, {
+        alpha: true,
+        antialias: true,
+        depth: false,
+        stencil: false,
+        framebufferScaleFactor: 0.8,
+      })
+      session.updateRenderState({ baseLayer: layer })
+      const viewerSpace = await session.requestReferenceSpace('viewer')
+      if (generationRef.current !== attempt) {
+        await session.end()
+        cleanup('idle')
+        return
+      }
+
+      renderer = createPhoneARRenderer(gl)
+      updatePhase('active')
+
+      const render: XRFrameCallback = (_time, frame) => {
+        if (generationRef.current !== attempt || cleaned || !session || !renderer) return
+        try {
+          const snapshot = ensureSnapshot()
+          renderer.draw(frame, viewerSpace, layer, snapshot, textureDirtyRef.current)
+          textureDirtyRef.current = false
+          frameId = session.requestAnimationFrame(render)
+        } catch (cause) {
+          const message = phoneARErrorMessage(cause)
+          cleanup('error', message)
+          if (session) void session.end().catch(() => {})
+        }
+      }
+      frameId = session.requestAnimationFrame(render)
+    } catch (cause) {
+      const message = phoneARErrorMessage(cause)
+      cleanup('error', message)
+      if (session) void session.end().catch(() => {})
+    }
+  }, [ensureSnapshot, supported, updatePhase])
+
+  useEffect(() => () => {
+    const session = sessionRef.current
+    cleanupRef.current?.('idle')
+    generationRef.current += 1
+    if (session) void session.end().catch(() => {})
+    // Keep the compatible context reusable between AR sessions, but explicitly release it when Otto unmounts.
+    const context = glRef.current
+    glRef.current = null
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
+  }, [])
+
+  return { supported, phase, error, capturing, canvasRef, overlayRootRef, captureRobotFrame, start, exit }
+}

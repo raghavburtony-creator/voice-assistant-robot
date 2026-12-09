@@ -22,6 +22,8 @@ The code-enforced boundary is [web/src/otto/layers.test.ts](../../web/src/otto/l
 
 Otto's clay robot is a presentation layer, not a source of authority. Its WebGL 2 shader implementation is vendored and marked according to D-10; the robot itself is decorative (D-06). Reduced-motion behaviour, sound and gestures are constrained by D-07 and D-11. The authoritative user-facing description lives in the root README under Otto's robot, Gestures, Movement, Idle and sleep, and Sound.
 
+The first phone AR presentation slice is an optional Android WebXR immersive-AR adapter in `web/src/otto/robot/usePhoneAR.ts`. It copies the existing transparent Clay Robot canvas locally and presents it as a viewer-relative plane using the WebXR base layer. `robot.ts`, `gestures.ts`, the voice state and the existing WebGL renderer remain the source of Otto's appearance and behaviour; there is no second robot state machine or 3D framework. The visitor starts AR explicitly from the voice panel; the adapter feature-detects Android mobile plus `immersive-ar`, uses a DOM-overlay Exit control, and cleans up the XR frame loop and GPU resources when the session ends. iPhones and unsupported browsers retain the 2D experience. Room anchors, object attachment, depth occlusion and persistent placement are not implemented by this slice.
+
 ## Package entry points
 
 The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The direct Gemini transport in `web/src/otto/gemini/transports.ts` is not the production app voice path; see [A4](voice-session.md) and D-33; it is experimental and unsupported (Q-01 dropped).

@@ -47,6 +47,7 @@ import type { GestureNavigation } from './gesture-control/gesture'
 import { loadAssistantAudio, useVoiceAssistant } from './useVoiceAssistant'
 import { useWakeWord, type WakeState } from './useWakeWord'
 import VoiceAssistant from './VoiceAssistant'
+import { usePhoneAR } from './robot/usePhoneAR'
 import { useWakeSetting } from './wakeWord'
 import './voice.css'
 
@@ -93,6 +94,7 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
   const ownEvents = useMemo(createOttoEvents, [])
   const otto = events ?? ownEvents
   const config = useOttoConfig()
+  const phoneAR = usePhoneAR()
   const ottoStage = useOwnStage(stage, config)
   const SHORTCUT_KEY = config.hotkey
   // A new page is a new section: Otto notices (a curious glance, at most).
@@ -320,8 +322,14 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     </div>
     {showRobot
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
-          events={otto} idleControls={idleControls} face={guideFace} onIdleState={state => { idleRef.current = state }} onTalk={open ? () => {} : openPanel} />
+          events={otto} idleControls={idleControls} face={guideFace} onIdleState={state => { idleRef.current = state }} onTalk={open ? () => {} : openPanel}
+          onRobotFrame={phoneAR.capturing ? phoneAR.captureRobotFrame : undefined} avoidPanel={phoneAR.phase !== 'active'} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
-    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} currentPage={page} gestureNavigation={gestureNavigation} />}
+    <canvas ref={phoneAR.canvasRef} className="otto-ar-render-surface" aria-hidden="true" />
+    <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'starting' || phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'starting' && phoneAR.phase !== 'active'}>
+      <button type="button" className="otto-ar-overlay__exit" onClick={phoneAR.exit}>Exit AR</button>
+    </div>
+    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} currentPage={page} gestureNavigation={gestureNavigation}
+      phoneAR={phoneAR} robotVisible={showRobot} />}
   </>
 }

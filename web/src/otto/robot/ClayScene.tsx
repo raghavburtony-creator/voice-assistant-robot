@@ -32,6 +32,8 @@ type Props = {
   locomotion?: StageFrame
   /** Dozing (idle.ts): slow breathing, head down, not following the cursor. */
   asleep?: boolean
+  /** A local-only snapshot callback for optional spatial presentation. */
+  onFrame?: (canvas: HTMLCanvasElement) => void
 }
 
 /** How far the body turns at full heading (rad), and how much further the head leads into the way it is going. */
@@ -66,7 +68,7 @@ function parseHex(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
 }
 
-export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false }: Props) {
+export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, onFrame }: Props) {
   const calm = useReducedMotion()
   const config = useOttoConfig()
   const { colors, background } = config
@@ -199,6 +201,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         control={control}
         colors={colors}
         transparent={background.transparent}
+        onFrame={onFrame}
         blink={!asleep}
         background={{ top: background.top, bottom: background.bottom, shadow: background.shadow, shadowDepth: background.transparent ? 40 : 24 }}
         // Otto's own gestures do the waving; walking about would leave the dock.
