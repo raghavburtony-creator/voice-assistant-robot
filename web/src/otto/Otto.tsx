@@ -327,6 +327,29 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
     <canvas ref={phoneAR.canvasRef} className="otto-ar-render-surface" aria-hidden="true" />
     <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'starting' || phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'starting' && phoneAR.phase !== 'active'}>
+      {phoneAR.phase === 'active' && phoneAR.placementMode !== 'floating' && !phoneAR.placed && (
+        <div className="otto-ar-overlay__placement" aria-label="Choose where Otto should appear">
+          <span className="otto-ar-overlay__reticle" data-hit={phoneAR.hasPlacementHit} aria-hidden="true" />
+          <p role="status">{phoneAR.hasPlacementHit
+            ? 'Target found. Confirm this exact pose to place Otto.'
+            : phoneAR.placementMode === 'surface'
+              ? 'Move your phone slowly until a surface is detected.'
+              : 'Aim at the real-world target you want Otto attached to.'}</p>
+          <div className="otto-ar-overlay__actions">
+            <button type="button" disabled={!phoneAR.hasPlacementHit} onClick={phoneAR.confirmPlacement}>Place Otto here</button>
+            <button type="button" onClick={phoneAR.returnToFloating}>Return to floating</button>
+          </div>
+        </div>
+      )}
+      {phoneAR.phase === 'active' && phoneAR.placementMode !== 'floating' && phoneAR.placed && (
+        <div className="otto-ar-overlay__placement" aria-label="Otto placement controls">
+          <p role="status">{phoneAR.placementNotice ?? 'Otto is placed at the pose you selected.'}</p>
+          <div className="otto-ar-overlay__actions">
+            <button type="button" onClick={phoneAR.reposition}>Reposition Otto</button>
+            <button type="button" onClick={phoneAR.returnToFloating}>Return to floating</button>
+          </div>
+        </div>
+      )}
       <button type="button" className="otto-ar-overlay__exit" onClick={phoneAR.exit}>Exit AR</button>
     </div>
     {open && <VoiceAssistant assistant={assistant} onClose={closePanel} currentPage={page} gestureNavigation={gestureNavigation}
