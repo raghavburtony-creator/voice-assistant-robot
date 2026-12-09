@@ -181,3 +181,22 @@ def test_process_wide_completion_hook_redacts_and_persists_only_completed_cards(
     )
     assert store.due("owner-a", force=True) == []
     db.close()
+
+
+def test_idle_or_waiting_live_retry_takes_no_write_transaction():
+    db = work_db.open_db(":memory:")
+    clock = Clock()
+    store = OutboxStore(db, clock=clock)
+    writes: list[str] = []
+    db.set_trace_callback(lambda sql: writes.append(sql) if sql.lstrip().upper().startswith(("BEGIN", "DELETE", "UPDATE")) else None)
+
+    assert store.due("owner-a") == []  # empty outbox
+    event_id = store.enqueue("owner-a", "task-1", {"title": "First", "body": "Result"})
+    writes.clear()
+    assert [item.id for item in store.due("owner-a")] == [event_id]  # due: claims it (writes)
+    assert writes
+    writes.clear()
+    assert store.due("owner-a") == []  # waiting for the retry timer: read only
+    assert writes == []
+    db.set_trace_callback(None)
+    db.close()

@@ -101,6 +101,16 @@ class OutboxStore:
         now = self._now()
         limit = max(1, min(int(limit), MAX_BATCH))
         claimed: list[OutboxEvent] = []
+        if not force:
+            # The pump polls every second per connected session. Peek with a plain read and open the write
+            # transaction (and the expiry sweep) only when the oldest event is actually due, so an empty or
+            # waiting outbox costs no write lock on the shared connection.
+            head = self.db.execute(
+                "SELECT next_attempt_at FROM outbox WHERE owner_key = ? AND expires_at > ? ORDER BY seq LIMIT 1",
+                (owner, now),
+            ).fetchone()
+            if head is None or head[0] > now:
+                return []
         with work_db.transaction(self.db):
             self.db.execute("DELETE FROM outbox WHERE expires_at <= ?", (now,))
             if force:
