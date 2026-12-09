@@ -1,10 +1,10 @@
 > **Section:** A8 · **Scope:** The in-session task engine, opt-in extension lifecycle and multimodal/perception attachment points.
 > **Responsibilities and boundaries:** Tasks run beside the voice loop under bridge ownership; extensions are deployment-enabled and contribute bounded capabilities/guidance through the existing registry; perception is consent-bound and transient.
 > **Relationships and contracts:** Task transitions/cancellation are governed by TaskEngine. Extension tools pass through ToolRegistry and PermissionPolicy. Perception proposals are validated before entering existing awareness/runtime paths.
-> **Status:** Task engine and extension loader are implemented in source with dedicated tests. No extension is enabled by default. The task engine is process-wide and durable for an opted-in owner (TASK-02, #172, D-35); approvals and the policy audit are persistent (POL-03, #173); pending items (`needs_you`, #174) are implemented; completed durable task cards are persisted, replayed and acknowledged through the web outbox (OUT-01, #175, D-36).
+> **Status:** Task engine and extension loader are implemented in source with dedicated tests. No extension is enabled by default. The task engine is process-wide and durable for an opted-in owner (TASK-02, #172, D-35); approvals and the policy audit are persistent (POL-03, #173); pending items (`needs_you`, #174) are implemented; completed durable task cards use the web outbox (OUT-01, #175, D-36); CTX-01 adds a visitor-approved ID-only task/decision selection, never automatic conversation content.
 > **Decisions:** D-16, D-19, D-20, D-21, D-22, D-30, D-35, D-36; Q-02, Q-10, Q-14.
-> **Implementation:** server/app/voice/tasks.py; task_store.py; work_db.py; outbox.py; task_workers.py; extensions.py; bridge.py; route.py; config.py; perception.py; environmental.py; web/src/otto/guidance/; web/src/otto/messages.ts; useVoiceAssistant.ts; lab/fakeServer.ts.
-> **Tests:** server/tests/test_tasks.py; test_durable_tasks.py; test_outbox.py; test_task_start.py; test_task_cancel.py; test_extensions.py; test_environmental.py; web/src/otto/messages.test.ts; web/src/lab/fakeServer.test.ts; CI map link checker.
+> **Implementation:** server/app/voice/tasks.py; task_store.py; work_db.py; outbox.py; handoff.py; context_steward.py; task_workers.py; extensions.py; bridge.py; route.py; config.py; perception.py; environmental.py; web/src/otto/guidance/; web/src/otto/messages.ts; useVoiceAssistant.ts; VoiceAssistant.tsx; lab/fakeServer.ts.
+> **Tests:** server/tests/test_tasks.py; test_durable_tasks.py; test_outbox.py; test_handoff.py; test_context_steward.py; test_voice.py; test_privacy.py; test_task_start.py; test_task_cancel.py; test_extensions.py; test_environmental.py; web/src/otto/messages.test.ts; web/src/lab/fakeServer.test.ts; CI map link checker.
 > **Related:** A6–A7, A10–A12; extensions-and-tasks and tools-and-permissions decisions; UML 02, 05, 06; map/processes/background-task.md and guided-task-run.md.
 # A8 Tasks, extensions and perception
 
@@ -32,5 +32,6 @@ Perception is a provider-independent, consent-aware attachment to the live sessi
 |---|---|---|
 | Long-running task lifecycle | `server/app/voice/tasks.py`, `task_workers.py`, bridge | `server/tests/test_tasks.py`, `test_task_start.py`, `test_task_cancel.py`; [background task](../../map/processes/background-task.md) |
 | Durable result outbox | `server/app/voice/outbox.py`, `work_db.py`, bridge and route | `server/tests/test_outbox.py`; `web/src/otto/messages.test.ts`; `web/src/lab/fakeServer.test.ts`; D-36 |
+| Visitor-approved ID-only context handoff | `server/app/voice/handoff.py`, `context_steward.py`, bridge and route | `server/tests/test_handoff.py`; `test_context_steward.py`; `test_voice.py`; web message and lab tests; CTX-01 / D-37 |
 | Extensions and MCP | `server/app/voice/extensions.py`, `config.py`, bridge | `server/tests/test_extensions.py`; [extension packages](../../map/objects/tools-policy/extension-packages.md) |
 | Perception | `server/app/voice/perception.py`, `environmental.py`, web share path | `server/tests/test_environmental.py`, specialist [perception doc](../perception.md) |

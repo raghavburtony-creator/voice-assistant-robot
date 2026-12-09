@@ -2,7 +2,7 @@
 
 A leaf: it imports nothing from the voice package. Each durable store creates its own tables and appends them to
 `OWNER_TABLES`, so one purge and one "forget this owner" cover them all. The task, approval and pending stores and the
-result outbox are implemented; future handoff notes must join the same owner lifecycle.
+result outbox and visitor-approved handoff notes share the same owner lifecycle.
 
 Owners. A *durable* owner is `owner_key(scope, identity)`: a hash of the host identity, never the identity itself, and only
 used while the visitor has switched durable work on (`work_consent`). A *session* owner is `session_owner(session_id)`; it is
@@ -19,7 +19,7 @@ from typing import Iterator
 
 SESSION_PREFIX = "session:"
 #: Every durable table with `owner_key` and `expires_at`; purge and forget apply to the full set.
-OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs", "task_submits", "approvals", "policy_audit", "pending_items", "outbox")
+OWNER_TABLES: tuple[str, ...] = ("work_consent", "tasks", "task_inputs", "task_submits", "approvals", "policy_audit", "pending_items", "outbox", "handoff_notes")
 
 _SESSION_OWNERS: dict[str, str] = {}
 _SESSION_OWNERS_LOCK = threading.Lock()

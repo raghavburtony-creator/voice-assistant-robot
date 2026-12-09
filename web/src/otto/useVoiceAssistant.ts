@@ -22,7 +22,8 @@ import { toEnvironmentalAttention } from './awareness/environmental'
 import type { OttoEvent } from './awareness/events'
 import {
   parseServerMessage, toAssistantAction, toAssistantCard, toPendingItems, toTaskListItems, type PendingItem,
-  type AssistantAction, type AssistantCard, type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult, type TaskState,
+  type AssistantAction, type AssistantCard, type ContextUsage, type HandoffOptions, type HandoffResult,
+  type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult, type TaskState,
 } from './messages'
 import { isRuntimeId } from './runtimeId'
 
@@ -251,6 +252,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const [pendingCards, setPendingCards] = useState<PendingCard[]>([])
   const [workAvailable, setWorkAvailable] = useState(false)
   const [workEnabled, setWorkEnabledState] = useState(false)
+  const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null)
+  const [handoffOptions, setHandoffOptions] = useState<HandoffOptions | null>(null)
+  const [handoffResult, setHandoffResult] = useState<HandoffResult | null>(null)
+  const [handoffSaving, setHandoffSaving] = useState(false)
   const [micMuted, setMicMuted] = useState(false)
   const [micSilent, setMicSilent] = useState(false)
   const [micNote, setMicNote] = useState('')
@@ -606,6 +611,11 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
         if (!message) return
         switch (message.type) {
           case 'ready':
+            // Each WebSocket creates a fresh live context; prior usage warnings belong to the previous session.
+            setContextUsage(null)
+            setHandoffOptions(null)
+            setHandoffResult(null)
+            setHandoffSaving(false)
             // Accepted at once: the recorder's result only sets the mic state, so text works while it starts or after it fails.
             if (socket.current === ws) {
               live.current = true
@@ -672,6 +682,17 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
           case 'work_state':
             setWorkAvailable(message.available)
             setWorkEnabledState(message.enabled)
+            if (!message.enabled) setHandoffOptions(null)
+            break
+          case 'context_usage':
+            setContextUsage(message)
+            break
+          case 'handoff_options':
+            setHandoffOptions(message)
+            break
+          case 'handoff_result':
+            setHandoffSaving(false)
+            setHandoffResult(message)
             break
           case 'task_list':
             setBackgroundTasks(backgroundTasksFromList(message.items))
@@ -978,8 +999,24 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const ws = socket.current
     if (ws?.readyState !== WebSocket.OPEN || typeof enabled !== 'boolean') return false
     ws.send(JSON.stringify(workSettingsMessage(enabled)))
+    if (!enabled) {
+      setHandoffResult(null)
+      setHandoffSaving(false)
+    }
     return true
   }, [])
+
+  /** Saves only the existing task/decision identifiers the visitor explicitly selected. */
+  const saveHandoff = useCallback((taskIds: string[], decisionIds: string[]) => {
+    const ws = socket.current
+    if (ws?.readyState !== WebSocket.OPEN || !workEnabled
+      || taskIds.length > 4 || decisionIds.length > 4 || (!taskIds.length && !decisionIds.length)
+      || taskIds.some(id => !isRuntimeId(id)) || decisionIds.some(id => !/^[0-9a-f]{32}$/.test(id))) return false
+    setHandoffSaving(true)
+    setHandoffResult(null)
+    ws.send(JSON.stringify({ type: 'handoff_save', task_ids: taskIds, decision_ids: decisionIds }))
+    return true
+  }, [workEnabled])
 
   /** Sends one base64 JPEG frame of the running share; a frame with no share, or sooner than a second after the last, is dropped. */
   const sendFrame = useCallback((data: string) => {
@@ -1004,8 +1041,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
 
   return {
     mouth, speech, interrupt, interruptions,
-    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, pendingCards, workAvailable, workEnabled, micMuted, micSilent, micNote, micReady, levelRef,
+    status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, pendingCards, workAvailable, workEnabled, contextUsage, handoffOptions, handoffResult, handoffSaving, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking,
-    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
+    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, saveHandoff, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
   }
 }

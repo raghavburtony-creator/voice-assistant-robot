@@ -131,8 +131,11 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
     setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
     pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled, setWorkEnabled,
+    contextUsage, handoffOptions, handoffResult, handoffSaving, saveHandoff,
   } = assistant
   const [draft, setDraft] = useState('')
+  const [selectedHandoffTasks, setSelectedHandoffTasks] = useState<string[]>([])
+  const [selectedHandoffDecisions, setSelectedHandoffDecisions] = useState<string[]>([])
   // A card shows "Expired" once its time has passed, so the clock is read while there is a card (every 5 s is enough).
   const [now, setNow] = useState(() => Date.now() / 1000)
   const hasPending = pendingCards.length > 0
@@ -143,6 +146,12 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     return () => window.clearInterval(timer)
   }, [hasPending])
   const [confirmForgetAll, setConfirmForgetAll] = useState(false)
+  useEffect(() => {
+    const tasks = new Set(handoffOptions?.tasks.map(task => task.id) ?? [])
+    const decisions = new Set(handoffOptions?.decisions.map(decision => decision.id) ?? [])
+    setSelectedHandoffTasks(current => current.filter(id => tasks.has(id)))
+    setSelectedHandoffDecisions(current => current.filter(id => decisions.has(id)))
+  }, [handoffOptions])
   const [wakeOn, setWakeOn] = useWakeSetting()
   const canWake = recognitionCtor() !== null
   const log = useRef<HTMLOListElement>(null)
@@ -326,7 +335,13 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
 
     {active && workAvailable && <section className="voice-assistant__work" aria-label="Background work">
       <label className="ui-choice">
-        <input type="checkbox" checked={workEnabled} onChange={event => setWorkEnabled(event.target.checked)} />
+        <input type="checkbox" checked={workEnabled} onChange={event => {
+          setWorkEnabled(event.target.checked)
+          if (!event.target.checked) {
+            setSelectedHandoffTasks([])
+            setSelectedHandoffDecisions([])
+          }
+        }} />
         <span>Keep my background work between visits</span>
       </label>
       <p className="voice-assistant__why">
@@ -334,6 +349,55 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
           ? 'Background searches and their one-line results are kept on the server for 30 days, so they can finish after you leave. Turn this off to delete them.'
           : 'Off: background work ends when this conversation does and nothing is kept.'}
       </p>
+    </section>}
+
+    {active && contextUsage && <p className="voice-assistant__memory-status" role={contextUsage.level === 'critical' ? 'alert' : 'status'}>
+      {contextUsage.level === 'critical'
+        ? `Conversation context is nearly full (${contextUsage.percent}%). Start a new session soon to keep talking.`
+        : `Conversation context is getting full (${contextUsage.percent}%). Otto is compressing older context automatically.`}
+    </p>}
+
+    {active && workAvailable && <section className="voice-assistant__work" aria-label="Conversation continuity">
+      {workEnabled
+        ? <>
+            <h3>Continue selected work in another session</h3>
+            <p className="voice-assistant__why">Choose current tasks or pending approvals to show in your next session. Only their identifiers are kept for up to 24 hours—never results, arguments, transcripts or text you type. Your selection is used once.</p>
+            {handoffOptions && handoffOptions.tasks.length > 0 && <fieldset>
+              <legend>Tasks</legend>
+              {handoffOptions.tasks.map(task => <label className="ui-choice" key={task.id}>
+                <input type="checkbox" checked={selectedHandoffTasks.includes(task.id)} onChange={event => {
+                  setSelectedHandoffTasks(current => event.target.checked
+                    ? [...current, task.id].slice(-4)
+                    : current.filter(id => id !== task.id))
+                }} />
+                <span>{task.title} · {task.state}</span>
+              </label>)}
+            </fieldset>}
+            {handoffOptions && handoffOptions.decisions.length > 0 && <fieldset>
+              <legend>Pending approvals</legend>
+              {handoffOptions.decisions.map(decision => <label className="ui-choice" key={decision.id}>
+                <input type="checkbox" checked={selectedHandoffDecisions.includes(decision.id)} onChange={event => {
+                  setSelectedHandoffDecisions(current => event.target.checked
+                    ? [...current, decision.id].slice(-4)
+                    : current.filter(id => id !== decision.id))
+                }} />
+                <span>{decision.tool_label} · {decision.risk} risk</span>
+              </label>)}
+            </fieldset>}
+            {(!handoffOptions || (!handoffOptions.tasks.length && !handoffOptions.decisions.length)) &&
+              <p className="voice-assistant__why">There are no current tasks or pending approvals to carry forward.</p>}
+            <Button variant="tonal" disabled={handoffSaving || (!selectedHandoffTasks.length && !selectedHandoffDecisions.length)} onClick={() => {
+              saveHandoff(selectedHandoffTasks, selectedHandoffDecisions)
+            }}>{handoffSaving ? 'Saving selection…' : 'Save selected work for next session'}</Button>
+            {handoffResult && <p className="voice-assistant__memory-status" role="status">
+              {handoffResult.status === 'saved'
+                ? `Saved ${handoffResult.task_count ?? 0} task and ${handoffResult.decision_count ?? 0} approval reference(s) for one use within 24 hours.`
+                : handoffResult.status === 'unavailable' ? 'Turn on background work to save a handoff selection.'
+                  : handoffResult.status === 'invalid' ? 'One or more selected items are no longer available. Refresh the list and try again.'
+                    : 'The selection could not be saved. Please try again.'}
+            </p>}
+          </>
+        : <p className="voice-assistant__why">Turn on “Keep my background work between visits” to select tasks or pending approvals for your next session. Nothing is saved automatically.</p>}
     </section>}
 
     {active && <section className="voice-assistant__memory-panel" aria-labelledby="voice-memory-title">

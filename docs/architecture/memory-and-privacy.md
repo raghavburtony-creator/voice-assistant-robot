@@ -1,10 +1,10 @@
 > **Section:** A7 · **Scope:** Memory and privacy consent, bounded storage, disclosure, retention, withdrawal and forgetting.
 > **Responsibilities and boundaries:** Session-only voice/perception state is separate from opted-in identity-scoped memory and task continuity. The visitor confirms each memory write/update/forget proposal.
 > **Relationships and contracts:** Memory proposal messages are ephemeral until confirmed; record stores, audit metadata, withdrawal markers and continuity records have separate retention/deletion rules.
-> **Status:** Memory and consent paths are implemented in server and web source/tests. The migration has not executed those tests.
+> **Status:** Memory, consent, the durable result outbox, and CTX-01's one-use ID-only handoff store are implemented in server and web source/tests.
 > **Decisions:** D-17, D-21, D-26, D-31, D-34, D-35, D-36; Q-03, Q-07, Q-12, Q-14, Q-15.
-> **Implementation:** server/app/voice/memory_service.py; memory_consent.py; forget.py; privacy.py; continuity.py; route.py; bridge.py; outbox.py; web voice panel and WebSocket acknowledgement.
-> **Tests:** server/tests/test_memory_service.py; test_memory_consent.py; test_privacy.py; test_continuity.py; test_outbox.py; durable-task integration tests; web message and lab reconnect tests.
+> **Implementation:** server/app/voice/memory_service.py; memory_consent.py; forget.py; privacy.py; continuity.py; route.py; bridge.py; outbox.py; handoff.py; context_steward.py; web voice panel, context-pressure messages and visitor-selected task/decision handoff.
+> **Tests:** server/tests/test_memory_service.py; test_memory_consent.py; test_privacy.py; test_continuity.py; test_outbox.py; test_handoff.py; test_context_steward.py; durable-task integration tests; web message and lab reconnect tests.
 > **Related:** A4–A6, A8, A10; memory-and-privacy decision topic; UML 06–07; map/objects/memory-privacy/ and memory processes.
 # A7 Memory, privacy and visitor control
 
@@ -40,6 +40,7 @@
 | Approval request | yes | normal | Opt-in only (D-35); tool/risk/state/times and canonical argument hash, never arguments; pending task approval expires in 24 hours | n/a (no free text) |
 | Policy audit | yes | normal | Opt-in only (D-35); newest 1,000 rows per owner, 30 days; metadata only | n/a (no free text) |
 | Task-result outbox event | yes | normal | Opt-in only (D-35); checked, redacted card; deleted on acknowledgement or after 7 days (D-36) | Redaction applied before write |
+| Handoff selection | yes | normal | Opt-in only (D-35); visitor selects up to four current task IDs and four pending decision IDs; consumed once by next matching web session or after 24 hours; switch-off/Forget all deletes it (D-37) | No free text |
 
 Unknown classes are not persisted. The table is data, and `test_privacy.py` pins it. Redaction (emails, phones, Luhn-valid card numbers, keys and passwords) is best-effort and does not cover names or free-form personal facts. "Never persisted" for frames, screenshots and files is a policy plus a test, not a technical impossibility.
 
@@ -47,7 +48,7 @@ For the origin and licence status of implemented assets and architectural refere
 
 ## Current implementation and boundaries
 
-The server memory store is implemented in `server/app/voice/memory_service.py`; proposal staging and one-use confirmation are in `memory_consent.py`; owner-wide and single-item forgetting are in `forget.py`; redaction and data classes are in `privacy.py`. Continuity identity and saved task state are handled separately in `continuity.py` and the guided-task path. The browser exposes visitor controls through the voice panel and message flow.
+The server memory store is implemented in `server/app/voice/memory_service.py`; proposal staging and one-use confirmation are in `memory_consent.py`; owner-wide and single-item forgetting are in `forget.py`; redaction and data classes are in `privacy.py`. CTX-01's handoff store contains only owner-validated task and pending decision IDs, selected in the voice panel and consumed once.
 
 Memory is not a transcript store. The root README's Memory and Privacy sections remain the detailed public behaviour description. This fragment preserves the architecture contract and links the implementation. Do not widen persistence, infer consent from speech, or treat the identity cookie as consent.
 
