@@ -352,16 +352,16 @@ test('Android WebXR permission denial reports an error and leaves the voice pane
 
 test('a supported Android WebXR session presents the existing Otto canvas and exits on touch', async ({ page }) => {
   await page.addInitScript(() => {
-    const stats = { arDraws: 0, ended: 0, requests: 0 }
+    const stats = { arDraws: 0, ended: 0, requests: 0, mode: '', requiredFeatures: [] as string[] }
     Object.defineProperty(window, '__arStats', { value: stats, configurable: true })
     Object.defineProperty(navigator, 'userAgent', {
       configurable: true,
       value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
     })
 
-    const originalGetContext = HTMLCanvasElement.prototype.getContext
+    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type as '2d', ...args as [])
+      const context = originalGetContext.call(this, type, ...args)
       if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
         Object.defineProperty(context, 'makeXRCompatible', { value: async () => {} })
         const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
@@ -420,8 +420,8 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
       value: {
         isSessionSupported: async (mode: string) => mode === 'immersive-ar',
         requestSession: async (mode: string, init: { requiredFeatures?: string[] }) => {
-          expect(mode).toBe('immersive-ar')
-          expect(init.requiredFeatures).toContain('dom-overlay')
+          stats.mode = mode
+          stats.requiredFeatures = init.requiredFeatures ?? []
           stats.requests += 1
           return session
         },
@@ -437,7 +437,8 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
   await expect(panel).toContainText('Otto is in AR. Move your phone to look around him.')
   await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
   await expect.poll(() => page.evaluate(() => (window as Window & { __arStats: { arDraws: number } }).__arStats.arDraws)).toBeGreaterThan(0)
-  expect(await page.evaluate(() => (window as Window & { __arStats: { requests: number } }).__arStats.requests)).toBe(1)
+  expect(await page.evaluate(() => (window as Window & { __arStats: { requests: number; mode: string; requiredFeatures: string[] } }).__arStats))
+    .toMatchObject({ requests: 1, mode: 'immersive-ar', requiredFeatures: ['dom-overlay'] })
 
   await page.getByRole('button', { name: 'Exit AR' }).click()
   await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
