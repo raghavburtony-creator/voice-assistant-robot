@@ -1,0 +1,11 @@
+{
+  "note": "A recorded session, shown when the live server can't be reached. Illustrative: the words are what Otto said in a real session on this page.",
+  "lines": [
+    { "role": "user", "text": "Hi Otto, what can you do?" },
+    { "role": "assistant", "face": "excited", "text": "Hi! I can answer out loud, open pages, run this app's commands and point at things. Want to see my faces?" },
+    { "role": "user", "text": "Yes, show me your faces." },
+    { "role": "assistant", "face": "curious", "text": "Here they are, just below. Pick one and I'll make it." },
+    { "role": "user", "text": "Do you remember what I say?" },
+    { "role": "assistant", "face": "resting", "text": "Only if you say yes. I ask before I save anything, and you can make me forget it." }
+  ]
+}

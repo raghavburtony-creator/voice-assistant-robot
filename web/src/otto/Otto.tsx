@@ -73,7 +73,11 @@ type Props = {
   gestureNavigation?: GestureNavigation
   /** For the lab: set to the idle lifecycle's controls. */
   idleControls?: { current: IdleControls | null }
+  /** Set to controls that open and close the panel, for a host's own "Talk to Otto" button. */
+  panelControls?: { current: PanelControls | null }
 }
+
+export type PanelControls = { open(): void; close(): void }
 
 /** The running guided task, kept in this tab only (D-20). */
 const GUIDE_TASK_KEY = `${STORAGE_PREFIX}:guide-task`
@@ -88,7 +92,7 @@ export default function Otto({ config = OTTO_CONFIG, ...props }: Props) {
   return <OttoConfigProvider config={config}><OttoInner {...props} /></OttoConfigProvider>
 }
 
-function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls }: Omit<Props, 'config'>) {
+function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls, panelControls }: Omit<Props, 'config'>) {
   const ownChannel = useMemo(createGestureChannel, [])
   const channel = gestures ?? ownChannel
   const ownEvents = useMemo(createOttoEvents, [])
@@ -274,6 +278,11 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
     setOpen(false)
     opener.current?.focus()
   }, [stop])
+  useEffect(() => {
+    if (!panelControls) return
+    panelControls.current = { open: openPanel, close: closePanel }
+    return () => { panelControls.current = null }
+  }, [panelControls, openPanel, closePanel])
 
   // "Hey Otto" (opt-in): opens the panel and starts talking. Words said after the phrase are asked once connected.
   const [wakeOn, setWakeOn] = useWakeSetting()

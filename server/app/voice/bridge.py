@@ -454,6 +454,10 @@ class Bridge:
         # What the visitor is sharing (D-21), when the last frame went to the model, and how many did: a count, never the data.
         self.capture: str | None = None
         self.capture_generation = 0
+        # Visitor turns so far, and why this bridge ended the session itself ("turn_limit"). D-04.
+        self.turns = 0
+        self.end_reason: str | None = None
+        self._user_turn_open = False
         self.live.state["capture_source"] = None
         self.live.state["capture_generation"] = 0
         self.perception = PerceptionGateway()
@@ -910,6 +914,14 @@ class Bridge:
         # D-21: once the frame has been forwarded successfully, retain only metadata.
         self.perception.drop_frame_data(self.capture, observation.id)
 
+    def _count_turn(self) -> bool:
+        """Counts one visitor turn. False (and end_reason set) when it is over MAX_TURNS_PER_SESSION (0 = no limit)."""
+        self.turns += 1
+        if settings.max_turns_per_session and self.turns > settings.max_turns_per_session:
+            self.end_reason = "turn_limit"
+            return False
+        return True
+
     async def browser_to_model(self) -> None:
         while True:
             message = await self.ws.receive()
@@ -930,6 +942,8 @@ class Bridge:
             elif kind == "context":
                 await self.update_context(event)
             elif kind == "text" and isinstance(event.get("text"), str) and event["text"].strip():
+                if not self._count_turn():
+                    return
                 visitor_text = event["text"][:MAX_TEXT_CHARS]
                 await self.live.send_text(visitor_text)
             elif kind == "capture" and (event.get("source") in CAPTURE_SOURCES or event.get("source") is None):
@@ -1382,6 +1396,14 @@ class Bridge:
                 else:
                     self._deliver(Action(action))
             for item in self.translator.translate(event):
+                # ASSUMPTION: a spoken turn starts at the first user transcript chunk after the model's last turn_complete
+                # (Gemini sends input transcription per turn, with no separate end-of-user-turn event).
+                if isinstance(item, Transcript) and item.role == "user" and not self._user_turn_open:
+                    self._user_turn_open = True
+                    if not self._count_turn():
+                        return
+                elif isinstance(item, (TurnComplete, Interrupted)):  # an interrupted turn ends with no turn_complete
+                    self._user_turn_open = False
                 self._deliver(item)
             if getattr(event, "turn_complete", False):
                 context_message = self.context_steward.observe(getattr(event, "usage_metadata", None))

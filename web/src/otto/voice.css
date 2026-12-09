@@ -10,7 +10,13 @@
   --otto-warning: #8a4b00;
   --otto-error: #b3261e;
   --otto-radius: 20px;
-  
+  /* The speech bubbles. Derived from the colours above, so a theme that sets those gets matching bubbles; set these to override. */
+  --otto-bubble-otto-bg: color-mix(in srgb, var(--otto-surface) 86%, transparent);
+  --otto-bubble-otto-ink: var(--otto-ink);
+  --otto-bubble-otto-border: color-mix(in srgb, var(--otto-accent) 30%, var(--otto-line));
+  --otto-bubble-glow: color-mix(in srgb, var(--otto-accent) 24%, transparent);
+  --otto-bubble-me-bg: linear-gradient(135deg, var(--otto-accent), color-mix(in srgb, var(--otto-accent) 62%, #8b5cf6));
+  --otto-bubble-me-ink: var(--otto-on-accent);
 }
 :root[data-theme='dark'] {
   --otto-accent: #9fb2ff;
@@ -22,6 +28,11 @@
   --otto-line: #3b4157;
   --otto-warning: #ffb86b;
   --otto-error: #ffb4ab;
+  --otto-bubble-otto-bg: color-mix(in srgb, var(--otto-surface) 78%, transparent);
+  --otto-bubble-otto-border: color-mix(in srgb, var(--otto-accent) 34%, var(--otto-line));
+  --otto-bubble-glow: color-mix(in srgb, var(--otto-accent) 30%, transparent);
+  --otto-bubble-me-bg: linear-gradient(135deg, var(--otto-accent), color-mix(in srgb, var(--otto-accent) 60%, #c4b5fd));
+  --otto-bubble-me-ink: var(--otto-on-accent);
 }
 
 .ui-visually-hidden {
@@ -88,11 +99,20 @@
 .voice-assistant__consent h3:focus { outline: none; }
 .voice-assistant__consent p { margin: 0; }
 .voice-assistant__consent-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.voice-assistant__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; max-block-size: 260px; overflow-y: auto; }
+/* flex-shrink: 0: the panel scrolls itself, so a long panel must not squeeze the transcript to nothing. */
+.voice-assistant__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; max-block-size: 260px; overflow-y: auto; flex-shrink: 0; }
 .voice-assistant__hint { color: var(--otto-muted); }
-.voice-assistant__line { padding: 0.5rem 0.75rem; border-radius: 14px; max-inline-size: 88%; line-height: 1.4; }
-.voice-assistant__line--user { align-self: flex-end; background: var(--otto-accent); color: var(--otto-on-accent); }
-.voice-assistant__line--assistant { align-self: flex-start; background: var(--otto-surface-2); }
+/* Otto's lines: frosted, with a soft accent glow and a tail toward him. Yours: the accent, tail on your side. */
+.voice-assistant__line { position: relative; padding: 0.6rem 0.9rem; border-radius: 18px; max-inline-size: 86%; line-height: 1.45;
+  animation: otto-bubble-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.voice-assistant__line--user { align-self: flex-end; border-end-end-radius: 6px; background: var(--otto-bubble-me-bg); color: var(--otto-bubble-me-ink);
+  box-shadow: 0 6px 18px -8px var(--otto-bubble-glow); transform-origin: bottom right; }
+.voice-assistant__line--assistant { align-self: flex-start; border-end-start-radius: 6px; background: var(--otto-bubble-otto-bg);
+  color: var(--otto-bubble-otto-ink); border: 1px solid var(--otto-bubble-otto-border);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--otto-bubble-glow) 35%, transparent), 0 8px 24px -12px var(--otto-bubble-glow);
+  backdrop-filter: blur(12px) saturate(1.2); transform-origin: bottom left; }
+@keyframes otto-bubble-in { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .voice-assistant__line { animation: none; } }
 .voice-assistant__line--card { align-self: stretch; max-inline-size: none; padding: 0; }
 .voice-assistant__card, .voice-assistant__memory { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.7rem 0.8rem; border-radius: 14px;
   border: 1px solid var(--otto-line); background: var(--otto-surface); }
@@ -126,9 +146,12 @@
   background: transparent; color: var(--otto-ink); font: inherit; cursor: pointer; }
 .voice-assistant__chip:focus-visible { outline: 3px solid var(--otto-accent); outline-offset: 2px; }
 .voice-assistant__type { display: flex; gap: 0.5rem; }
-.voice-assistant__input { flex: 1; min-inline-size: 0; min-block-size: 44px; padding: 0 0.9rem; border-radius: 999px;
-  border: 1px solid var(--otto-line); background: var(--otto-surface); color: var(--otto-ink); font: inherit; }
-.voice-assistant__input:focus-visible { outline: 3px solid var(--otto-accent); outline-offset: 1px; }
+.voice-assistant__input { flex: 1; min-inline-size: 0; min-block-size: 46px; padding: 0 1.1rem; border-radius: 999px;
+  border: 1px solid var(--otto-bubble-otto-border); background: var(--otto-bubble-otto-bg); color: var(--otto-ink); font: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s; }
+.voice-assistant__input::placeholder { color: var(--otto-muted); }
+.voice-assistant__input:focus-visible { outline: 2px solid transparent; border-color: var(--otto-accent);
+  box-shadow: 0 0 0 3px var(--otto-accent), 0 0 0 7px var(--otto-bubble-glow); }
 .voice-assistant__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .voice-assistant__ar { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem; border: 1px solid var(--otto-line); border-radius: 14px; background: var(--otto-surface-2); }
 .voice-assistant__ar h3 { margin: 0; font-size: 0.95rem; }
@@ -168,10 +191,14 @@
 .otto-notices { position: fixed; z-index: 35; inset-block-start: 0.5rem; inset-inline: 0; display: flex; flex-direction: column;
   align-items: center; gap: 0.5rem; pointer-events: none; }
 .otto-notices > * { pointer-events: auto; }
-.otto-wake, .otto-guide-say, .otto-guide-offer { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.25rem 0.25rem 1rem;
-  border-radius: 999px; background: var(--otto-surface); color: var(--otto-ink); border: 1px solid var(--otto-line); font-size: 0.9rem;
-  max-inline-size: min(36rem, calc(100vw - 2rem)); }
-.otto-guide-say { padding-inline: 1rem; border-radius: 1rem; }
+/* In Otto's bubble style (the --otto-bubble-* colours), so everything he says looks the same wherever it appears. */
+.otto-wake, .otto-guide-say, .otto-guide-offer { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.3rem 0.3rem 1rem;
+  border-radius: 999px; background: var(--otto-bubble-otto-bg); color: var(--otto-bubble-otto-ink); border: 1px solid var(--otto-bubble-otto-border);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--otto-bubble-glow) 35%, transparent), 0 10px 28px -10px var(--otto-bubble-glow);
+  backdrop-filter: blur(12px) saturate(1.2); font-size: 0.9rem; line-height: 1.4; max-inline-size: min(36rem, calc(100vw - 2rem));
+  animation: otto-bubble-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@media (prefers-reduced-motion: reduce) { .otto-wake, .otto-guide-say, .otto-guide-offer { animation: none; } }
+.otto-guide-say { padding: 0.6rem 1rem; border-radius: 18px; }
 .otto-guide-say { pointer-events: none; }
 /* Empty: stays in the accessibility tree (so the first line is announced) but takes no room. */
 .otto-guide-say:empty { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -185,12 +212,20 @@
 .otto-robot canvas { touch-action: none; }
 .otto-robot__bubble {
   position: absolute; inset-block-end: 88%; inset-inline-end: 55%; z-index: 1; margin: 0;
-  inline-size: max-content; max-inline-size: min(260px, 70vw); padding: 0.55rem 0.8rem; border-radius: 16px 16px 4px 16px;
-  background: var(--otto-surface); color: var(--otto-ink); border: 1px solid var(--otto-line);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); font-size: 0.9rem; line-height: 1.35; pointer-events: none;
+  inline-size: max-content; max-inline-size: min(260px, 70vw); padding: 0.6rem 0.9rem; border-radius: 18px 18px 6px 18px;
+  background: var(--otto-bubble-otto-bg); color: var(--otto-bubble-otto-ink); border: 1px solid var(--otto-bubble-otto-border);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--otto-bubble-glow) 35%, transparent), 0 10px 28px -10px var(--otto-bubble-glow);
+  backdrop-filter: blur(12px) saturate(1.2); font-size: 0.9rem; line-height: 1.4; pointer-events: none;
+  animation: otto-bubble-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; transform-origin: bottom right;
 }
+/* The tail, pointing down at Otto. */
+.otto-robot__bubble::after { content: ''; position: absolute; inset-block-end: -6.5px; inset-inline-end: 16px; inline-size: 12px; block-size: 12px;
+  background: inherit; border: inherit; border-block-start: 0; border-inline-start: 0; border-end-end-radius: 3px; transform: rotate(45deg);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 /* Standing in the left half of the page, the bubble opens to his right so it stays on screen. */
-[data-stage-side='left'] .otto-robot__bubble { inset-inline-end: auto; inset-inline-start: 55%; border-radius: 16px 16px 16px 4px; }
+[data-stage-side='left'] .otto-robot__bubble { inset-inline-end: auto; inset-inline-start: 55%; border-radius: 18px 18px 18px 6px; transform-origin: bottom left; }
+[data-stage-side='left'] .otto-robot__bubble::after { inset-inline-end: auto; inset-inline-start: 16px; }
+@media (prefers-reduced-motion: reduce) { .otto-robot__bubble { animation: none; } }
 
 .voice-assistant__pending-list { display: flex; flex-direction: column; gap: 0.5rem; }
 .voice-assistant__pending { border: 1px solid var(--otto-border, currentColor); border-radius: 0.75rem; padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }

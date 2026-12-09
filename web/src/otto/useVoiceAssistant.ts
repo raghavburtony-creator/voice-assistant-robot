@@ -67,14 +67,16 @@ const MESSAGES = {
   connect: `${ASSISTANT_NAME} could not connect. The rest of the app still works.`,
   upstream: `${ASSISTANT_NAME} stopped unexpectedly. The rest of the app still works.`,
   busy: `${ASSISTANT_NAME} is busy with other conversations. Try again in a minute.`,
+  rate_limited: `${ASSISTANT_NAME} is taking a break: too many conversations from here. Try again later.`,
   time_limit: 'This conversation reached its time limit. Start again to keep talking.',
+  turn_limit: 'This conversation reached its turn limit. Start again to keep talking.',
   service_ended: `${ASSISTANT_NAME} finished the conversation.`,
   closed: 'The conversation has ended.',
 } as const
 
 /** The words for a server error code. Codes with no entry (not_configured, bad_start) keep the server's own sentence. */
-function errorMessage(code: string, serverText: string): string {
-  if (code === 'busy' || code === 'upstream') return MESSAGES[code]
+export function errorMessage(code: string, serverText: string): string {
+  if (code === 'busy' || code === 'upstream' || code === 'rate_limited') return MESSAGES[code]
   return serverText || MESSAGES.upstream
 }
 
@@ -156,6 +158,11 @@ export function workSettingsMessage(enabled: boolean): { type: 'work_settings'; 
 /** The visitor pressed Stop on one background task. Only the visitor sends it; the server checks the id again. */
 export function cancelTaskMessage(id: string): { type: 'cancel_task'; id: string } {
   return { type: 'cancel_task', id }
+}
+
+/** The words for an `ended` reason; an unknown one reads as a plain close. */
+export function endedText(reason: string): string {
+  return reason === 'time_limit' || reason === 'turn_limit' || reason === 'service_ended' ? MESSAGES[reason] : MESSAGES.closed
 }
 
 export const NO_RETRY_CODES = ['not_configured', 'bad_start']
@@ -756,7 +763,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             break
           case 'ended':
             teardown()
-            setEndedMessage(message.reason === 'time_limit' || message.reason === 'service_ended' ? MESSAGES[message.reason] : MESSAGES.closed)
+            setEndedMessage(endedText(message.reason))
             setStatus('ended')
             break
         }

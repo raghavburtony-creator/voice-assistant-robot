@@ -307,7 +307,7 @@ Project agents live in `.claude/agents/` and skills in `.claude/skills/`. Agents
 | `/otto-ticket <what>` | drafts a Task, Epic or Question issue (or a milestone) from the templates and labels.json, waits for the owner's approval of the exact draft, then creates it with its labels, milestone and blocked-by and sub-issue links |
 | `/otto-handoff <issue> [--return]` | writes a paste-ready brief for ChatGPT (the issue, its decisions, the rules, the code, the reply format); `--return` applies ChatGPT's diff on the feature branch, runs the checks and the code review |
 
-Project agents: `otto-implementer`, `otto-worker` (one scoped unit, for `/otto-orchestrate`), `otto-code-reviewer`, `otto-pr-reviewer`, `otto-design-reviewer`, `otto-voice-engineer`, `otto-docs-keeper`.
+Project agents: `otto-implementer`, `otto-worker` (one scoped unit, for `/otto-orchestrate`), `otto-code-reviewer`, `otto-pr-reviewer`, `otto-design-reviewer`, `otto-voice-engineer`, `otto-sound-engineer`, `otto-docs-keeper`.
 
 The orchestrator is a skill, not an agent: a sub-agent can't start other sub-agents, so orchestration has to run in the main session.
 

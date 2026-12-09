@@ -40,8 +40,9 @@
                               permission {id,state}, success, failure, interruption, emotion, gesture, movement)
                              (everything goes out in the order the model made it, through one writer. "interrupted" first
                               drops speech still queued, and a stalled browser cannot stall the model: output.py)
-                             {"type":"ended","reason":"closed"|"service_ended"|"time_limit"}
-                             {"type":"error","code":"not_configured"|"busy"|"bad_start"|"upstream","message":...}
+                             {"type":"ended","reason":"closed"|"service_ended"|"time_limit"|"turn_limit"}   (turn_limit: the visitor passed MAX_TURNS_PER_SESSION)
+                             {"type":"error","code":"not_configured"|"busy"|"rate_limited"|"bad_start"|"upstream","message":...}
+                             ("rate_limited": this client address is over MAX_SESSIONS_PER_IP at once or MAX_SESSIONS_PER_IP_PER_HOUR; refused before any model session opens)
                       binary 24 kHz mono PCM16 speech
 
 Origin: when CORS_ORIGINS lists any non-local origin (production), a connection with no Origin or a foreign one is refused (1008).
@@ -53,6 +54,7 @@ import contextlib
 import logging
 import secrets
 import time
+from collections import deque
 
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 
@@ -69,6 +71,49 @@ router = APIRouter(prefix="/api/v1/voice", tags=["voice"])
 logger = logging.getLogger(__name__)
 
 _active = 0
+# Per-client-address caps (public site). Both in memory, one process only (see docs/architecture/deployment.md).
+_ip_active: dict[str, int] = {}
+_ip_starts: dict[str, deque[float]] = {}
+_MAX_TRACKED_IPS = 10_000  # shortcut: past this, the oldest-tracked address is forgotten; use a shared store for many processes
+_HOUR = 3600.0
+
+
+def _client_ip(ws: WebSocket) -> str:
+    """The right-most X-Forwarded-For address only when TRUST_PROXY_HEADERS is on; otherwise the socket peer.
+    Right-most: that is the one our proxy added; anything to its left came from the client and can be forged."""
+    if settings.trust_proxy_headers:
+        last = ws.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        if last:
+            return last
+    return ws.client.host if ws.client else "unknown"
+
+
+def _ip_limited(ip: str) -> bool:
+    """True when this address is over a per-IP limit. Prunes its hour window; a refusal records nothing."""
+    now = time.monotonic()
+    starts = _ip_starts.get(ip)
+    if starts is not None:
+        while starts and now - starts[0] >= _HOUR:
+            starts.popleft()
+        if not starts:
+            del _ip_starts[ip]
+    if settings.max_sessions_per_ip and _ip_active.get(ip, 0) >= settings.max_sessions_per_ip:
+        return True
+    return bool(settings.max_sessions_per_ip_per_hour and len(_ip_starts.get(ip, ())) >= settings.max_sessions_per_ip_per_hour)
+
+
+def _ip_begin(ip: str) -> None:
+    _ip_active[ip] = _ip_active.get(ip, 0) + 1
+    if ip not in _ip_starts and len(_ip_starts) >= _MAX_TRACKED_IPS:
+        del _ip_starts[next(iter(_ip_starts))]
+    _ip_starts.setdefault(ip, deque()).append(time.monotonic())
+
+
+def _ip_end(ip: str) -> None:
+    if _ip_active[ip] <= 1:
+        del _ip_active[ip]
+    else:
+        _ip_active[ip] -= 1
 
 
 def connect_adk(language: str, page: str, page_title: str, detail: str):
@@ -134,12 +179,13 @@ async def _run(ws: WebSocket, language: str, page: str, page_title: str, detail:
         await bridge.seed_handoff()
         await ws.send_json({"type": "ready", "limitSeconds": settings.max_session_seconds})
         try:
-            return await _wait({
+            reason = await _wait({
                 asyncio.create_task(bridge.browser_to_model(), name="browser"),
                 asyncio.create_task(bridge.model_to_browser(), name="model"),
                 asyncio.create_task(bridge.outbox_pump(), name="outbox"),
                 asyncio.create_task(bridge.output_pump(), name="output"),
             })
+            return bridge.end_reason or reason
         finally:
             await bridge.close()  # no task outlives its session
 
@@ -214,33 +260,41 @@ async def voice_live(ws: WebSocket) -> None:
     if _active >= settings.max_sessions:
         await _close(ws, {"type": "error", "code": "busy", "message": "The voice guide is busy. Try again in a minute."})
         return
+    ip = _client_ip(ws)
+    if _ip_limited(ip):
+        await _close(ws, {"type": "error", "code": "rate_limited", "message": "Too many conversations from this address. Try again later."})
+        return
 
+    _ip_begin(ip)  # reserved before the start wait, so a burst of sockets cannot all slip under the limit
     try:
-        start = await asyncio.wait_for(ws.receive_json(), timeout=10)
-    except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
-        start = None
-    if not isinstance(start, dict) or start.get("type") != "start":
-        await _close(ws, {"type": "error", "code": "bad_start", "message": "The voice guide could not start."})
-        return
-    language, page, page_title, detail = start.get("language"), start.get("page"), start.get("title"), start.get("detail")
-    language = language if isinstance(language, str) and language in LANGUAGE_NAMES else "en"
-    page = page if isinstance(page, str) and (page in PAGES or is_runtime_id(page)) else next(iter(PAGES))
-    page_title = PAGES[page]["title"] if page in PAGES else runtime_title(page_title, page)
-    detail = "detailed" if detail == "detailed" else "short"
-    continuity = from_headers(ws.headers, trusted_proxy=settings.continuity_trust_proxy, scope=settings.app_name)
-    if continuity is None and (key := _owner_key()):
-        continuity = owner_from_cookie(ws.cookies, key=key, scope=settings.app_name, now=int(time.time()), max_age=_owner_max_age(), names=_owner_cookie_names())
+        try:
+            start = await asyncio.wait_for(ws.receive_json(), timeout=10)
+        except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
+            start = None
+        if not isinstance(start, dict) or start.get("type") != "start":
+            await _close(ws, {"type": "error", "code": "bad_start", "message": "The voice guide could not start."})
+            return
+        language, page, page_title, detail = start.get("language"), start.get("page"), start.get("title"), start.get("detail")
+        language = language if isinstance(language, str) and language in LANGUAGE_NAMES else "en"
+        page = page if isinstance(page, str) and (page in PAGES or is_runtime_id(page)) else next(iter(PAGES))
+        page_title = PAGES[page]["title"] if page in PAGES else runtime_title(page_title, page)
+        detail = "detailed" if detail == "detailed" else "short"
+        continuity = from_headers(ws.headers, trusted_proxy=settings.continuity_trust_proxy, scope=settings.app_name)
+        if continuity is None and (key := _owner_key()):
+            continuity = owner_from_cookie(ws.cookies, key=key, scope=settings.app_name, now=int(time.time()), max_age=_owner_max_age(), names=_owner_cookie_names())
 
-    _active += 1
-    try:
-        reason = await _run(ws, language, page, page_title, detail, continuity)
-    except WebSocketDisconnect:
-        return
-    except Exception as exc:
-        logger.warning("voice session failed: %s: %s", type(exc).__name__, _scrub(str(exc)))
-        logger.debug("voice traceback", exc_info=True)
-        await _close(ws, {"type": "error", "code": "upstream", "message": "The voice guide stopped unexpectedly."})
-        return
+        _active += 1
+        try:
+            reason = await _run(ws, language, page, page_title, detail, continuity)
+        except WebSocketDisconnect:
+            return
+        except Exception as exc:
+            logger.warning("voice session failed: %s: %s", type(exc).__name__, _scrub(str(exc)))
+            logger.debug("voice traceback", exc_info=True)
+            await _close(ws, {"type": "error", "code": "upstream", "message": "The voice guide stopped unexpectedly."})
+            return
+        finally:
+            _active -= 1
+        await _close(ws, {"type": "ended", "reason": reason})
     finally:
-        _active -= 1
-    await _close(ws, {"type": "ended", "reason": reason})
+        _ip_end(ip)

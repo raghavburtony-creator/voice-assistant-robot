@@ -1,7 +1,12 @@
 /* <otto-mascot>'s own styles, inside its shadow root: nothing from the page reaches them except the custom properties below,
    which are the theming hook (set them on otto-mascot or any ancestor). */
 :host { display: contents; --_surface: var(--otto-surface, #ffffff); --_ink: var(--otto-ink, #1b1e28); --_line: var(--otto-line, #d4d8e4);
-  --_accent: var(--otto-accent, #3b5bdb); --_on-accent: var(--otto-on-accent, #ffffff); }
+  --_accent: var(--otto-accent, #3b5bdb); --_on-accent: var(--otto-on-accent, #ffffff);
+  /* The bubble, as in voice.css: set --otto-bubble-* to override. */
+  --_bubble-bg: var(--otto-bubble-otto-bg, color-mix(in srgb, var(--_surface) 86%, transparent));
+  --_bubble-ink: var(--otto-bubble-otto-ink, var(--_ink));
+  --_bubble-border: var(--otto-bubble-otto-border, color-mix(in srgb, var(--_accent) 30%, var(--_line)));
+  --_bubble-glow: var(--otto-bubble-glow, color-mix(in srgb, var(--_accent) 24%, transparent)); }
 :host([placement='inline']) { display: block; position: relative; min-block-size: 216px; }
 :host([hidden]) { display: none; }
 .otto-root { font: 0.9rem/1.35 system-ui, sans-serif; color: var(--_ink); }
@@ -16,10 +21,18 @@
 .otto-robot { position: relative; inline-size: 100%; block-size: 100%; }
 .otto-robot canvas { touch-action: none; }
 .otto-robot__bubble { position: absolute; inset-block-end: 88%; right: 55%; z-index: 1; margin: 0;
-  inline-size: max-content; max-inline-size: min(260px, 70vw); padding: 0.55rem 0.8rem; border-radius: 16px 16px 4px 16px;
-  background: var(--_surface); color: var(--_ink); border: 1px solid var(--_line); box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
-  pointer-events: none; }
-[data-stage-side='left'] .otto-robot__bubble { right: auto; left: 55%; border-radius: 16px 16px 16px 4px; }
+  inline-size: max-content; max-inline-size: min(260px, 70vw); padding: 0.6rem 0.9rem; border-radius: 18px 18px 6px 18px;
+  background: var(--_bubble-bg); color: var(--_bubble-ink); border: 1px solid var(--_bubble-border);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--_bubble-glow) 35%, transparent), 0 10px 28px -10px var(--_bubble-glow);
+  backdrop-filter: blur(12px) saturate(1.2); pointer-events: none; animation: otto-bubble-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  transform-origin: bottom right; }
+.otto-robot__bubble::after { content: ''; position: absolute; bottom: -6.5px; right: 16px; inline-size: 12px; block-size: 12px;
+  background: inherit; border: inherit; border-top: 0; border-left: 0; border-end-end-radius: 3px; transform: rotate(45deg);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+[data-stage-side='left'] .otto-robot__bubble { right: auto; left: 55%; border-radius: 18px 18px 18px 6px; transform-origin: bottom left; }
+[data-stage-side='left'] .otto-robot__bubble::after { right: auto; left: 16px; }
+@keyframes otto-bubble-in { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .otto-robot__bubble { animation: none; } }
 
 .otto-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 /* For the keyboard: hidden until focused, then a button beside Otto. */
