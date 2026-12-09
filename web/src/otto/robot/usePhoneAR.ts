@@ -607,7 +607,7 @@ export function usePhoneAR(): PhoneARControls {
             const hit = frame.getHitTestResults?.(hitTestSourceRef.current)[0] ?? null
             const hitPose = hit?.getPose(localSpace) ?? null
             const poseMatrix = hitPose?.transform.matrix
-            if (hit && isValidPhoneARPose(poseMatrix)) {
+            if (hit && poseMatrix && isValidPhoneARPose(poseMatrix)) {
               currentHitResultRef.current = hit
               setPlacementHit(true)
               if (placeRequestedRef.current) {
