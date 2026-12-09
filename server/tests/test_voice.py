@@ -886,3 +886,28 @@ def test_policy_audit_is_bounded_and_does_not_store_tool_arguments():
     assert len(records) == 50
     assert records[-1]["request_id"] == "59"
     assert "arguments" not in records[-1]
+
+
+def test_adk_live_session_sends_audio_and_text_through_the_queue():
+    """`_AdkLiveSession.send_*` must build real genai types; fake sessions in the other tests never reach this code."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.voice.bridge import _AdkLiveSession
+
+    class Queue:
+        def __init__(self):
+            self.realtime, self.content = [], []
+
+        def send_realtime(self, blob):
+            self.realtime.append(blob)
+
+        def send_content(self, content):
+            self.content.append(content)
+
+    queue = Queue()
+    live = _AdkLiveSession(None, SimpleNamespace(id="s1", state={}), queue, None)
+    asyncio.run(live.send_audio(b"\x00\x01"))
+    asyncio.run(live.send_text("hi"))
+    assert queue.realtime[0].data == b"\x00\x01" and queue.realtime[0].mime_type == "audio/pcm;rate=16000"
+    assert queue.content[0].parts[0].text == "hi"

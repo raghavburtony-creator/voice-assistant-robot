@@ -273,7 +273,8 @@ class _AdkLiveSession:
             yield event
 
     async def send_audio(self, pcm: bytes) -> None:
-            self._queue.send_realtime(types.Blob(data=pcm, mime_type="audio/pcm;rate=16000"))
+        from google.genai import types
+        self._queue.send_realtime(types.Blob(data=pcm, mime_type="audio/pcm;rate=16000"))
 
     async def send_text(self, text: str) -> None:
         from google.genai import types
