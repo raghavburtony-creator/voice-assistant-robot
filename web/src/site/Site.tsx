@@ -10,7 +10,7 @@ import {
 import { apiBase, ASSISTANT_NAME, SHORTCUT_KEY } from '../otto.config'
 import { SECTIONS, findSection } from './sections'
 import { startScroll, scrollToSection } from './scroll'
-import { disposeSound, playKit, playSite, savedSoundOn, setSoundOn } from './siteSound'
+import { disposeSound, playKit, playSite, savedSoundOn, setFootsteps, setSoundOn, step } from './siteSound'
 import Preloader from './Preloader'
 import Hero from './Hero'
 import Talk from './Talk'
@@ -71,6 +71,16 @@ export default function Site() {
     return () => observer.disconnect()
   }, [stage, gestures])
 
+  // Footsteps while he walks (their own toggle, off by default): a quiet tick at walking pace, departure to arrival.
+  useEffect(() => {
+    let timer = 0
+    const off = stage.onEvent(event => {
+      if (event.type === 'depart') { window.clearInterval(timer); step(); timer = window.setInterval(step, 300) }
+      else if (event.type === 'arrive' || event.type === 'cancel') window.clearInterval(timer)
+    })
+    return () => { off(); window.clearInterval(timer) }
+  }, [stage])
+
   const onAction = useCallback((action: AssistantAction) => {
     // Already checked against the destinations above (toAssistantAction); the kit shows guide and task actions itself.
     if (action.action === 'navigate' && findSection(action.page)) scrollToSection(action.page)
@@ -78,6 +88,8 @@ export default function Site() {
 
   const talk = useCallback(() => { playKit('chirpConnect'); panel.current?.open() }, [])
   const toggleSound = () => { const next = !sound; setSoundOn(next); setSound(next); if (next) playSite('boot') }
+  const [steps, setSteps] = useState(false)
+  const toggleSteps = () => { setFootsteps(!steps); setSteps(!steps) }
   // A visitor who turned sound on last time sees a hint; sound still needs their click (D-11).
   const [soundHint] = useState(savedSoundOn)
 
@@ -99,6 +111,7 @@ export default function Site() {
             title={soundHint && !sound ? 'You had sound on last time' : undefined}>
             Sound {sound ? 'on' : 'off'}
           </button>
+          {sound && <button type="button" className="site-chip" aria-pressed={steps} onClick={toggleSteps}>Footsteps</button>}
           <button type="button" className="site-btn site-btn--primary" onClick={talk}>Talk to Otto</button>
         </div>
       </header>

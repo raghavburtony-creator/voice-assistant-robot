@@ -17,3 +17,12 @@ def fresh_task_engine(monkeypatch):
     from app.voice.tasks import TaskEngine
 
     monkeypatch.setattr(bridge, "task_engine", TaskEngine(kinds=bridge.WORKER_KINDS))
+
+
+@pytest.fixture(autouse=True)
+def fresh_ip_counters(monkeypatch):
+    """The per-IP caps are module state; every TestClient is one address, so each test starts with empty counters."""
+    from app.voice import route
+
+    monkeypatch.setattr(route, "_ip_active", {})
+    monkeypatch.setattr(route, "_ip_starts", {})

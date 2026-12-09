@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DESTINATIONS_CONTEXT_KEY, publishContext } from './context'
 import {
-  applyBackgroundTask, applyMemoryResult, backgroundTasksFromList, cancelTaskMessage, pauseTaskMessage, pendingAnswerMessage, pendingFromSnapshot, pendingWithApproval, resumeTaskMessage, workSettingsMessage, currentPageInfo, MAX_BACKGROUND_TASKS, pageMessage, startMessage,
+  applyBackgroundTask, applyMemoryResult, backgroundTasksFromList, cancelTaskMessage, pauseTaskMessage, pendingAnswerMessage, pendingFromSnapshot, pendingWithApproval, resumeTaskMessage, workSettingsMessage, currentPageInfo, MAX_BACKGROUND_TASKS, pageMessage, startMessage, errorMessage, endedText, NO_RETRY_CODES,
   type BackgroundTask, type MemoryProposalEntry, type PendingCard,
 } from './useVoiceAssistant'
 
@@ -140,5 +140,16 @@ describe('pending cards (TASK-03, #174)', () => {
     const tool: PendingCard = { kind: 'approval', id: 'c'.repeat(32), reason: 'approval', action: 'Delete', risk: 'high', expires_at: NOW }
     expect(pendingAnswerMessage(tool, { approved: false })).toEqual({ type: 'approval_answer', request_id: 'c'.repeat(32), approved: false })
     expect(pendingAnswerMessage(tool, { text: 'yes' })).toBeNull()
+  })
+})
+
+describe('the abuse-cap messages', () => {
+  it('words rate_limited and turn_limit in plain sentences, whatever the server text says', () => {
+    expect(errorMessage('rate_limited', 'x')).toMatch(/too many conversations from here\. Try again later\.$/)
+    expect(endedText('turn_limit')).toBe('This conversation reached its turn limit. Start again to keep talking.')
+    expect(endedText('whatever')).toBe('The conversation has ended.')
+  })
+  it('lets the visitor retry a rate limit later', () => {
+    expect(NO_RETRY_CODES).not.toContain('rate_limited')
   })
 })

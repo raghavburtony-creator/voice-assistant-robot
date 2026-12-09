@@ -186,7 +186,7 @@ useAssistantContext -> {"type":"context"}  session state "screens" -> get_screen
 sendFrame (a share) -> {"type":"frame"}    checked (JPEG, 256 KB, 1/s) -> LiveRequestQueue ->  model (D-21)
 ```
 
-- The API key never reaches the browser. Sessions are limited in length (`MAX_SESSION_SECONDS`) and number (`MAX_SESSIONS`), because live audio is billed per minute.
+- The API key never reaches the browser. Sessions are limited in length (`MAX_SESSION_SECONDS`) and number (`MAX_SESSIONS`), because live audio is billed per minute. For a public server, `MAX_TURNS_PER_SESSION` (40), `MAX_SESSIONS_PER_IP` (2 at once) and `MAX_SESSIONS_PER_IP_PER_HOUR` (12) add per-visitor caps (0 turns any of them off); `TRUST_PROXY_HEADERS` makes the left-most `X-Forwarded-For` address the client, only behind a proxy you trust. The counters are in memory, for one process.
 - Production voice uses Otto's own `/live` WebSocket and the server-owned Gemini adapter. The optional direct-to-Gemini transport in `otto-mascot/gemini` remains experimental: its pinned token/version assumptions need a real endpoint check, and it does not route tool calls through Otto's checked server policy chain (D-33).
 - Every action is checked twice: by the tool on the server, and by `toAssistantAction` in the browser. Most can be undone from the panel.
 - One context update is at most 16 KB (UTF-8, compact JSON; `MAX_CONTEXT_BYTES` in `bridge.py` and `contextBudget.ts`, kept equal by a test). The server refuses a bigger one and clears that key, so the model never keeps reading an old value (D-23).
@@ -588,6 +588,14 @@ The Live protocol details (the endpoint, the model id, message field names, audi
 ### Sound
 
 Otto chirps: six tiny cues synthesised with Web Audio, no audio files (`web/src/otto/sound.ts`): `chirpConnect`, `chirpAcknowledge`, `chirpThinking`, `chirpNegative`, `chirpCelebration`, `chirpGoodbye`. They follow the gestures: each gesture names the cue it plays when it starts in `SOUND_SETTINGS.gestureCues` (`web/src/otto.config.ts`), next to `soundEnabled` and `soundVolume`. Nothing plays from the voice state itself. Browsers only allow sound after the visitor's first click or key press: until then no audio is set up and cues are skipped. To play one yourself, `useGestureSounds(channel)` returns the controller: `sound.current?.play('chirpCelebration')`.
+
+### Showcase website
+
+A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
+
+- **Run it**: `cd web && npm run dev`, then open http://localhost:5173/site.html. Start the voice server (see "Run it") for live chat.
+- **Offline**: when `GET /api/v1/health` fails, the chat falls back to a recorded session, labelled as an illustrative replay.
+- **Deploy**: `npm run build` emits `dist/site.html` as a static page. Set `VITE_API_URL` to the server origin at build time, and add the site's origin to the server's `CORS_ORIGINS`. A public server should also set its caps: `MAX_TURNS_PER_SESSION` (default 40), `MAX_SESSIONS_PER_IP` (2), `MAX_SESSIONS_PER_IP_PER_HOUR` (12; 0 turns a cap off) and `TRUST_PROXY_HEADERS` (default false; set it only behind a proxy you trust, so the real client IP is used).
 
 ## Deploying
 

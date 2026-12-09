@@ -23,6 +23,7 @@ Run `build:lib` whenever `element/`, `react/`, `gemini/` or the public API chang
 | `otto.config.ts` | **This app's** pages, commands and Otto overrides. Must match `server/app/voice/app_config.py` and the `tools.py` literals (D-03) |
 | `App.tsx`, `main.tsx` | The demo host app and its `onAction`. The kit never imports these |
 | `lab.tsx`, `lab/` | The lab: `fakeServer.ts` speaks the real wire protocol with no key; `EmbodiedSandbox.tsx` |
+| `site.html`, `site/` | The showcase website: a separate Vite entry that mounts the real `<Otto>` and falls back to a labelled recorded chat offline. GSAP and Lenis are used only here |
 | `components/originkit/ui/clay-robot.tsx` | The vendored robot. Every change carries an `Otto:` comment (D-10) |
 | `otto/` | The kit (below) |
 

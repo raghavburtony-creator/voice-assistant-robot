@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # Live audio is billed per minute and there are no accounts, so sessions are capped in length and number.
     max_session_seconds: int = Field(default=600, gt=0)
     max_sessions: int = Field(default=4, gt=0)
+    # Public-site abuse caps. 0 = no limit. A turn is one text message or one spoken visitor turn.
+    max_turns_per_session: int = Field(default=40, ge=0)
+    max_sessions_per_ip: int = Field(default=2, ge=0)
+    max_sessions_per_ip_per_hour: int = Field(default=12, ge=0)
+    # Only behind a proxy you trust: then the left-most X-Forwarded-For address is the client IP.
+    trust_proxy_headers: bool = False
     # Cross-session continuity is disabled unless the deployment explicitly trusts a host/proxy boundary.
     # The browser cannot set these WebSocket handshake headers itself.
     continuity_trust_proxy: bool = False
