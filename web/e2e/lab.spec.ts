@@ -210,6 +210,60 @@ test('the microphone check reports which processing the browser applied and the 
 })
 
 
+test('an XR session ending during WebGL setup prevents later setup and releases the session', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__xrSetup', { value: { ended: 0, referenceSpaceRequested: 0 }, configurable: true })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
+    })
+    let endListener: ((event: Event) => void) | undefined
+    const session = {
+      addEventListener: (_type: string, listener: (event: Event) => void) => { endListener = listener },
+      removeEventListener: (_type: string, listener: (event: Event) => void) => {
+        if (endListener === listener) endListener = undefined
+      },
+      end: async () => {
+        const stats = window as Window & { __xrSetup: { ended: number; referenceSpaceRequested: number } }
+        stats.__xrSetup.ended += 1
+      },
+      requestReferenceSpace: async () => {
+        const stats = window as Window & { __xrSetup: { ended: number; referenceSpaceRequested: number } }
+        stats.__xrSetup.referenceSpaceRequested += 1
+        return {}
+      },
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async () => session,
+      },
+    })
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2') {
+        return {
+          makeXRCompatible: async () => {
+            endListener?.(new Event('end'))
+          },
+        } as WebGL2RenderingContext
+      }
+      return original.call(this, type as '2d', ...(args as []))
+    }
+  })
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'View Otto in AR' }).click()
+  const overlayExit = page.locator('.otto-ar-overlay__exit')
+  await expect(overlayExit).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as Window & { __xrSetup: { ended: number } }).__xrSetup.ended)).toBe(1)
+  expect(await page.evaluate(() => (window as Window & { __xrSetup: { referenceSpaceRequested: number } }).__xrSetup.referenceSpaceRequested)).toBe(0)
+})
+
 test('pagehide exits phone AR even when the session request resolves late', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, '__xrEnded', { value: 0, writable: true, configurable: true })

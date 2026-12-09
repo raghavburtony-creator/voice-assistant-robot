@@ -326,7 +326,7 @@ function OttoInner({ page, onAction, showRobot = true, gestures, stage, events, 
           onRobotFrame={phoneAR.capturing ? phoneAR.captureRobotFrame : undefined} avoidPanel={phoneAR.phase !== 'active'} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
     <canvas ref={phoneAR.canvasRef} className="otto-ar-render-surface" aria-hidden="true" />
-    <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'active'}>
+    <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'starting' || phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'starting' && phoneAR.phase !== 'active'}>
       <button type="button" className="otto-ar-overlay__exit" onClick={phoneAR.exit}>Exit AR</button>
     </div>
     {open && <VoiceAssistant assistant={assistant} onClose={closePanel} currentPage={page} gestureNavigation={gestureNavigation}

@@ -391,6 +391,13 @@ export function usePhoneAR(): PhoneARControls {
         return
       }
       sessionRef.current = session
+      // Listen before the first asynchronous setup step. A browser can end the immersive session while
+      // makeXRCompatible() is pending; invalidate the attempt so setup cannot continue and leak a renderer.
+      endedListener = () => {
+        cleanup('idle')
+        generationRef.current += 1
+      }
+      session.addEventListener('end', endedListener)
 
       const canvas = canvasRef.current
       if (!canvas) throw new Error('AR canvas is unavailable.')
@@ -423,8 +430,6 @@ export function usePhoneAR(): PhoneARControls {
       }
 
       renderer = createPhoneARRenderer(gl)
-      endedListener = () => cleanup('idle')
-      session.addEventListener('end', endedListener)
       updatePhase('active')
 
       const render: XRFrameCallback = (_time, frame) => {
