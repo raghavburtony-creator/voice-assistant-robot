@@ -146,7 +146,7 @@
 .otto-ar-overlay__actions button { min-block-size: 48px; padding: 0.7rem 1rem; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 999px; background: rgb(18 23 32 / 0.88); color: white; font: inherit; font-weight: 600; }
 .otto-ar-overlay__actions button:disabled { opacity: 0.45; }
 .otto-ar-overlay__actions button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
-.otto-ar-overlay__reticle { position: absolute; inset-block-start: 50%; inset-inline-start: 50%; inline-size: 42px; block-size: 42px; border: 2px solid rgb(255 255 255 / 0.55); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(0 0 0 / 0.35); }
+.otto-ar-overlay__reticle { position: fixed; inset-block-start: 50%; inset-inline-start: 50%; inline-size: 42px; block-size: 42px; border: 2px solid rgb(255 255 255 / 0.55); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(0 0 0 / 0.35); }
 .otto-ar-overlay__reticle::before, .otto-ar-overlay__reticle::after { content: ''; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; background: white; transform: translate(-50%, -50%); }
 .otto-ar-overlay__reticle::before { inline-size: 58px; block-size: 1px; }
 .otto-ar-overlay__reticle::after { inline-size: 1px; block-size: 58px; }
