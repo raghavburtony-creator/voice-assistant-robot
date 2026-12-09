@@ -267,7 +267,7 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     <section className="voice-assistant__ar" aria-label="Phone augmented reality">
       <div>
         <h3>Phone AR</h3>
-        <p className="voice-assistant__why">See the same Otto floating in front of you. AR uses your phone camera and motion tracking while this session is active; processing stays in the browser.</p>
+        <p className="voice-assistant__why">Choose a floating view, place Otto on a detected surface, or attach him to a target pose you point at and confirm. Hit testing and anchor tracking stay in this browser.</p>
       </div>
       {!robotVisible
         ? <p className="voice-assistant__why">Enable the robot to use phone AR. Otto's voice and text controls remain available.</p>
