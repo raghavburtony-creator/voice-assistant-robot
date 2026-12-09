@@ -1,6 +1,9 @@
 """Tests for the durable result outbox (OUT-01, D-35/D-36)."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from app.voice import bridge as bridge_module
 from app.voice import work_db
 from app.voice.outbox import MAX_BACKOFF_SECONDS, OUTBOX_RETENTION, OutboxStore
 
@@ -148,4 +151,32 @@ def test_shared_owner_forget_and_expiry_include_outbox_rows(tmp_path):
     clock.advance(OUTBOX_RETENTION)
     assert work_db.purge_expired(db, clock()) >= 1
     assert store.due("owner-b", force=True) == []
+    db.close()
+
+
+def test_process_wide_completion_hook_redacts_and_persists_only_completed_cards(tmp_path, monkeypatch):
+    db = work_db.open_db(tmp_path / "work.sqlite3")
+    store = OutboxStore(db)
+    monkeypatch.setattr(bridge_module, "outbox_store", store)
+
+    bridge_module._queue_completed_result(
+        "owner-a",
+        SimpleNamespace(
+            state="completed",
+            id="task-1",
+            card_title="Project docs: contact owner@example.com",
+            result="The public guide says to contact owner@example.com for help.",
+        ),
+    )
+    events = store.due("owner-a", force=True)
+    assert len(events) == 1
+    serialized = f'{events[0].card["title"]} {events[0].card["body"]}'
+    assert "owner@example.com" not in serialized
+    assert "[email]" in serialized
+
+    bridge_module._queue_completed_result(
+        "owner-a",
+        SimpleNamespace(state="failed", id="task-2", card_title="Failed", result="Do not persist"),
+    )
+    assert store.due("owner-a", force=True) == []
     db.close()
