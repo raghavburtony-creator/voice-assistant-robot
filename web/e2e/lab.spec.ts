@@ -210,6 +210,46 @@ test('the microphone check reports which processing the browser applied and the 
 })
 
 
+test('pagehide exits phone AR even when the session request resolves late', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__xrEnded', { value: 0, writable: true, configurable: true })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
+    })
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async () => new Promise(resolve => {
+          Object.defineProperty(window, '__resolveXRSession', { value: resolve, configurable: true })
+        }),
+      },
+    })
+  })
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'View Otto in AR' }).click()
+  await expect(panel).toContainText('Starting the AR session…')
+
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
+  await page.evaluate(() => {
+    const target = window as Window & {
+      __resolveXRSession?: (session: unknown) => void
+    }
+    target.__resolveXRSession?.({
+      end: async () => {
+        const state = window as Window & { __xrEnded: number }
+        state.__xrEnded += 1
+      },
+    })
+  })
+  await expect.poll(() => page.evaluate(() => (window as Window & { __xrEnded: number }).__xrEnded)).toBe(1)
+})
+
 test('phone AR keeps the 2D Otto experience when WebXR immersive AR is unavailable', async ({ page }) => {
   await page.goto('/lab.html')
   await page.getByLabel('Use the real Otto').check()

@@ -317,6 +317,19 @@ export function usePhoneAR(): PhoneARControls {
     if (session) void session.end().catch(() => {})
   }, [])
 
+  useEffect(() => {
+    const onPageHide = () => exit()
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') exit()
+    }
+    window.addEventListener('pagehide', onPageHide)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [exit])
+
   const start = useCallback(async () => {
     if (phaseRef.current === 'starting' || phaseRef.current === 'active') return
     if (supported !== true) return
