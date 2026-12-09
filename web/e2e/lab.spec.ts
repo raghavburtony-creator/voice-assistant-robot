@@ -423,7 +423,7 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
           stats.mode = mode
           stats.requiredFeatures = init.requiredFeatures ?? []
           stats.requests += 1
-          return createSession()
+          return session
         },
       },
     })
@@ -541,7 +541,7 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
           stats.requiredFeatures = init.requiredFeatures ?? []
           stats.optionalFeatures = init.optionalFeatures ?? []
           if (mode !== 'immersive-ar') throw new Error('Unexpected XR mode')
-          return session
+          return createSession()
         },
       },
     })
