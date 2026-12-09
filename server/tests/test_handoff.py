@@ -1,7 +1,8 @@
 """D-35 handoff notes: explicit, bounded, owner-scoped and consumed once."""
 from __future__ import annotations
 
-from app.voice import work_db
+from app.voice import bridge as bridge_module, work_db
+from app.voice.bridge import Bridge
 from app.voice.handoff import HANDOFF_RETENTION_SECONDS, MAX_HANDOFF_CHARS, HandoffStore
 
 
@@ -55,4 +56,39 @@ def test_shared_forget_and_expiry_remove_handoff_notes(tmp_path):
     clock.advance(HANDOFF_RETENTION_SECONDS)
     assert work_db.purge_expired(db, clock()) >= 1
     assert store.consume("owner-b") is None
+    db.close()
+
+
+def test_bridge_requires_opt_in_and_redacts_before_saving(tmp_path, monkeypatch):
+    db = work_db.open_db(tmp_path / "work.sqlite3")
+    store = HandoffStore(db)
+
+    class Output:
+        def __init__(self) -> None:
+            self.messages = []
+
+        def control(self, message):
+            self.messages.append(message)
+
+    bridge = object.__new__(Bridge)
+    bridge.out = Output()
+    bridge.work_key = None
+    monkeypatch.setattr(bridge_module, "handoff_store", store)
+
+    bridge.save_handoff({"note": "This note must not persist without consent."})
+    assert bridge.out.messages[-1]["status"] == "unavailable"
+    assert store.consume("owner-a") is None
+
+    bridge.work_key = "owner-a"
+    bridge.save_handoff({"note": "Email the team at owner@example.com about the setup."})
+    assert bridge.out.messages[-1] == {
+        "type": "handoff_result",
+        "status": "saved",
+        "redacted": True,
+        "expires_at": bridge.out.messages[-1]["expires_at"],
+    }
+    saved = store.consume("owner-a")
+    assert saved is not None
+    assert "owner@example.com" not in saved
+    assert "[email]" in saved
     db.close()
