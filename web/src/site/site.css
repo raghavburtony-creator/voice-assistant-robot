@@ -210,3 +210,6 @@ html:has(.site-body) { scroll-padding-block-start: 88px; }
   .site-eyebrow::before { inline-size: 1rem; }
   .site-scroll-cue { display: none; }
 }
+
+/* Otto's notices (what he says while guiding, his offers) sit below the floating nav, not on it. */
+.site-body .otto-notices { inset-block-start: 88px; }
