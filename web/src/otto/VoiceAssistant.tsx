@@ -12,6 +12,7 @@ import GestureControl from './gesture-control/GestureControl'
 import type { GestureNavigation } from './gesture-control/gesture'
 import { Button, Icon, IconButton, Notice } from './ui'
 import { NO_RETRY_CODES, type useVoiceAssistant } from './useVoiceAssistant'
+import type { PhoneARControls } from './robot/usePhoneAR'
 import { recognitionCtor, useWakeSetting } from './wakeWord'
 import './voice.css'
 
@@ -124,7 +125,14 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
 
 const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }]
 
-export default function VoiceAssistant({ assistant, onClose, currentPage, gestureNavigation }: { assistant: Assistant; onClose: () => void; currentPage: string; gestureNavigation?: GestureNavigation }) {
+export default function VoiceAssistant({ assistant, onClose, currentPage, gestureNavigation, phoneAR, robotVisible = true }: {
+  assistant: Assistant
+  onClose: () => void
+  currentPage: string
+  gestureNavigation?: GestureNavigation
+  phoneAR: PhoneARControls
+  robotVisible?: boolean
+}) {
   const {
     status, transcript, error, errorCode, endedMessage, actions, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
@@ -255,6 +263,28 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     </header>
 
     {gestureNavigation && <GestureControl currentPage={currentPage} navigation={gestureNavigation} />}
+
+    <section className="voice-assistant__ar" aria-label="Phone augmented reality">
+      <div>
+        <h3>Phone AR</h3>
+        <p className="voice-assistant__why">See the same Otto floating in front of you. AR uses your phone camera and motion tracking while this session is active; processing stays in the browser.</p>
+      </div>
+      {!robotVisible
+        ? <p className="voice-assistant__why">Enable the robot to use phone AR. Otto's voice and text controls remain available.</p>
+        : phoneAR.phase === 'active'
+          ? <div className="voice-assistant__ar-actions">
+              <p role="status">Otto is in AR. Move your phone to look around him.</p>
+              <Button variant="tonal" onClick={phoneAR.exit}>Exit AR</Button>
+            </div>
+          : phoneAR.phase === 'starting'
+            ? <p role="status" className="voice-assistant__why">Starting the AR session…</p>
+            : phoneAR.supported === null
+              ? <p role="status" className="voice-assistant__why">Checking this Android browser for WebXR AR…</p>
+              : phoneAR.supported
+                ? <Button variant="tonal" onClick={() => { void phoneAR.start() }}>{phoneAR.phase === 'error' ? 'Try AR again' : 'View Otto in AR'}</Button>
+                : <p className="voice-assistant__why">Phone AR currently requires a compatible Android phone and browser with WebXR immersive AR. iPhones keep the regular 2D Otto experience.</p>}
+      {phoneAR.error && <p className="voice-assistant__ar-error" role="alert">{phoneAR.error}</p>}
+    </section>
 
     {/* Only these three changes are announced: Listening and Speaking come back after every reply and would talk over the guide. */}
     <p className="ui-visually-hidden" role="status">{status === 'connecting' || status === 'error' || status === 'ended' ? statusText : ''}</p>

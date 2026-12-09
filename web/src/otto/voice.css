@@ -130,6 +130,16 @@
   border: 1px solid var(--otto-line); background: var(--otto-surface); color: var(--otto-ink); font: inherit; }
 .voice-assistant__input:focus-visible { outline: 3px solid var(--otto-accent); outline-offset: 1px; }
 .voice-assistant__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.voice-assistant__ar { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem; border: 1px solid var(--otto-line); border-radius: 14px; background: var(--otto-surface-2); }
+.voice-assistant__ar h3 { margin: 0; font-size: 0.95rem; }
+.voice-assistant__ar p { margin: 0; }
+.voice-assistant__ar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.voice-assistant__ar-error { color: var(--otto-error); font-size: 0.85rem; }
+.otto-ar-render-surface { position: fixed; inset-inline-start: -4px; inset-block-end: -4px; inline-size: 2px; block-size: 2px; opacity: 0; pointer-events: none; }
+.otto-ar-overlay { position: fixed; z-index: 2147483000; inset: 0; padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 12px; pointer-events: none; visibility: hidden; }
+.otto-ar-overlay[data-active='true'] { visibility: visible; }
+.otto-ar-overlay__exit { position: absolute; inset-block-start: calc(12px + env(safe-area-inset-top)); inset-inline-end: calc(12px + env(safe-area-inset-right)); min-block-size: 44px; padding: 0.65rem 1rem; border: 1px solid rgb(255 255 255 / 0.35); border-radius: 999px; background: rgb(18 23 32 / 0.82); color: white; font: inherit; font-weight: 600; pointer-events: auto; }
+.otto-ar-overlay__exit:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 .voice-assistant__lengths { display: flex; gap: 1rem; margin: 0; padding: 0; border: 0; }
 .voice-assistant__lengths legend { float: left; margin-inline-end: 0.5rem; padding-block: 0.7rem; font-weight: 600; }
 

@@ -220,6 +220,12 @@ Otto is the **Clay Robot** from [Originkit](https://www.originkit.dev), added wi
 
 Colours (clay, visor, eyes) and the backdrop are `ROBOT_COLORS` and `ROBOT_BACKGROUND` in `web/src/otto.config.ts`. By default there is no backdrop: only the robot and a soft floor shadow over your page (`transparent: true`); set it to `false` for the gradient card. Re-running `originkit add clay-robot` overwrites the component: put the `Otto:` changes back after it.
 
+### Android phone AR (first slice)
+
+On a compatible Android phone and browser, open the voice panel and choose **View Otto in AR**. After the browser grants the immersive AR session, the same live Otto is shown as a transparent, floating plane in front of the visitor. Voice, expressions, mouth animation and the existing gesture channel continue to drive the source robot; the phone's tracked viewer pose moves the view around him. Exit from the AR overlay or the voice panel. This is a separate presentation adapter that samples the existing WebGL canvas; it does not add another robot state machine or send camera frames to the voice server.
+
+The entry point is shown only when the Android browser reports WebXR `immersive-ar` support. It needs a secure context (HTTPS or localhost) and browser permission. iPhones and unsupported browsers keep the normal 2D experience. This first slice does not yet provide room anchors, attachment to real-world objects, depth occlusion or persistence across AR sessions; those remain follow-up slices and require device-specific validation.
+
 ### Gestures
 
 Otto has ten short gestures: `welcomeWave`, `goodbyeWave`, `celebrate`, `nod`, `headShake`, `thinkingHand` (held while thinking), `pointLeft` and `pointRight` (the arm out toward a spot on that side, for guidance), and two idle ones, `lookAround` and `stretch`, which anything else cuts into. They are defined in [`web/src/otto/robot/gestures.ts`](web/src/otto/robot/gestures.ts) as offsets on the clay robot's rig (head turn, nod and tilt, a hop, each arm's raise, swing and stretch, happy eyes and gaze), blended over its own motion. The lifecycle mapping (which gesture plays on connect, disconnect, turn end and error), the intensity, the cooldown and reduced motion are in the `GESTURE_SETTINGS` block of [`web/src/otto.config.ts`](web/src/otto.config.ts). With `enabled: false`, Otto stays still.

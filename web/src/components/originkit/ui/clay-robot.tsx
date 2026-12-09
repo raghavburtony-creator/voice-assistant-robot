@@ -999,6 +999,7 @@ export default function ClayRobot({
     style,
     control,
     transparent = false,
+    onFrame,
 }: ClayRobotProps) {
     const bgc = { ...DEFAULT_BACKGROUND, ...background }
     const col = { ...DEFAULT_COLORS, ...colors }
