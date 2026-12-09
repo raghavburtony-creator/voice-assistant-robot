@@ -99,7 +99,8 @@
 .voice-assistant__consent h3:focus { outline: none; }
 .voice-assistant__consent p { margin: 0; }
 .voice-assistant__consent-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.voice-assistant__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; max-block-size: 260px; overflow-y: auto; }
+/* flex-shrink: 0: the panel scrolls itself, so a long panel must not squeeze the transcript to nothing. */
+.voice-assistant__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; max-block-size: 260px; overflow-y: auto; flex-shrink: 0; }
 .voice-assistant__hint { color: var(--otto-muted); }
 /* Otto's lines: frosted, with a soft accent glow and a tail toward him. Yours: the accent, tail on your side. */
 .voice-assistant__line { position: relative; padding: 0.6rem 0.9rem; border-radius: 18px; max-inline-size: 86%; line-height: 1.45;
