@@ -216,9 +216,11 @@ describe('lab outbox reconnect (OUT-01)', () => {
     let socket = connectWithOutbox(server, received)
     await vi.advanceTimersByTimeAsync(900)
     expect(received.some(message => message.type === 'ready')).toBe(true)
+    socket.send(JSON.stringify({ type: 'work_settings', enabled: true }))
 
     socket.close()
     const eventId = server.queueTaskResult('Research complete', 'Three useful documents were found.')
+    if (!eventId) throw new Error('The lab outbox should accept results only after durable-work opt-in.')
     received.length = 0
 
     socket = connectWithOutbox(server, received)
