@@ -1,14 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 type XRReferenceSpaceLike = object
+type XRTransformLike = { matrix: Float32Array }
+type XRPoseLike = { transform: XRTransformLike }
 type XRViewportLike = { x: number; y: number; width: number; height: number }
 type XRViewLike = { projectionMatrix: Float32Array; transform: { inverse: { matrix: Float32Array } } }
 type XRViewerPoseLike = { views: readonly XRViewLike[] }
-type XRFrameLike = { getViewerPose(referenceSpace: XRReferenceSpaceLike): XRViewerPoseLike | null }
+export type XRHitTestSourceLike = { cancel: () => void }
+export type XRAnchorLike = { anchorSpace: XRReferenceSpaceLike; delete?: () => void }
+export type XRHitTestResultLike = {
+  getPose(space: XRReferenceSpaceLike): XRPoseLike | null
+  createAnchor?: () => Promise<XRAnchorLike>
+}
+type XRFrameLike = {
+  getViewerPose(referenceSpace: XRReferenceSpaceLike): XRViewerPoseLike | null
+  getHitTestResults?: (source: XRHitTestSourceLike) => readonly XRHitTestResultLike[]
+  getPose?: (space: XRReferenceSpaceLike, baseSpace: XRReferenceSpaceLike) => XRPoseLike | null
+}
 type XRFrameCallback = (time: number, frame: XRFrameLike) => void
 
 export type XRSessionLike = {
-  requestReferenceSpace(type: 'viewer'): Promise<XRReferenceSpaceLike>
+  enabledFeatures?: ReadonlySet<string>
+  requestReferenceSpace(type: 'viewer' | 'local'): Promise<XRReferenceSpaceLike>
+  requestHitTestSource?: (options: { space: XRReferenceSpaceLike }) => Promise<XRHitTestSourceLike>
   updateRenderState(state: { baseLayer: XRWebGLLayerLike }): void
   requestAnimationFrame(callback: XRFrameCallback): number
   cancelAnimationFrame(handle: number): void
@@ -20,6 +34,7 @@ export type XRSystemLike = {
   isSessionSupported(mode: 'immersive-ar'): Promise<boolean>
   requestSession(mode: 'immersive-ar', init: {
     requiredFeatures: string[]
+    optionalFeatures?: string[]
     domOverlay: { root: HTMLElement }
   }): Promise<XRSessionLike>
 }
@@ -36,15 +51,23 @@ type XRNavigator = Navigator & { xr?: XRSystemLike }
 type XRCompatibleContext = WebGL2RenderingContext & { makeXRCompatible?: () => Promise<void> }
 
 export type PhoneARPhase = 'idle' | 'starting' | 'active' | 'error'
+export type PhoneARPlacementMode = 'floating' | 'surface' | 'object'
 export type PhoneARControls = {
   supported: boolean | null
   phase: PhoneARPhase
   error: string | null
   capturing: boolean
+  placementMode: PhoneARPlacementMode
+  hasPlacementHit: boolean
+  placed: boolean
+  placementNotice: string | null
   canvasRef: RefObject<HTMLCanvasElement | null>
   overlayRootRef: RefObject<HTMLDivElement | null>
   captureRobotFrame: (source: HTMLCanvasElement) => void
-  start: () => Promise<void>
+  start: (mode?: PhoneARPlacementMode) => Promise<void>
+  confirmPlacement: () => void
+  reposition: () => void
+  returnToFloating: () => void
   exit: () => void
 }
 
@@ -75,14 +98,34 @@ export function phoneARErrorMessage(error: unknown): string {
   return 'Otto could not start AR on this device. The regular 2D experience is still available.'
 }
 
+export function supportsPhoneARHitTest(session: Pick<XRSessionLike, 'requestHitTestSource'>): boolean {
+  return typeof session.requestHitTestSource === 'function'
+}
+
+export function supportsPhoneARAnchors(hit: Pick<XRHitTestResultLike, 'createAnchor'>): boolean {
+  return typeof hit.createAnchor === 'function'
+}
+
+export function isValidPhoneARPose(matrix: ArrayLike<number> | null | undefined): boolean {
+  if (!matrix || matrix.length !== 16) return false
+  for (let index = 0; index < 16; index += 1) {
+    if (!Number.isFinite(matrix[index])) return false
+  }
+  return true
+}
+
 export function disposePhoneARResources(
   session: Pick<XRSessionLike, 'cancelAnimationFrame' | 'removeEventListener'> | null,
   frameId: number | null,
   onEnd: ((event: Event) => void) | null,
   disposeRenderer: () => void,
+  hitTestSource: XRHitTestSourceLike | null = null,
+  anchor: XRAnchorLike | null = null,
 ): void {
   if (session && frameId !== null) session.cancelAnimationFrame(frameId)
   if (session && onEnd) session.removeEventListener('end', onEnd)
+  try { hitTestSource?.cancel() } catch { /* session teardown may already have cancelled the source */ }
+  try { anchor?.delete?.() } catch { /* the browser may already have deleted the anchor */ }
   disposeRenderer()
 }
 
@@ -93,6 +136,7 @@ type PhoneARRenderer = {
     layer: XRWebGLLayerLike,
     snapshot: HTMLCanvasElement,
     textureDirty: boolean,
+    modelMatrix: Float32Array | null,
   ) => void
   dispose: () => void
 }
@@ -102,6 +146,12 @@ const MODEL = new Float32Array([
   0, 1, 0, 0,
   0, 0, 1, 0,
   0, -0.22, -1.45, 1,
+])
+const PLACEMENT_OFFSET = new Float32Array([
+  1, 0, 0, 0,
+  0, 1, 0, 0,
+  0, 0, 1, 0,
+  0, 0.36, 0, 1,
 ])
 
 function multiply4(a: Float32Array, b: Float32Array): Float32Array {
@@ -116,6 +166,10 @@ function multiply4(a: Float32Array, b: Float32Array): Float32Array {
     }
   }
   return out
+}
+
+export function phoneARPlacementMatrix(poseMatrix: Float32Array): Float32Array {
+  return multiply4(poseMatrix, PLACEMENT_OFFSET)
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -208,7 +262,7 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
   gl.disable(gl.CULL_FACE)
 
   return {
-    draw(frame, referenceSpace, layer, snapshot, textureDirty) {
+    draw(frame, referenceSpace, layer, snapshot, textureDirty, modelMatrix) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
       gl.clearColor(0, 0, 0, 0)
       if (textureDirty && snapshot.width > 0 && snapshot.height > 0) {
@@ -230,7 +284,7 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
         gl.scissor(viewport.x, viewport.y, viewport.width, viewport.height)
         gl.clear(gl.COLOR_BUFFER_BIT)
         gl.disable(gl.SCISSOR_TEST)
-        const viewModel = multiply4(view.transform.inverse.matrix, MODEL)
+        const viewModel = multiply4(view.transform.inverse.matrix, modelMatrix ?? MODEL)
         const mvp = multiply4(view.projectionMatrix, viewModel)
         gl.uniformMatrix4fv(mvpLocation, false, mvp)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -253,7 +307,21 @@ export function usePhoneAR(): PhoneARControls {
   const [phase, setPhaseState] = useState<PhoneARPhase>('idle')
   const [error, setError] = useState<string | null>(null)
   const [capturing, setCapturing] = useState(false)
+  const [placementMode, setPlacementMode] = useState<PhoneARPlacementMode>('floating')
+  const [hasPlacementHit, setHasPlacementHit] = useState(false)
+  const [placed, setPlaced] = useState(false)
+  const [placementNotice, setPlacementNotice] = useState<string | null>(null)
   const phaseRef = useRef<PhoneARPhase>('idle')
+  const placementModeRef = useRef<PhoneARPlacementMode>('floating')
+  const hasPlacementHitRef = useRef(false)
+  const placedRef = useRef(false)
+  const placeRequestedRef = useRef(false)
+  const currentHitResultRef = useRef<XRHitTestResultLike | null>(null)
+  const hitTestSourceRef = useRef<XRHitTestSourceLike | null>(null)
+  const localSpaceRef = useRef<XRReferenceSpaceLike | null>(null)
+  const anchorRef = useRef<XRAnchorLike | null>(null)
+  const staticPlacementRef = useRef<Float32Array | null>(null)
+  const placementVersionRef = useRef(0)
   const captureEnabledRef = useRef(false)
   const snapshotRef = useRef<HTMLCanvasElement | null>(null)
   const snapshotContextRef = useRef<CanvasRenderingContext2D | null>(null)
@@ -311,6 +379,48 @@ export function usePhoneAR(): PhoneARControls {
     textureDirtyRef.current = true
   }, [ensureSnapshot])
 
+  const setPlacementHit = useCallback((next: boolean) => {
+    if (hasPlacementHitRef.current === next) return
+    hasPlacementHitRef.current = next
+    setHasPlacementHit(next)
+  }, [])
+
+  const clearPlacement = useCallback(() => {
+    placementVersionRef.current += 1
+    placeRequestedRef.current = false
+    currentHitResultRef.current = null
+    staticPlacementRef.current = null
+    const anchor = anchorRef.current
+    anchorRef.current = null
+    try { anchor?.delete?.() } catch { /* an ended session owns final cleanup */ }
+    placedRef.current = false
+    setPlaced(false)
+    setPlacementHit(false)
+  }, [setPlacementHit])
+
+  const confirmPlacement = useCallback(() => {
+    if (placementModeRef.current !== 'floating' && hasPlacementHitRef.current && !placedRef.current) {
+      placeRequestedRef.current = true
+      setPlacementNotice('Placing Otto at the selected pose…')
+    }
+  }, [])
+
+  const reposition = useCallback(() => {
+    if (placementModeRef.current === 'floating') return
+    clearPlacement()
+    setPlacementNotice('Aim at the surface or target, then place Otto again.')
+  }, [clearPlacement])
+
+  const returnToFloating = useCallback(() => {
+    clearPlacement()
+    try { hitTestSourceRef.current?.cancel() } catch { /* the session may already have ended */ }
+    hitTestSourceRef.current = null
+    localSpaceRef.current = null
+    placementModeRef.current = 'floating'
+    setPlacementMode('floating')
+    setPlacementNotice('Otto is floating in front of you.')
+  }, [clearPlacement])
+
   const exit = useCallback(() => {
     const session = sessionRef.current
     cleanupRef.current?.('idle')
@@ -331,7 +441,7 @@ export function usePhoneAR(): PhoneARControls {
     }
   }, [exit])
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (mode: PhoneARPlacementMode = 'floating') => {
     if (phaseRef.current === 'starting' || phaseRef.current === 'active') return
     if (supported !== true) return
     const nav = navigator as XRNavigator
@@ -342,6 +452,19 @@ export function usePhoneAR(): PhoneARControls {
       setError('The AR interface is not available. Otto is still available in 2D.')
       return
     }
+    placementModeRef.current = mode
+    setPlacementMode(mode)
+    placedRef.current = false
+    placeRequestedRef.current = false
+    staticPlacementRef.current = null
+    currentHitResultRef.current = null
+    setPlaced(false)
+    setPlacementHit(false)
+    setPlacementNotice(mode === 'floating'
+      ? null
+      : mode === 'surface'
+        ? 'Move your phone slowly to find a surface. The reticle appears when a hit is detected.'
+        : 'Aim at the real-world target you choose. Otto will attach only to the pose you confirm.')
 
     const attempt = generationRef.current + 1
     generationRef.current = attempt
@@ -349,6 +472,7 @@ export function usePhoneAR(): PhoneARControls {
     let renderer: PhoneARRenderer | null = null
     let frameId: number | null = null
     let endedListener: ((event: Event) => void) | null = null
+    let localSpace: XRReferenceSpaceLike | null = null
     let cleaned = false
 
     const cleanup = (next: 'idle' | 'error', message?: string) => {
@@ -357,7 +481,19 @@ export function usePhoneAR(): PhoneARControls {
       disposePhoneARResources(session, frameId, endedListener, () => {
         renderer?.dispose()
         renderer = null
-      })
+      }, hitTestSourceRef.current, anchorRef.current)
+      hitTestSourceRef.current = null
+      anchorRef.current = null
+      localSpaceRef.current = null
+      staticPlacementRef.current = null
+      currentHitResultRef.current = null
+      placeRequestedRef.current = false
+      placedRef.current = false
+      placementModeRef.current = 'floating'
+      setPlacementMode('floating')
+      setPlaced(false)
+      setPlacementHit(false)
+      setPlacementNotice(null)
       if (snapshotRef.current && snapshotContextRef.current) {
         snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
       }
@@ -383,6 +519,7 @@ export function usePhoneAR(): PhoneARControls {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
         requiredFeatures: ['dom-overlay'],
+        ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors'] }),
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
@@ -431,14 +568,110 @@ export function usePhoneAR(): PhoneARControls {
         return
       }
 
+      if (mode !== 'floating') {
+        try {
+          if (!supportsPhoneARHitTest(session)) throw new Error('This browser does not expose WebXR hit testing.')
+          localSpace = await session.requestReferenceSpace('local')
+          if (generationRef.current !== attempt) {
+            await session.end().catch(() => {})
+            cleanup('idle')
+            return
+          }
+          const hitTestSource = await session.requestHitTestSource!({ space: viewerSpace })
+          if (!hitTestSource || typeof hitTestSource.cancel !== 'function') {
+            throw new Error('The browser did not provide a usable hit-test source.')
+          }
+          if (generationRef.current !== attempt) {
+            hitTestSource.cancel()
+            await session.end().catch(() => {})
+            cleanup('idle')
+            return
+          }
+          localSpaceRef.current = localSpace
+          hitTestSourceRef.current = hitTestSource
+        } catch {
+          // The session may have ended while setup was pending: cleanup has already run, so do not
+          // build a renderer or report 'active' for a dead session.
+          if (cleaned || generationRef.current !== attempt) return
+          placementModeRef.current = 'floating'
+          setPlacementMode('floating')
+          setPlacementNotice('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
+        }
+      }
+
       renderer = createPhoneARRenderer(gl)
       updatePhase('active')
 
       const render: XRFrameCallback = (_time, frame) => {
         if (generationRef.current !== attempt || cleaned || !session || !renderer) return
         try {
+          let modelMatrix: Float32Array | null = null
+          if (placementModeRef.current !== 'floating' && localSpace && hitTestSourceRef.current && !placedRef.current) {
+            const hit = frame.getHitTestResults?.(hitTestSourceRef.current)[0] ?? null
+            const hitPose = hit?.getPose(localSpace) ?? null
+            const poseMatrix = hitPose?.transform.matrix
+            if (hit && poseMatrix && isValidPhoneARPose(poseMatrix)) {
+              currentHitResultRef.current = hit
+              setPlacementHit(true)
+              if (placeRequestedRef.current) {
+                placeRequestedRef.current = false
+                const placementVersion = ++placementVersionRef.current
+                staticPlacementRef.current = phoneARPlacementMatrix(poseMatrix)
+                modelMatrix = staticPlacementRef.current
+                placedRef.current = true
+                setPlaced(true)
+                setPlacementHit(false)
+                setPlacementNotice('Otto is at the pose you selected.')
+                if (supportsPhoneARAnchors(hit)) {
+                  try {
+                    const pendingAnchor = hit.createAnchor!()
+                    void pendingAnchor.then(nextAnchor => {
+                      if (generationRef.current !== attempt || cleaned || !placedRef.current ||
+                        placementVersionRef.current !== placementVersion) {
+                        try { nextAnchor.delete?.() } catch { /* the session is already gone */ }
+                        return
+                      }
+                      try { anchorRef.current?.delete?.() } catch { /* the previous anchor is already gone */ }
+                      anchorRef.current = nextAnchor
+                      setPlacementNotice(mode === 'surface'
+                        ? 'Otto is anchored to the surface you selected.'
+                        : 'Otto is attached to the target pose you selected.')
+                    }).catch(() => {
+                      if (generationRef.current === attempt && placedRef.current) {
+                        setPlacementNotice('Anchor creation was unavailable; Otto stays at the selected pose for this AR session.')
+                      }
+                    })
+                  } catch {
+                    setPlacementNotice('Anchor creation was unavailable; Otto stays at the selected pose for this AR session.')
+                  }
+                } else {
+                  setPlacementNotice('Anchors are unavailable; Otto stays at the selected pose for this AR session.')
+                }
+              }
+            } else {
+              currentHitResultRef.current = null
+              setPlacementHit(false)
+              if (placeRequestedRef.current) {
+                placeRequestedRef.current = false
+                setPlacementNotice('No valid surface or target pose was detected. Aim again and retry.')
+              }
+            }
+          } else if (placedRef.current && localSpace) {
+            const anchor = anchorRef.current
+            if (anchor) {
+              const anchorPose = frame.getPose?.(anchor.anchorSpace, localSpace) ?? null
+              if (anchorPose && isValidPhoneARPose(anchorPose.transform.matrix)) {
+                modelMatrix = phoneARPlacementMatrix(anchorPose.transform.matrix)
+              }
+            }
+            modelMatrix = modelMatrix ?? staticPlacementRef.current
+          }
+
           const snapshot = ensureSnapshot()
-          renderer.draw(frame, viewerSpace, layer, snapshot, textureDirtyRef.current)
+          // Hit-test poses and anchors are expressed in localSpace. Use the same base space for the viewer pose
+          // when drawing a placed Otto; floating mode remains viewer-relative.
+          const renderSpace = modelMatrix && localSpace ? localSpace : viewerSpace
+          renderer.draw(frame, renderSpace, layer, snapshot, textureDirtyRef.current, modelMatrix)
           textureDirtyRef.current = false
           frameId = session.requestAnimationFrame(render)
         } catch (cause) {
@@ -453,18 +686,25 @@ export function usePhoneAR(): PhoneARControls {
       cleanup('error', message)
       if (session) void session.end().catch(() => {})
     }
-  }, [ensureSnapshot, supported, updatePhase])
+  }, [ensureSnapshot, setPlacementHit, supported, updatePhase])
 
   useEffect(() => () => {
     const session = sessionRef.current
     cleanupRef.current?.('idle')
     generationRef.current += 1
     if (session) void session.end().catch(() => {})
+    try { hitTestSourceRef.current?.cancel() } catch { /* session teardown may already have cancelled the source */ }
+    try { anchorRef.current?.delete?.() } catch { /* session teardown may already have deleted the anchor */ }
+    hitTestSourceRef.current = null
+    anchorRef.current = null
     // Keep the compatible context reusable between AR sessions, but explicitly release it when Otto unmounts.
     const context = glRef.current
     glRef.current = null
     context?.getExtension('WEBGL_lose_context')?.loseContext()
   }, [])
 
-  return { supported, phase, error, capturing, canvasRef, overlayRootRef, captureRobotFrame, start, exit }
+  return {
+    supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice,
+    canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
+  }
 }

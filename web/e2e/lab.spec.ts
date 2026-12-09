@@ -363,7 +363,7 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       const context = originalGetContext.call(this, type, ...args)
       if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {} })
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
         const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
         Object.defineProperty(context, 'drawArrays', {
           value: (mode: number, first: number, count: number) => {
@@ -434,7 +434,7 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
   await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
   const panel = page.getByRole('region', { name: 'Voice guide' })
   await panel.getByRole('button', { name: 'View Otto in AR' }).click()
-  await expect(panel).toContainText('Otto is in AR. Move your phone to look around him.')
+  await expect(panel).toContainText('Otto is floating in front of you. Move your phone to look around him.')
   await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
   await expect.poll(() => page.evaluate(() => (window as Window & { __arStats: { arDraws: number } }).__arStats.arDraws)).toBeGreaterThan(0)
   expect(await page.evaluate(() => (window as Window & { __arStats: { requests: number; mode: string; requiredFeatures: string[] } }).__arStats))
@@ -443,4 +443,209 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
   await page.locator('.otto-ar-overlay__exit').click()
   await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
   expect(await page.evaluate(() => (window as Window & { __arStats: { ended: number } }).__arStats.ended)).toBe(1)
+})
+
+
+test('phone AR places Otto on a visitor-confirmed hit-test pose, supports repositioning and returns to floating', async ({ page }) => {
+  await page.addInitScript(() => {
+    const stats = { requests: 0, requiredFeatures: [] as string[], optionalFeatures: [] as string[], hitTestRequests: 0, anchors: 0, anchorDeletes: 0, sourceCancels: 0, ended: 0 }
+    Object.defineProperty(window, '__placementStats', { value: stats, configurable: true })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
+    })
+    const matrix = new Float32Array([
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, -1.8, 1,
+    ])
+    const anchorSpace = {}
+    const hit = {
+      getPose: () => ({ transform: { matrix } }),
+      createAnchor: async () => {
+        stats.anchors += 1
+        return {
+          anchorSpace,
+          delete: () => { stats.anchorDeletes += 1 },
+        }
+      },
+    }
+    const hitSource = { cancel: () => { stats.sourceCancels += 1 } }
+    const viewPose = {
+      getViewerPose: () => ({
+        views: [{
+          projectionMatrix: matrix,
+          transform: { inverse: { matrix } },
+        }],
+      }),
+      getHitTestResults: () => [hit],
+      getPose: () => ({ transform: { matrix } }),
+    }
+    const callbacks = new Map<number, number>()
+    let frameId = 0
+    const listeners = new Set<(event: Event) => void>()
+    class MockXRWebGLLayer {
+      framebuffer = null
+      constructor(_session: unknown, _context: unknown, _options: unknown) {}
+      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
+    }
+    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
+    const session = {
+      addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: (event: Event) => void) => listeners.delete(listener),
+      updateRenderState: () => {},
+      requestReferenceSpace: async (_type: string) => ({}),
+      requestHitTestSource: async () => {
+        stats.hitTestRequests += 1
+        return hitSource
+      },
+      requestAnimationFrame: (callback: (time: number, frame: typeof viewPose) => void) => {
+        const id = ++frameId
+        const timer = window.setTimeout(() => {
+          callbacks.delete(id)
+          callback(performance.now(), viewPose)
+        }, 40)
+        callbacks.set(id, timer)
+        return id
+      },
+      cancelAnimationFrame: (id: number) => {
+        const timer = callbacks.get(id)
+        if (timer !== undefined) window.clearTimeout(timer)
+        callbacks.delete(id)
+      },
+      end: async () => {
+        stats.ended += 1
+        for (const listener of listeners) listener(new Event('end'))
+      },
+    }
+    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      const context = originalGetContext.call(this, type, ...args)
+      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
+      }
+      return context
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async (mode: string, init: { requiredFeatures?: string[]; optionalFeatures?: string[] }) => {
+          stats.requests += 1
+          stats.requiredFeatures = init.requiredFeatures ?? []
+          stats.optionalFeatures = init.optionalFeatures ?? []
+          if (mode !== 'immersive-ar') throw new Error('Unexpected XR mode')
+          return session
+        },
+      },
+    })
+  })
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  const reticle = page.locator('.otto-ar-overlay__reticle')
+  await expect(reticle).toBeVisible()
+  await expect(reticle).toHaveAttribute('data-hit', 'true')
+  const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(page.locator('.otto-ar-overlay__placement')).toContainText('Otto is anchored to the surface you selected.')
+  await expect(page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Reposition Otto' })).toBeVisible()
+  await page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Reposition Otto' }).click()
+  await expect(reticle).toBeVisible()
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(page.locator('.otto-ar-overlay__placement')).toContainText('Otto is anchored to the surface you selected.')
+  await page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Return to floating' }).click()
+  await expect(panel).toContainText('Otto is floating in front of you.')
+  await expect(reticle).toHaveCount(0)
+
+  // A visitor-selected real-world target uses the same explicit hit-test/confirm flow; no object classifier is involved.
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Attach Otto to a chosen target' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Attach Otto to a chosen target' }).click()
+  await expect(reticle).toBeVisible()
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(page.locator('.otto-ar-overlay__placement')).toContainText('Otto is attached to the target pose you selected.')
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  const stats = await page.evaluate(() => (window as Window & { __placementStats: {
+    requests: number; requiredFeatures: string[]; optionalFeatures: string[]
+    hitTestRequests: number; anchors: number; anchorDeletes: number; sourceCancels: number
+  } }).__placementStats)
+  expect(stats).toMatchObject({
+    requests: 2,
+    requiredFeatures: ['dom-overlay'],
+    optionalFeatures: ['local', 'hit-test', 'anchors'],
+    hitTestRequests: 2,
+    anchors: 3,
+    anchorDeletes: 3,
+    sourceCancels: 2,
+  })
+})
+
+
+test('phone AR falls back to viewer-relative floating when hit testing is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    const stats = { optionalFeatures: [] as string[], ended: 0 }
+    Object.defineProperty(window, '__placementFallbackStats', { value: stats, configurable: true })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
+    })
+    class MockXRWebGLLayer {
+      framebuffer = null
+      constructor(_session: unknown, _context: unknown, _options: unknown) {}
+      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
+    }
+    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
+    const listeners = new Set<(event: Event) => void>()
+    const session = {
+      addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: (event: Event) => void) => listeners.delete(listener),
+      updateRenderState: () => {},
+      requestReferenceSpace: async () => ({}),
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      end: async () => {
+        stats.ended += 1
+        for (const listener of listeners) listener(new Event('end'))
+      },
+    }
+    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      const context = originalGetContext.call(this, type, ...args)
+      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
+      }
+      return context
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async (_mode: string, init: { optionalFeatures?: string[] }) => {
+          stats.optionalFeatures = init.optionalFeatures ?? []
+          return session
+        },
+      },
+    })
+  })
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(panel).toContainText('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
+  await expect(page.locator('.otto-ar-overlay__placement')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as Window & { __placementFallbackStats: {
+    optionalFeatures: string[]
+  } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors'])
+  await page.locator('.otto-ar-overlay__exit').click()
 })
