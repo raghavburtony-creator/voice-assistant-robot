@@ -203,7 +203,7 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
   gl.useProgram(program)
   gl.uniform1i(textureLocation, 0)
   gl.enable(gl.BLEND)
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.disable(gl.DEPTH_TEST)
   gl.disable(gl.CULL_FACE)
 
@@ -211,15 +211,15 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
     draw(frame, referenceSpace, layer, snapshot, textureDirty) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
       gl.clearColor(0, 0, 0, 0)
-      const pose = frame.getViewerPose(referenceSpace)
-      if (!pose) {
-        gl.clear(gl.COLOR_BUFFER_BIT)
-        return
-      }
       if (textureDirty && snapshot.width > 0 && snapshot.height > 0) {
         gl.activeTexture(gl.TEXTURE0)
         gl.bindTexture(gl.TEXTURE_2D, texture)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, snapshot)
+      }
+      const pose = frame.getViewerPose(referenceSpace)
+      if (!pose) {
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        return
       }
       gl.useProgram(program)
       for (const view of pose.views) {
@@ -337,6 +337,9 @@ export function usePhoneAR(): PhoneARControls {
       if (session && endedListener) session.removeEventListener('end', endedListener)
       renderer?.dispose()
       renderer = null
+      if (snapshotRef.current && snapshotContextRef.current) {
+        snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
+      }
       if (sessionRef.current === session) sessionRef.current = null
       if (cleanupRef.current === cleanup) cleanupRef.current = null
       captureEnabledRef.current = false
