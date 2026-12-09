@@ -105,7 +105,7 @@ How it maps onto the code: [overview.md](overview.md#target-memory-and-durable-w
 Deferred on purpose:
 - Otto as an MCP server, Playwright browser computer use, and embeddings for memory search.
 - Workspace isolation (READ / WRITE_WORKSPACE / WRITE_EXTERNAL / EXECUTE / SYSTEM): Otto has no file or command tools, so there is nothing to fence yet. File it with the first tool that touches files.
-- A multi-provider `ModelProvider`: ADK Live is Gemini-only, and Q-01 owns the voice provider boundary.
+- A multi-provider `ModelProvider`: ADK Live is Gemini-only, and D-33 owns the voice provider boundary (Q-01 is dropped).
 - `NEEDS_AUTHENTICATION`: no tool needs sign-in yet.
 
 Each can be filed later.

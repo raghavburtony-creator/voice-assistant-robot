@@ -482,7 +482,7 @@ During a conversation, the panel has **Share screen** (in browsers with `getDisp
 - **The camera.** Its notice says "Everything in view is sent." and nothing is masked: a camera frame can't be filtered. While it runs, the panel says "Camera on" with **Turn camera off**. It has the same limits and stop paths as the screen. No microphone audio comes with it; the voice keeps its own consent.
 - **When it stops.** At Stop sharing (or Turn camera off), at the end of the conversation (the time limit too), when the tab is hidden, at the browser's own Stop sharing, or when the panel closes. It never restarts by itself.
 
-The rules are core (`capture.ts`: `captureStop`, `frameDue`, `frameSize`, `maskBoxes`); the capture is shell (`useScreenShare.ts`, `ScreenShare.tsx`). `<otto-mascot>` doesn't capture. In the lab, "What the server has of a share" shows the source and a frame count, never the pictures. Whether the live endpoint accepts these frames is unverified until Q-01 is answered.
+The rules are core (`capture.ts`: `captureStop`, `frameDue`, `frameSize`, `maskBoxes`); the capture is shell (`useScreenShare.ts`, `ScreenShare.tsx`). `<otto-mascot>` doesn't capture. In the lab, "What the server has of a share" shows the source and a frame count, never the pictures. Whether the live endpoint accepts these frames is unverified, and Q-01 is dropped, so no check is planned.
 
 ### Hand gesture navigation
 
@@ -573,7 +573,7 @@ const { ref, otto, ready } = useOtto()
 
 The bridge also ends the visitor's turn itself: a Web Audio RMS meter on the microphone (`vad` option, defaults and notes under `VAD` in `otto.config.ts`) follows the room's noise floor (an adaptive floor with hysteresis: `enterRatio`, `exitRatio`, `speechThreshold` as the minimum in a silent room), confirms speech after `speechOnsetMs` above the enter line, ends the turn after `silenceTimeoutMs` below the exit line (it stops the mic, sends `mic_off` to the proxy or `audioStreamEnd` to Gemini Live, and Otto starts thinking), cancels back to idle after `noSpeechTimeoutMs` with no speech, and cuts any turn at `maxTurnDurationMs`. The meter is muted while Otto is audible (D-05), and it runs on a timer so a background tab still ends the turn. `vad: false` leaves turn-taking to the server. The noise floor carries over to the detector that reopens the mic after each reply. `onDiagnostic` reports speech start and end, turn complete and, in the main panel (`useVoiceAssistant`, which gates its open mic with the same rules), interruptions accepted or rejected with the reason: levels, durations and reasons only, never audio. The lab has a meter and a simulated cutoff.
 
-The Live protocol details (the endpoint, the model id, message field names, audio formats) are marked `[verify]` in `web/src/otto/gemini/transports.ts`, and haven't been checked against a real endpoint yet (Q-01).
+The Live protocol details (the endpoint, the model id, message field names, audio formats) are marked `[verify]` in `web/src/otto/gemini/transports.ts`, and haven't been checked against a real endpoint. The direct `type: 'live'` transport is experimental and unsupported; Q-01 is dropped, so no check is planned (D-33).
 
 **Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is one WebGL 2 shader. Before publishing, give `web/package.json` a public name and remove `private`.
 
