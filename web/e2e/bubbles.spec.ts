@@ -16,7 +16,9 @@ test('site offline replay bubbles', async ({ page, errors }) => {
   // The page settles into place a moment after load (reveals, smooth scroll); wait for the scroll position to rest.
   let last = -1
   await expect(async () => { const y = await page.evaluate(() => scrollY); const rest = y === last; last = y; await page.waitForTimeout(700); expect(rest).toBe(true) }).toPass()
-  await expect(chat).toHaveScreenshot('site-chat.png', { ...shot, mask: [page.locator('canvas')] })
+  // The walking Otto stands wherever the scroll left him; this snapshot is about the bubbles, so he is taken out of it.
+  await page.addStyleTag({ content: '.otto-stage { visibility: hidden !important }' })
+  await expect(chat).toHaveScreenshot('site-chat.png', shot)
 })
 
 async function exchange(page: Page, theme: 'light' | 'dark') {
