@@ -440,7 +440,7 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
   expect(await page.evaluate(() => (window as Window & { __arStats: { requests: number; mode: string; requiredFeatures: string[] } }).__arStats))
     .toMatchObject({ requests: 1, mode: 'immersive-ar', requiredFeatures: ['dom-overlay'] })
 
-  await page.getByRole('button', { name: 'Exit AR' }).click()
+  await page.locator('.otto-ar-overlay__exit').click()
   await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()
   expect(await page.evaluate(() => (window as Window & { __arStats: { ended: number } }).__arStats.ended)).toBe(1)
 })
