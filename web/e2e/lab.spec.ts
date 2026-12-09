@@ -208,3 +208,46 @@ test('the microphone check reports which processing the browser applied and the 
   await expect(result).toContainText(/level over \d+ frames: average [\d.]+, peak [\d.]+/, { timeout: 8000 })
   await expect(result).not.toContainText('No signal')
 })
+
+
+test('phone AR keeps the 2D Otto experience when WebXR immersive AR is unavailable', async ({ page }) => {
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await expect(panel.getByRole('heading', { name: 'Phone AR' })).toBeVisible()
+  await expect(panel).toContainText('requires a compatible Android phone and browser with WebXR immersive AR')
+  await expect(panel).toContainText('iPhones keep the regular 2D Otto experience')
+})
+
+test('Android WebXR permission denial reports an error and leaves the voice panel usable', async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: string[] = []
+    Object.defineProperty(window, '__xrRequests', { value: calls, configurable: true })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
+    })
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async (mode: string) => {
+          calls.push(mode)
+          throw new DOMException('Camera permission denied', 'NotAllowedError')
+        },
+      },
+    })
+  })
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  const arButton = panel.getByRole('button', { name: 'View Otto in AR' })
+  await expect(arButton).toBeVisible()
+  await arButton.click()
+  await expect(panel).toContainText('AR permission was not granted')
+  await expect(panel.getByRole('button', { name: 'Try AR again' })).toBeVisible()
+  await expect(panel.getByRole('textbox', { name: 'Type a question instead' })).toBeVisible()
+  expect(await page.evaluate(() => (window as Window & { __xrRequests?: string[] }).__xrRequests)).toEqual(['immersive-ar'])
+})
