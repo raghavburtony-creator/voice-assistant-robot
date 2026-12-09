@@ -282,14 +282,21 @@ export function usePhoneAR(): PhoneARControls {
     return () => { live = false }
   }, [])
 
-  const captureRobotFrame = useCallback((source: HTMLCanvasElement) => {
-    if (!captureEnabledRef.current || source.width <= 0 || source.height <= 0) return
+  const ensureSnapshot = useCallback(() => {
     let snapshot = snapshotRef.current
     if (!snapshot) {
       snapshot = document.createElement('canvas')
+      snapshot.width = 1
+      snapshot.height = 1
       snapshotRef.current = snapshot
       snapshotContextRef.current = snapshot.getContext('2d', { alpha: true })
     }
+    return snapshot
+  }, [])
+
+  const captureRobotFrame = useCallback((source: HTMLCanvasElement) => {
+    if (!captureEnabledRef.current || source.width <= 0 || source.height <= 0) return
+    const snapshot = ensureSnapshot()
     const width = Math.min(1024, source.width)
     const height = Math.max(1, Math.round(source.height * width / source.width))
     if (snapshot.width !== width || snapshot.height !== height) {
@@ -301,7 +308,7 @@ export function usePhoneAR(): PhoneARControls {
     context.clearRect(0, 0, width, height)
     context.drawImage(source, 0, 0, width, height)
     textureDirtyRef.current = true
-  }, [])
+  }, [ensureSnapshot])
 
   const exit = useCallback(() => {
     const session = sessionRef.current
@@ -352,6 +359,7 @@ export function usePhoneAR(): PhoneARControls {
     }
 
     cleanupRef.current = cleanup
+    ensureSnapshot()
     captureEnabledRef.current = true
     setCapturing(true)
     setError(null)
@@ -409,7 +417,7 @@ export function usePhoneAR(): PhoneARControls {
       const render: XRFrameCallback = (_time, frame) => {
         if (generationRef.current !== attempt || cleaned || !session || !renderer) return
         try {
-          const snapshot = snapshotRef.current ?? document.createElement('canvas')
+          const snapshot = ensureSnapshot()
           renderer.draw(frame, viewerSpace, layer, snapshot, textureDirtyRef.current)
           textureDirtyRef.current = false
           frameId = session.requestAnimationFrame(render)
@@ -425,7 +433,7 @@ export function usePhoneAR(): PhoneARControls {
       cleanup('error', message)
       if (session) void session.end().catch(() => {})
     }
-  }, [supported, updatePhase])
+  }, [ensureSnapshot, supported, updatePhase])
 
   useEffect(() => () => {
     const session = sessionRef.current
