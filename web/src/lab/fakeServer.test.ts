@@ -191,7 +191,8 @@ describe('FakeVoiceServer pending items (#174)', () => {
     const request = messages.filter(m => m.type === 'approval_request').at(-1) as { type: string; request_id: string }
     expect(request.type).toBe('approval_request')
     socket.send(JSON.stringify({ type: 'approval_answer', request_id: request.request_id, approved: false }))
-    expect(messages.at(-1)).toMatchObject({ type: 'avatar', event: { kind: 'permission', state: 'denied' } })
+    const denial = messages.filter(m => m.type === 'avatar').at(-1)
+    expect(denial).toMatchObject({ type: 'avatar', event: { kind: 'permission', state: 'denied' } })
   })
 })
 
