@@ -243,7 +243,7 @@ describe('lab outbox reconnect (OUT-01)', () => {
 
 
 describe('lab context stewardship and handoff (CTX-01)', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => { vi.useRealTimers(); localStorage.clear() })
 
   it('requires durable-work opt-in, saves a visitor note and consumes it only once on the next session', async () => {
     vi.useFakeTimers()

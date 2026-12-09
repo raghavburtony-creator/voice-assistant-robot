@@ -993,6 +993,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const ws = socket.current
     if (ws?.readyState !== WebSocket.OPEN || typeof enabled !== 'boolean') return false
     ws.send(JSON.stringify(workSettingsMessage(enabled)))
+    if (!enabled) {
+      setHandoffResult(null)
+      setHandoffSaving(false)
+    }
     return true
   }, [])
 
