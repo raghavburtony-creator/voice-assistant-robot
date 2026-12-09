@@ -131,6 +131,7 @@ export class FakeVoiceServer {
   private workingTasks = new Set<string>()
   private pausedTasks = new Set<string>()
   private workEnabled = false
+  private handoffNote: { note: string; expiresAt: number } | null = null
   /** Completed result cards waiting for a browser acknowledgement, retained across fake-socket reconnects. */
   private outbox: { id: string; card: { title: string; body: string } }[] = []
   private outboxCounter = 0
@@ -200,6 +201,14 @@ export class FakeVoiceServer {
     for (const item of this.outbox) this.send({ type: 'outbox_event', id: item.id, card: item.card })
   }
 
+  contextUsage(level: 'warning' | 'critical' = 'warning') {
+    if (!this.connected) return false
+    const percent = level === 'critical' ? 95 : 80
+    const window_tokens = 131_072
+    this.send({ type: 'context_usage', used_tokens: Math.ceil(window_tokens * percent / 100), window_tokens, percent, level })
+    return true
+  }
+
   /** Like the server: the token must match, the answer must fit the reason, and one answer resumes the task. */
   private answerPending(message: { id?: unknown; token?: unknown; answer?: unknown }) {
     const item = this.pending
@@ -234,10 +243,22 @@ export class FakeVoiceServer {
     const message = JSON.parse(data) as {
       type: string; text?: string; key?: string; data?: unknown; source?: unknown; generation?: unknown;
       proposal?: unknown; request_id?: unknown; accepted?: unknown; id?: unknown;
-      enabled?: unknown; record_id?: unknown; all?: unknown; approved?: unknown; token?: unknown; answer?: unknown;
+      enabled?: unknown; record_id?: unknown; all?: unknown; approved?: unknown; token?: unknown; answer?: unknown; note?: unknown;
     }
     if (message.type === 'outbox_ack') {
       if (typeof message.id === 'string') this.outbox = this.outbox.filter(item => item.id !== message.id)
+      return
+    }
+    if (message.type === 'handoff_save') {
+      if (!this.workEnabled) {
+        this.send({ type: 'handoff_result', status: 'unavailable', redacted: false })
+      } else if (typeof message.note !== 'string' || !message.note.trim() || message.note.trim().length > 600) {
+        this.send({ type: 'handoff_result', status: 'invalid', redacted: false })
+      } else {
+        const expiresAt = Date.now() + 24 * 60 * 60 * 1000
+        this.handoffNote = { note: message.note.trim(), expiresAt }
+        this.send({ type: 'handoff_result', status: 'saved', redacted: false, expires_at: Math.floor(expiresAt / 1000) })
+      }
       return
     }
     if (message.type === 'memory_consent') {
@@ -302,7 +323,7 @@ export class FakeVoiceServer {
     }
     if (message.type === 'work_settings') {
       if (typeof message.enabled === 'boolean') this.workEnabled = message.enabled
-      if (!this.workEnabled) this.outbox = []
+      if (!this.workEnabled) { this.outbox = []; this.handoffNote = null }
       this.send({ type: 'work_state', available: true, enabled: this.workEnabled })
       this.send({ type: 'task_list', items: this.taskListItems() })
       this.log(`background work kept: ${this.workEnabled}`)
@@ -372,7 +393,18 @@ export class FakeVoiceServer {
         }
       }
     }
-    if (message.type === 'start') this.later(() => { this.connected = true; this.send({ type: 'ready', limitSeconds: 600 }); this.replayOutbox() }, 500)
+    if (message.type === 'start') this.later(() => {
+      this.connected = true
+      this.send({ type: 'ready', limitSeconds: 600 })
+      this.replayOutbox()
+      if (this.handoffNote) {
+        const saved = this.handoffNote
+        this.handoffNote = null
+        if (saved.expiresAt > Date.now()) {
+          this.send({ type: 'action', action: 'card', card: { title: 'Your saved handoff note', body: saved.note } })
+        }
+      }
+    }, 500)
     else if (message.type === 'text') {
       // A new message while Otto is mid-sentence ends that turn: Gemini reports it as `interrupted` ([verify], Q-01).
       // It takes a round trip to say so, so the page cuts Otto off on its own first.

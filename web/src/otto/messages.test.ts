@@ -249,3 +249,21 @@ describe('durable result outbox events', () => {
     expect(toAssistantCard({ title: '', body: 'missing title' })).toBeNull()
   })
 })
+
+
+describe('context stewardship and handoff messages', () => {
+  it('accepts bounded context usage and explicit handoff save results only', () => {
+    expect(parseServerMessage(JSON.stringify({
+      type: 'context_usage', used_tokens: 104858, window_tokens: 131072, percent: 80, level: 'warning',
+    }))).toMatchObject({ type: 'context_usage', percent: 80, level: 'warning' })
+    expect(parseServerMessage(JSON.stringify({
+      type: 'context_usage', used_tokens: -1, window_tokens: 131072, percent: 80, level: 'warning',
+    }))).toBeNull()
+    expect(parseServerMessage(JSON.stringify({
+      type: 'handoff_result', status: 'saved', redacted: true, expires_at: 1_800_000_000,
+    }))).toMatchObject({ type: 'handoff_result', status: 'saved', redacted: true })
+    expect(parseServerMessage(JSON.stringify({
+      type: 'handoff_result', status: 'unknown', redacted: false,
+    }))).toBeNull()
+  })
+})

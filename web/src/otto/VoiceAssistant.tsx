@@ -130,9 +130,11 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, clearContinuity,
     memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
     setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
-    pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled, setWorkEnabled,
+    pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled,
+    contextUsage, handoffResult, handoffSaving, saveHandoff,
   } = assistant
   const [draft, setDraft] = useState('')
+  const [handoffDraft, setHandoffDraft] = useState('')
   // A card shows "Expired" once its time has passed, so the clock is read while there is a card (every 5 s is enough).
   const [now, setNow] = useState(() => Date.now() / 1000)
   const hasPending = pendingCards.length > 0
@@ -334,6 +336,40 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
           ? 'Background searches and their one-line results are kept on the server for 30 days, so they can finish after you leave. Turn this off to delete them.'
           : 'Off: background work ends when this conversation does and nothing is kept.'}
       </p>
+    </section>}
+
+    {active && workAvailable && <section className="voice-assistant__work" aria-label="Conversation continuity">
+      {contextUsage && <p className="voice-assistant__memory-status" role={contextUsage.level === 'critical' ? 'alert' : 'status'}>
+        {contextUsage.level === 'critical'
+          ? `Conversation context is nearly full (${contextUsage.percent}%). Start a new session soon to keep talking.`
+          : `Conversation context is getting full (${contextUsage.percent}%). Otto is compressing older context automatically.`}
+      </p>}
+      {workEnabled
+        ? <>
+            <h3>Continue in another session</h3>
+            <p className="voice-assistant__why">Write a short note for your next session. Otto will use it once, within 24 hours. It is separate from Memory and is never created automatically.</p>
+            <label htmlFor="voice-handoff-note">Your note for next time</label>
+            <textarea
+              id="voice-handoff-note"
+              rows={3}
+              maxLength={600}
+              value={handoffDraft}
+              onChange={event => setHandoffDraft(event.target.value)}
+              aria-describedby="voice-handoff-help"
+            />
+            <p id="voice-handoff-help" className="voice-assistant__why">Up to 600 characters. Saving replaces any earlier unsent note.</p>
+            <Button variant="tonal" disabled={!handoffDraft.trim() || handoffSaving} onClick={() => {
+              if (saveHandoff(handoffDraft)) setHandoffDraft('')
+            }}>{handoffSaving ? 'Saving note…' : 'Save note for next session'}</Button>
+            {handoffResult && <p className="voice-assistant__memory-status" role="status">
+              {handoffResult.status === 'saved'
+                ? `Your note is saved for one use within 24 hours.${handoffResult.redacted ? ' Sensitive patterns were removed before saving.' : ''}`
+                : handoffResult.status === 'unavailable' ? 'Turn on background work to save a handoff note.'
+                  : handoffResult.status === 'invalid' ? 'Enter a note of 1–600 characters.'
+                    : 'The note could not be saved. Please try again.'}
+            </p>}
+          </>
+        : <p className="voice-assistant__why">Turn on “Keep my background work between visits” to save a note for your next session. Nothing is saved automatically.</p>}
     </section>}
 
     {active && <section className="voice-assistant__memory-panel" aria-labelledby="voice-memory-title">

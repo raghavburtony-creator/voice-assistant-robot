@@ -43,6 +43,19 @@ const messageSchema = z.discriminatedUnion('type', [
     expires_at: z.number().int().nonnegative(),
   }),
   z.object({ type: z.literal('work_state'), available: z.boolean(), enabled: z.boolean() }),
+  z.object({
+    type: z.literal('context_usage'),
+    used_tokens: z.number().int().positive(),
+    window_tokens: z.number().int().positive(),
+    percent: z.number().int().min(0).max(100),
+    level: z.enum(['warning', 'critical']),
+  }),
+  z.object({
+    type: z.literal('handoff_result'),
+    status: z.enum(['saved', 'unavailable', 'invalid', 'failed']),
+    redacted: z.boolean(),
+    expires_at: z.number().int().nonnegative().optional(),
+  }),
   // A checked task result, delivered at least once until the browser acknowledges its stable id (D-36).
   z.object({ type: z.literal('outbox_event'), id: z.string().regex(/^o-[0-9a-f]{32}$/), card: z.unknown() }),
   // The items are checked one by one in `toTaskListItems`, so one bad item drops itself and not the whole list.
@@ -73,6 +86,8 @@ const messageSchema = z.discriminatedUnion('type', [
 ])
 
 export type ServerMessage = z.infer<typeof messageSchema>
+export type ContextUsage = Extract<ServerMessage, { type: 'context_usage' }>
+export type HandoffResult = Extract<ServerMessage, { type: 'handoff_result' }>
 
 export const TASK_STATES = ['created', 'queued', 'running', 'waiting', 'verifying', 'paused', 'interrupted', 'needs_you', 'completed', 'failed', 'cancelled'] as const
 export type TaskState = typeof TASK_STATES[number]

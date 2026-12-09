@@ -240,3 +240,66 @@ describe('lab outbox reconnect (OUT-01)', () => {
   })
 })
 
+
+
+describe('lab context stewardship and handoff (CTX-01)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('requires durable-work opt-in, saves a visitor note and consumes it only once on the next session', async () => {
+    vi.useFakeTimers()
+    const server = new FakeVoiceServer()
+    const received: Record<string, unknown>[] = []
+    let socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => {
+      if (typeof event.data === 'string') received.push(JSON.parse(event.data) as Record<string, unknown>)
+    }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+
+    socket.send(JSON.stringify({ type: 'handoff_save', note: 'This note should not be saved yet.' }))
+    expect(received.at(-1)).toMatchObject({ type: 'handoff_result', status: 'unavailable' })
+
+    socket.send(JSON.stringify({ type: 'work_settings', enabled: true }))
+    socket.send(JSON.stringify({ type: 'handoff_save', note: 'Next time, review the open setup question.' }))
+    expect(received.at(-1)).toMatchObject({ type: 'handoff_result', status: 'saved' })
+
+    socket.close()
+    received.length = 0
+    socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data) as Record<string, unknown>) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(received.some(m => m.type === 'action' && m.action === 'card'
+      && (m.card as { body?: string })?.body === 'Next time, review the open setup question.')).toBe(true)
+
+    socket.close()
+    received.length = 0
+    socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data) as Record<string, unknown>) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(received.some(m => m.type === 'action' && m.action === 'card'
+      && (m.card as { body?: string })?.body === 'Next time, review the open setup question.')).toBe(false)
+    server.dispose()
+  })
+
+  it('shows context pressure at 80% and 95%', async () => {
+    vi.useFakeTimers()
+    const server = new FakeVoiceServer()
+    const received: Record<string, unknown>[] = []
+    const socket = server.createSocket('ws://localhost/api/v1/voice/live')
+    socket.onmessage = event => { if (typeof event.data === 'string') received.push(JSON.parse(event.data) as Record<string, unknown>) }
+    await vi.advanceTimersByTimeAsync(300)
+    socket.send(JSON.stringify({ type: 'start' }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(server.contextUsage('warning')).toBe(true)
+    expect(received.at(-1)).toMatchObject({ type: 'context_usage', percent: 80, level: 'warning' })
+    expect(server.contextUsage('critical')).toBe(true)
+    expect(received.at(-1)).toMatchObject({ type: 'context_usage', percent: 95, level: 'critical' })
+    socket.close()
+    server.dispose()
+  })
+})
