@@ -444,6 +444,14 @@ export function usePhoneAR(): PhoneARControls {
   const start = useCallback(async (mode: PhoneARPlacementMode = 'floating') => {
     if (phaseRef.current === 'starting' || phaseRef.current === 'active') return
     if (supported !== true) return
+    const nav = navigator as XRNavigator
+    const xr = nav.xr
+    const overlayRoot = overlayRootRef.current
+    if (!xr || !overlayRoot) {
+      updatePhase('error')
+      setError('The AR interface is not available. Otto is still available in 2D.')
+      return
+    }
     placementModeRef.current = mode
     setPlacementMode(mode)
     placedRef.current = false
@@ -457,14 +465,6 @@ export function usePhoneAR(): PhoneARControls {
       : mode === 'surface'
         ? 'Move your phone slowly to find a surface. The reticle appears when a hit is detected.'
         : 'Aim at the real-world target you choose. Otto will attach only to the pose you confirm.')
-    const nav = navigator as XRNavigator
-    const xr = nav.xr
-    const overlayRoot = overlayRootRef.current
-    if (!xr || !overlayRoot) {
-      updatePhase('error')
-      setError('The AR interface is not available. Otto is still available in 2D.')
-      return
-    }
 
     const attempt = generationRef.current + 1
     generationRef.current = attempt
@@ -573,7 +573,7 @@ export function usePhoneAR(): PhoneARControls {
           if (!supportsPhoneARHitTest(session)) throw new Error('This browser does not expose WebXR hit testing.')
           localSpace = await session.requestReferenceSpace('local')
           if (generationRef.current !== attempt) {
-            await session.end()
+            await session.end().catch(() => {})
             cleanup('idle')
             return
           }
@@ -583,13 +583,16 @@ export function usePhoneAR(): PhoneARControls {
           }
           if (generationRef.current !== attempt) {
             hitTestSource.cancel()
-            await session.end()
+            await session.end().catch(() => {})
             cleanup('idle')
             return
           }
           localSpaceRef.current = localSpace
           hitTestSourceRef.current = hitTestSource
         } catch {
+          // The session may have ended while setup was pending: cleanup has already run, so do not
+          // build a renderer or report 'active' for a dead session.
+          if (cleaned || generationRef.current !== attempt) return
           placementModeRef.current = 'floating'
           setPlacementMode('floating')
           setPlacementNotice('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
@@ -627,7 +630,7 @@ export function usePhoneAR(): PhoneARControls {
                         try { nextAnchor.delete?.() } catch { /* the session is already gone */ }
                         return
                       }
-                      anchorRef.current?.delete?.()
+                      try { anchorRef.current?.delete?.() } catch { /* the previous anchor is already gone */ }
                       anchorRef.current = nextAnchor
                       setPlacementNotice(mode === 'surface'
                         ? 'Otto is anchored to the surface you selected.'

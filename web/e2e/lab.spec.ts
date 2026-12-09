@@ -434,7 +434,7 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
   await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
   const panel = page.getByRole('region', { name: 'Voice guide' })
   await panel.getByRole('button', { name: 'View Otto in AR' }).click()
-  await expect(panel).toContainText('Otto is in AR. Move your phone to look around him.')
+  await expect(panel).toContainText('Otto is floating in front of you. Move your phone to look around him.')
   await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
   await expect.poll(() => page.evaluate(() => (window as Window & { __arStats: { arDraws: number } }).__arStats.arDraws)).toBeGreaterThan(0)
   expect(await page.evaluate(() => (window as Window & { __arStats: { requests: number; mode: string; requiredFeatures: string[] } }).__arStats))

@@ -81,8 +81,8 @@ describe('layers', () => {
     const source = stripComments(SRC['otto/robot/usePhoneAR.ts'])
     expect(source).toContain('requestHitTestSource')
     expect(source).toContain('createAnchor')
-    expect(source).not.toMatch(/\\b(fetch|XMLHttpRequest|WebSocket)\\b/)
-    expect(source).not.toMatch(/\\b(sendText|sendCapture|sendFrame)\\b/)
+    expect(source).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/)
+    expect(source).not.toMatch(/\b(sendText|sendCapture|sendFrame)\b/)
   })
 
   it('the kit never imports the host app', () => {
