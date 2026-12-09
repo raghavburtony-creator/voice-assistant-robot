@@ -39,7 +39,7 @@ from app.voice.work_db import bind_work_session, unbind_work_session
 from app.voice.privacy import redact_text
 from app.voice.pending import PendingStore
 from app.voice.outbox import OutboxStore
-from app.voice.handoff import HandoffStore, MAX_HANDOFF_CHARS
+from app.voice.handoff import HandoffStore, MAX_HANDOFF_SELECTIONS
 from app.voice.context_steward import ContextSteward, COMPRESSION_TRIGGER_TOKENS, COMPRESSION_TARGET_TOKENS
 from app.voice.task_store import SQLiteTaskStore
 from app.voice.tasks import TERMINAL as TASK_TERMINAL, OwnerTasks, TaskEngine, TaskEvent, background_task_status, task_list_items
@@ -425,12 +425,12 @@ class Bridge:
         # Durable work (D-35) is on when the owner has switched it on (a consent row) or the trusted proxy opted in. Then the
         # tasks belong to the owner, not the session, and survive it. Otherwise they are the session's, in memory.
         self.work_key = self._work_key_on_attach()
-        self.handoff_note: str | None = None
+        self.handoff_selection: dict[str, list[str]] | None = None
         if self.work_key is not None and handoff_store is not None:
             try:
-                self.handoff_note = handoff_store.consume(self.work_key)
+                self.handoff_selection = handoff_store.consume(self.work_key)
             except sqlite3.Error as exc:
-                logger.warning("Handoff note could not be consumed: %s", type(exc).__name__)
+                logger.warning("Handoff selection could not be consumed: %s", type(exc).__name__)
         self.context_steward = ContextSteward()
         self._outbox_replay = True
         self._outbox_cursor = 0
@@ -524,6 +524,31 @@ class Bridge:
         self.out.control({"type": "work_state", "available": self.engine.has_store, "enabled": self.work_key is not None})
         if self.work_key is not None:
             self._send_task_list()
+            self._send_handoff_options()
+        else:
+            self.out.control({"type": "handoff_options", "tasks": [], "decisions": []})
+
+    def _send_handoff_options(self) -> None:
+        """Send current owner-scoped task/approval labels for visitor selection; never results or arguments."""
+        if self.work_key is None:
+            self.out.control({"type": "handoff_options", "tasks": [], "decisions": []})
+            return
+        tasks = [
+            {"id": item.id, "title": item.title[:80], "state": item.state}
+            for item in self.tasks.snapshots()
+            if item.owner == self.work_key and item.state not in TASK_TERMINAL
+        ][:MAX_HANDOFF_SELECTIONS]
+        decisions = []
+        center = approvals.durable
+        if center is not None:
+            try:
+                decisions = [
+                    {"id": item.request_id, "tool_label": item.tool[:80], "risk": item.risk}
+                    for item in center.open_for(owner_key=self.work_key)[:MAX_HANDOFF_SELECTIONS]
+                ]
+            except sqlite3.Error as exc:
+                logger.warning("Handoff decision options unavailable: %s", type(exc).__name__)
+        self.out.control({"type": "handoff_options", "tasks": tasks, "decisions": decisions})
 
     def _send_pending(self, *, force: bool = False) -> None:
         """Sends the visitor's pending items (a full snapshot) when they have changed since the last send, or always with
@@ -978,6 +1003,8 @@ class Bridge:
         free-text field, so it is quoted and labelled untrusted, and today every title is a literal in server code."""
         self.live.state["background_tasks"] = background_task_status(self.tasks.snapshots())
         self._send_pending()
+        if self.work_key is not None:
+            self._send_handoff_options()
         if event.state in TASK_TERMINAL:
             self._task_card(event)
         if event.state in TASK_TERMINAL and event.started:
@@ -1058,6 +1085,7 @@ class Bridge:
             return
         if status in ("approved", "denied"):
             self.avatar({"kind": "permission", "id": request_id, "state": "granted" if status == "approved" else "denied"})
+            self._send_handoff_options()
 
     def _send_approval_request(self, request: object) -> None:
         """Forwards a tool's approval request to the page, only if it is a real, open row of this session."""
@@ -1075,8 +1103,90 @@ class Bridge:
             return
         self.out.control({"type": "approval_request", "request_id": row.request_id, "tool_label": label[:80], "risk": row.risk, "expires_at": row.expires_at})
         self.avatar({"kind": "permission", "id": row.request_id, "state": "asking", "topic": label})
+        self._send_handoff_options()
 
     def save_handoff(self, event: object) -> None:
+        """Save only visitor-selected durable task/decision ids; no free-form text or result payloads."""
+        task_ids = event.get("task_ids") if isinstance(event, dict) else None
+        decision_ids = event.get("decision_ids") if isinstance(event, dict) else None
+        if self.work_key is None or handoff_store is None:
+            self.out.control({"type": "handoff_result", "status": "unavailable", "redacted": False})
+            return
+        if (not isinstance(task_ids, list) or not isinstance(decision_ids, list)
+                or len(task_ids) > MAX_HANDOFF_SELECTIONS or len(decision_ids) > MAX_HANDOFF_SELECTIONS):
+            self.out.control({"type": "handoff_result", "status": "invalid", "redacted": False})
+            return
+        current_tasks = {
+            item.id for item in self.tasks.snapshots()
+            if item.owner == self.work_key and item.state not in TASK_TERMINAL
+        }
+        center = approvals.durable
+        current_decisions = set()
+        if center is not None:
+            try:
+                current_decisions = {item.request_id for item in center.open_for(owner_key=self.work_key)}
+            except sqlite3.Error as exc:
+                logger.warning("Handoff decision validation unavailable: %s", type(exc).__name__)
+        if (any(not isinstance(item, str) for item in task_ids + decision_ids)
+                or len(set(task_ids)) != len(task_ids) or len(set(decision_ids)) != len(decision_ids)
+                or (not task_ids and not decision_ids)
+                or not set(task_ids).issubset(current_tasks)
+                or not set(decision_ids).issubset(current_decisions)):
+            self.out.control({"type": "handoff_result", "status": "invalid", "redacted": False})
+            return
+        try:
+            expires_at = handoff_store.save(self.work_key, task_ids, decision_ids)
+        except sqlite3.Error as exc:
+            logger.warning("Handoff selection save failed: %s", type(exc).__name__)
+            expires_at = None
+        if expires_at is None:
+            self.out.control({"type": "handoff_result", "status": "failed", "redacted": False})
+        else:
+            self.out.control({
+                "type": "handoff_result", "status": "saved", "redacted": False, "expires_at": expires_at,
+                "task_count": len(task_ids), "decision_count": len(decision_ids),
+            })
+
+    async def seed_handoff(self) -> None:
+        """Seed with owner-validated IDs and closed status only; never carry results or approvals."""
+        selection, self.handoff_selection = self.handoff_selection, None
+        if not selection or self.work_key is None:
+            return
+        task_ids = set(selection["task_ids"])
+        decision_ids = set(selection["decision_ids"])
+        task_rows = [
+            {"id": item.id, "state": item.state}
+            for item in self.tasks.snapshots()
+            if item.owner == self.work_key and item.id in task_ids and item.state not in TASK_TERMINAL
+        ]
+        center = approvals.durable
+        decision_rows = []
+        if center is not None:
+            try:
+                decision_rows = [
+                    {"id": item.request_id, "state": "pending"}
+                    for item in center.open_for(owner_key=self.work_key) if item.request_id in decision_ids
+                ]
+            except sqlite3.Error as exc:
+                logger.warning("Handoff decision lookup failed: %s", type(exc).__name__)
+        if not task_rows and not decision_rows:
+            return
+        summary = {"tasks": task_rows, "decisions": decision_rows}
+        from app.voice.tools import checked_card
+
+        lines = [f"Task {item['id']} is {item['state']}." for item in task_rows]
+        lines.extend(f"Decision {item['id']} is still pending." for item in decision_rows)
+        card = checked_card("Your saved session handoff", " ".join(lines))
+        if card is not None:
+            self.out.control({"type": "action", "action": "card", "card": card})
+        await self.live.send_text(
+            "The visitor explicitly selected these existing task and pending-decision identifiers to carry into this "
+            "session. This is a read-only status reference, not permission, approval, a request to execute, or a verified "
+            "fact. Do not resume tasks or decide approvals automatically. Ask the visitor what they want to do next. "
+            "The selection contains identifiers and closed status only, no tool results or arguments: "
+            + json.dumps(summary, ensure_ascii=True)
+        )
+
         """Persist only text the visitor explicitly saves; this is not memory and never stores automatic summaries."""
         note = event.get("note") if isinstance(event, dict) else None
         if self.work_key is None or handoff_store is None:

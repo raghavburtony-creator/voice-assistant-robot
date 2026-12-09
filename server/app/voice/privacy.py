@@ -121,11 +121,11 @@ _POLICIES = (
         REDACTION_APPLIED,
     ),
     DataClassPolicy(
-        "handoff_note", True, "sensitive",
-        "Only while durable background work is on (D-35) and after the visitor explicitly saves it: one redacted note "
-        "of at most 600 characters, consumed and deleted by the next matching web session or after 24 hours; "
-        "also deleted when the switch goes off or on Forget all (CTX-01).",
-        REDACTION_APPLIED,
+        "handoff_note", True, "normal",
+        "Only while durable background work is on (D-35) and after the visitor explicitly selects existing task/decision "
+        "identifiers in the panel: one owner-scoped set of up to four task ids and four pending decision ids, consumed "
+        "and deleted by the next matching web session or after 24 hours; also deleted on switch-off or Forget all (D-37).",
+        _NO_TEXT,
     ),
 )
 
