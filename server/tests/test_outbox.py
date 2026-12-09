@@ -63,6 +63,24 @@ def test_connected_retry_does_not_overtake_the_oldest_unacknowledged_event():
     db.close()
 
 
+def test_reconnect_replay_pages_in_insertion_order():
+    db = work_db.open_db(":memory:")
+    store = OutboxStore(db, clock=Clock())
+    ids = [
+        store.enqueue("owner-a", f"task-{number}", {"title": f"Task {number}", "body": f"Result {number}"})
+        for number in range(3)
+    ]
+    assert all(ids)
+
+    page_one = store.due("owner-a", force=True, limit=1)
+    page_two = store.due("owner-a", force=True, limit=1, after_seq=page_one[-1].seq)
+    page_three = store.due("owner-a", force=True, limit=1, after_seq=page_two[-1].seq)
+    page_four = store.due("owner-a", force=True, limit=1, after_seq=page_three[-1].seq)
+    assert [page[0].id for page in (page_one, page_two, page_three)] == ids
+    assert page_four == []
+    db.close()
+
+
 def test_reconnect_forces_replay_and_ack_is_owner_scoped():
     db = work_db.open_db(":memory:")
     store = OutboxStore(db, clock=Clock())

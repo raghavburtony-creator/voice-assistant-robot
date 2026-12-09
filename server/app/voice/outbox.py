@@ -43,7 +43,7 @@ class OutboxStore:
               expires_at INTEGER NOT NULL,
               UNIQUE(owner_key, task_id)
             );
-            CREATE INDEX IF NOT EXISTS outbox_delivery ON outbox(owner_key, next_attempt_at, seq);
+            CREATE INDEX IF NOT EXISTS outbox_owner_order ON outbox(owner_key, seq);
             """
         )
 
@@ -122,8 +122,11 @@ class OutboxStore:
                 try:
                     card = json.loads(payload)
                 except (TypeError, ValueError):
+                    self.db.execute("DELETE FROM outbox WHERE id = ?", (event_id,))
                     continue
-                if not isinstance(card, dict):
+                if not isinstance(card, dict) or self._payload(card) is None:
+                    # A damaged/obsolete payload must not block later ordered events for this owner.
+                    self.db.execute("DELETE FROM outbox WHERE id = ?", (event_id,))
                     continue
                 attempts += 1
                 delay = min(MAX_BACKOFF_SECONDS, 5 * (2 ** min(attempts - 1, 6)))
