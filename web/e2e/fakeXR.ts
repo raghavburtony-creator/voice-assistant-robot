@@ -1,0 +1,46 @@
+import type { Page } from '@playwright/test'
+
+/** An Android phone user agent: the phone AR slice is offered only on Android mobile browsers. */
+export const ANDROID_USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36'
+
+/** Make the page look like an Android phone. Call before `page.goto`. */
+export async function installAndroidUserAgent(page: Page): Promise<void> {
+  await page.addInitScript((userAgent: string) => {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent })
+  }, ANDROID_USER_AGENT)
+}
+
+/**
+ * The shared fake-WebXR plumbing: the Android user agent, a mock `XRWebGLLayer`, and `makeXRCompatible` on the AR
+ * render surface's WebGL2 context. The test still installs its own `navigator.xr` and session.
+ * With `observeDraws`, each AR draw calls `window.__onARDraw?.()`.
+ */
+export async function installFakeXRBasics(page: Page, options: { observeDraws?: boolean } = {}): Promise<void> {
+  await installAndroidUserAgent(page)
+  await page.addInitScript((observeDraws: boolean) => {
+    class MockXRWebGLLayer {
+      framebuffer = null
+      constructor(_session: unknown, _context: unknown, _options: unknown) {}
+      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
+    }
+    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
+    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      const context = originalGetContext.call(this, type, ...args)
+      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
+        if (observeDraws) {
+          const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
+          Object.defineProperty(context, 'drawArrays', {
+            value: (mode: number, first: number, count: number) => {
+              (window as Window & { __onARDraw?: () => void }).__onARDraw?.()
+              draw(mode, first, count)
+            },
+          })
+        }
+      }
+      return context
+    }
+  }, options.observeDraws ?? false)
+}

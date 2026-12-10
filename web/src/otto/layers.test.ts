@@ -30,6 +30,7 @@ const CORE = [
   'mouth.ts',
   'movement/stage.ts',
   'robot/gestures.ts',
+  'robot/phoneAR.ts',
   'robot/robot.ts',
   'runtimeId.ts',
   'soundCues.ts',
@@ -80,7 +81,7 @@ describe('layers', () => {
   })
 
   it('phone AR hit testing and anchor transforms stay inside the local browser adapter', () => {
-    const source = stripComments(SRC['otto/robot/usePhoneAR.ts'])
+    const source = stripComments(SRC['otto/robot/usePhoneAR.ts'] + SRC['otto/robot/phoneAR.ts'])
     expect(source).toContain('requestHitTestSource')
     expect(source).toContain('createAnchor')
     expect(source).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/)
@@ -88,7 +89,7 @@ describe('layers', () => {
   })
 
   it('phone AR hand input and touch controls stay local and add no camera fallback', () => {
-    for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
+    for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/phoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
       const source = stripComments(SRC[file])
       expect(source, file).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/)
       expect(source, file).not.toMatch(/\b(getUserMedia|getDisplayMedia|MediaPipe|HandLandmarker)\b/)

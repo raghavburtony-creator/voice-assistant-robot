@@ -1,4 +1,5 @@
 import { test, expect } from './helpers'
+import { installAndroidUserAgent, installFakeXRBasics } from './fakeXR'
 
 test('the lab loads with no console errors', async ({ page }) => {
   await page.goto('/lab.html')
@@ -211,12 +212,9 @@ test('the microphone check reports which processing the browser applied and the 
 
 
 test('an XR session ending during WebGL setup prevents later setup and releases the session', async ({ page }) => {
+  await installAndroidUserAgent(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, '__xrSetup', { value: { ended: 0, referenceSpaceRequested: 0 }, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     let endListener: ((event: Event) => void) | undefined
     const session = {
       addEventListener: (_type: string, listener: (event: Event) => void) => { endListener = listener },
@@ -263,12 +261,9 @@ test('an XR session ending during WebGL setup prevents later setup and releases 
 })
 
 test('pagehide exits phone AR even when the session request resolves late', async ({ page }) => {
+  await installAndroidUserAgent(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, '__xrEnded', { value: 0, writable: true, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
       value: {
@@ -314,15 +309,12 @@ test('phone AR keeps the 2D Otto experience when WebXR immersive AR is unavailab
 })
 
 test('Android WebXR permission denial reports an error and leaves the voice panel usable', async ({ page }) => {
+  await installAndroidUserAgent(page)
   await page.addInitScript(() => {
     const calls: string[] = []
     const options: unknown[] = []
     Object.defineProperty(window, '__xrRequests', { value: calls, configurable: true })
     Object.defineProperty(window, '__xrOptions', { value: options, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
       value: {
@@ -351,29 +343,12 @@ test('Android WebXR permission denial reports an error and leaves the voice pane
 
 
 test('a supported Android WebXR session presents the existing Otto canvas and exits on touch', async ({ page }) => {
+  await installFakeXRBasics(page, { observeDraws: true })
   await page.addInitScript(() => {
     const stats = { arDraws: 0, ended: 0, requests: 0, mode: '', requiredFeatures: [] as string[] }
     Object.defineProperty(window, '__arStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
+    Object.defineProperty(window, '__onARDraw', { value: () => { stats.arDraws += 1 }, configurable: true })
 
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-        const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
-        Object.defineProperty(context, 'drawArrays', {
-          value: (mode: number, first: number, count: number) => {
-            stats.arDraws += 1
-            draw(mode, first, count)
-          },
-        })
-      }
-      return context
-    }
 
     const matrix = new Float32Array([
       1, 0, 0, 0,
@@ -381,12 +356,6 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
       0, 0, 1, 0,
       0, 0, 0, 1,
     ])
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
 
     const listeners = new Set<(event: Event) => void>()
     let nextFrame = 0
@@ -447,13 +416,10 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
 
 
 test('phone AR places Otto on a visitor-confirmed hit-test pose, supports repositioning and returns to floating', async ({ page }) => {
+  await installFakeXRBasics(page)
   await page.addInitScript(() => {
     const stats = { requests: 0, requiredFeatures: [] as string[], optionalFeatures: [] as string[], hitTestRequests: 0, anchors: 0, anchorDeletes: 0, sourceCancels: 0, ended: 0 }
     Object.defineProperty(window, '__placementStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     const matrix = new Float32Array([
       1, 0, 0, 0,
       0, 1, 0, 0,
@@ -517,20 +483,6 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
           for (const listener of listeners) listener(new Event('end'))
         },
       }
-    }
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-      }
-      return context
     }
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
@@ -598,19 +550,10 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
 
 
 test('phone AR falls back to viewer-relative floating when hit testing is unavailable', async ({ page }) => {
+  await installFakeXRBasics(page)
   await page.addInitScript(() => {
     const stats = { optionalFeatures: [] as string[], ended: 0 }
     Object.defineProperty(window, '__placementFallbackStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
     const listeners = new Set<(event: Event) => void>()
     const session = {
       addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
@@ -623,14 +566,6 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
         stats.ended += 1
         for (const listener of listeners) listener(new Event('end'))
       },
-    }
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-      }
-      return context
     }
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
@@ -659,13 +594,10 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
 
 
 test('phone AR accepts a hand pinch only when hand tracking is granted, and touch keeps working', async ({ page }) => {
+  await installFakeXRBasics(page)
   await page.addInitScript(() => {
     const stats = { ended: 0, listenersLeft: 0 }
     Object.defineProperty(window, '__handStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
     const hit = { getPose: () => ({ transform: { matrix } }) }
     const frame = {
@@ -707,20 +639,6 @@ test('phone AR accepts a hand pinch only when hand tracking is granted, and touc
         emit('end')
         stats.listenersLeft = [...listeners.values()].reduce((n, set) => n + set.size, 0)
       },
-    }
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-      }
-      return context
     }
     Object.defineProperty(navigator, 'xr', {
       configurable: true,

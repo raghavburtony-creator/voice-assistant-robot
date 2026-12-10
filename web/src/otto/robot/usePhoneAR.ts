@@ -1,64 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  PHONE_AR_FLOATING_MODEL, disposePhoneARResources, isHandSelectEvent, isValidPhoneARPose, multiply4,
+  phoneARErrorMessage, phoneARHandInput, phoneARPlacementMatrix, phoneARSessionInit, supportsPhoneAR,
+  supportsPhoneARAnchors, supportsPhoneARHitTest,
+  type PhoneARHandInput, type PhoneARPhase, type PhoneARPlacementMode, type XRAnchorLike,
+  type XRFrameCallback, type XRFrameLike, type XRHitTestResultLike, type XRHitTestSourceLike,
+  type XRReferenceSpaceLike, type XRSessionCoreLike, type XRSessionInitLike, type XRSupportProbeLike, type XRWebGLLayerConstructor, type XRWebGLLayerLike,
+} from './phoneAR'
 
-type XRReferenceSpaceLike = object
-type XRTransformLike = { matrix: Float32Array }
-type XRPoseLike = { transform: XRTransformLike }
-type XRViewportLike = { x: number; y: number; width: number; height: number }
-type XRViewLike = { projectionMatrix: Float32Array; transform: { inverse: { matrix: Float32Array } } }
-type XRViewerPoseLike = { views: readonly XRViewLike[] }
-export type XRHitTestSourceLike = { cancel: () => void }
-export type XRAnchorLike = { anchorSpace: XRReferenceSpaceLike; delete?: () => void }
-export type XRHitTestResultLike = {
-  getPose(space: XRReferenceSpaceLike): XRPoseLike | null
-  createAnchor?: () => Promise<XRAnchorLike>
-}
-type XRFrameLike = {
-  getViewerPose(referenceSpace: XRReferenceSpaceLike): XRViewerPoseLike | null
-  getHitTestResults?: (source: XRHitTestSourceLike) => readonly XRHitTestResultLike[]
-  getPose?: (space: XRReferenceSpaceLike, baseSpace: XRReferenceSpaceLike) => XRPoseLike | null
-}
-type XRFrameCallback = (time: number, frame: XRFrameLike) => void
-export type XRInputSourceLike = { hand?: unknown }
-export type XRInputSourceEventLike = Event & { inputSource?: XRInputSourceLike }
+// The pure rules live in phoneAR.ts (core, D-13); re-exported so existing imports keep working.
+export * from './phoneAR'
 
-export type XRSessionLike = {
-  enabledFeatures?: ReadonlySet<string>
-  inputSources?: Iterable<XRInputSourceLike>
-  requestReferenceSpace(type: 'viewer' | 'local'): Promise<XRReferenceSpaceLike>
-  requestHitTestSource?: (options: { space: XRReferenceSpaceLike }) => Promise<XRHitTestSourceLike>
-  updateRenderState(state: { baseLayer: XRWebGLLayerLike }): void
+export type XRSessionLike = XRSessionCoreLike & {
   requestAnimationFrame(callback: XRFrameCallback): number
-  cancelAnimationFrame(handle: number): void
-  addEventListener(type: 'end' | 'select' | 'inputsourceschange', listener: (event: Event) => void): void
-  removeEventListener(type: 'end' | 'select' | 'inputsourceschange', listener: (event: Event) => void): void
-  end(): Promise<void>
 }
-export type XRSystemLike = {
-  isSessionSupported(mode: 'immersive-ar'): Promise<boolean>
-  requestSession(mode: 'immersive-ar', init: {
-    requiredFeatures: string[]
-    optionalFeatures?: string[]
-    domOverlay: { root: HTMLElement }
-  }): Promise<XRSessionLike>
+export type XRSystemLike = XRSupportProbeLike & {
+  requestSession(mode: 'immersive-ar', init: XRSessionInitLike): Promise<XRSessionLike>
 }
-type XRWebGLLayerLike = {
-  framebuffer: WebGLFramebuffer | null
-  getViewport(view: XRViewLike): XRViewportLike | null
-}
-type XRWebGLLayerConstructor = new (
-  session: XRSessionLike,
-  context: WebGL2RenderingContext,
-  options: { alpha: boolean; antialias: boolean; depth: boolean; stencil: boolean; framebufferScaleFactor: number },
-) => XRWebGLLayerLike
 type XRNavigator = Navigator & { xr?: XRSystemLike }
 type XRCompatibleContext = WebGL2RenderingContext & { makeXRCompatible?: () => Promise<void> }
 
-export type PhoneARPhase = 'idle' | 'starting' | 'active' | 'error'
-export type PhoneARPlacementMode = 'floating' | 'surface' | 'object'
-/** 'available' only while the runtime reports a hand input source; ordinary phones stay 'unavailable'. */
-export type PhoneARHandInput = 'unavailable' | 'available'
-export type PhoneARTouchActionId = 'place' | 'reposition' | 'floating' | 'exit'
-export type PhoneARTouchAction = { id: PhoneARTouchActionId; label: string; disabled: boolean }
 export type PhoneARControls = {
   supported: boolean | null
   phase: PhoneARPhase
@@ -79,95 +40,6 @@ export type PhoneARControls = {
   exit: () => void
 }
 
-export function isAndroidPhone(userAgent: string): boolean {
-  return /Android/i.test(userAgent) && /Mobile/i.test(userAgent)
-}
-
-export async function supportsPhoneAR(xr: XRSystemLike | undefined, userAgent: string): Promise<boolean> {
-  if (!xr || !isAndroidPhone(userAgent)) return false
-  try {
-    return await xr.isSessionSupported('immersive-ar')
-  } catch {
-    return false
-  }
-}
-
-export function phoneARErrorMessage(error: unknown): string {
-  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return 'AR permission was not granted. Allow camera and motion access for this site, then try again.'
-  }
-  if (name === 'NotSupportedError') {
-    return 'This Android browser could not start immersive AR. Otto is still available in 2D.'
-  }
-  if (name === 'InvalidStateError') {
-    return 'The AR session could not start because the browser is busy. Close other AR sessions and try again.'
-  }
-  return 'Otto could not start AR on this device. The regular 2D experience is still available.'
-}
-
-export function supportsPhoneARHitTest(session: Pick<XRSessionLike, 'requestHitTestSource'>): boolean {
-  return typeof session.requestHitTestSource === 'function'
-}
-
-export function supportsPhoneARAnchors(hit: Pick<XRHitTestResultLike, 'createAnchor'>): boolean {
-  return typeof hit.createAnchor === 'function'
-}
-
-/**
- * The in-session touch model. Touch is the complete interaction path: every action a hand gesture can trigger is also
- * a large button here, and Exit is always present. Floating mode has nothing to place or move, so only Exit shows.
- */
-export function phoneARTouchActions(
-  state: { mode: PhoneARPlacementMode; placed: boolean; hasHit: boolean },
-): PhoneARTouchAction[] {
-  const exit: PhoneARTouchAction = { id: 'exit', label: 'Exit AR', disabled: false }
-  if (state.mode === 'floating') return [exit]
-  const floating: PhoneARTouchAction = { id: 'floating', label: 'Return to floating', disabled: false }
-  if (state.placed) return [{ id: 'reposition', label: 'Reposition Otto', disabled: false }, floating, exit]
-  return [{ id: 'place', label: 'Place Otto here', disabled: !state.hasHit }, floating, exit]
-}
-
-/**
- * Hand interaction is enabled only when the session actually granted `hand-tracking` and a hand input source is
- * present. Asking for the feature is not enough: most phone browsers ignore it.
- */
-export function phoneARHandInput(
-  session: Pick<XRSessionLike, 'enabledFeatures' | 'inputSources'> | null,
-): PhoneARHandInput {
-  if (!session?.enabledFeatures?.has('hand-tracking') || !session.inputSources) return 'unavailable'
-  for (const source of session.inputSources) if (source?.hand) return 'available'
-  return 'unavailable'
-}
-
-/** A phone tap also raises `select` (a transient pointer); only a hand source's pinch may confirm a placement. */
-export function isHandSelectEvent(event: Event): boolean {
-  return Boolean((event as XRInputSourceEventLike).inputSource?.hand)
-}
-
-export function isValidPhoneARPose(matrix: ArrayLike<number> | null | undefined): boolean {
-  if (!matrix || matrix.length !== 16) return false
-  for (let index = 0; index < 16; index += 1) {
-    if (!Number.isFinite(matrix[index])) return false
-  }
-  return true
-}
-
-export function disposePhoneARResources(
-  session: Pick<XRSessionLike, 'cancelAnimationFrame' | 'removeEventListener'> | null,
-  frameId: number | null,
-  onEnd: ((event: Event) => void) | null,
-  disposeRenderer: () => void,
-  hitTestSource: XRHitTestSourceLike | null = null,
-  anchor: XRAnchorLike | null = null,
-): void {
-  if (session && frameId !== null) session.cancelAnimationFrame(frameId)
-  if (session && onEnd) session.removeEventListener('end', onEnd)
-  try { hitTestSource?.cancel() } catch { /* session teardown may already have cancelled the source */ }
-  try { anchor?.delete?.() } catch { /* the browser may already have deleted the anchor */ }
-  disposeRenderer()
-}
-
 type PhoneARRenderer = {
   draw: (
     frame: XRFrameLike,
@@ -178,37 +50,6 @@ type PhoneARRenderer = {
     modelMatrix: Float32Array | null,
   ) => void
   dispose: () => void
-}
-
-const MODEL = new Float32Array([
-  1, 0, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0,
-  0, -0.22, -1.45, 1,
-])
-const PLACEMENT_OFFSET = new Float32Array([
-  1, 0, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0,
-  0, 0.36, 0, 1,
-])
-
-function multiply4(a: Float32Array, b: Float32Array): Float32Array {
-  const out = new Float32Array(16)
-  for (let column = 0; column < 4; column += 1) {
-    for (let row = 0; row < 4; row += 1) {
-      out[column * 4 + row] =
-        a[row] * b[column * 4] +
-        a[4 + row] * b[column * 4 + 1] +
-        a[8 + row] * b[column * 4 + 2] +
-        a[12 + row] * b[column * 4 + 3]
-    }
-  }
-  return out
-}
-
-export function phoneARPlacementMatrix(poseMatrix: Float32Array): Float32Array {
-  return multiply4(poseMatrix, PLACEMENT_OFFSET)
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -323,7 +164,7 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
         gl.scissor(viewport.x, viewport.y, viewport.width, viewport.height)
         gl.clear(gl.COLOR_BUFFER_BIT)
         gl.disable(gl.SCISSOR_TEST)
-        const viewModel = multiply4(view.transform.inverse.matrix, modelMatrix ?? MODEL)
+        const viewModel = multiply4(view.transform.inverse.matrix, modelMatrix ?? PHONE_AR_FLOATING_MODEL)
         const mvp = multiply4(view.projectionMatrix, viewModel)
         gl.uniformMatrix4fv(mvpLocation, false, mvp)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -565,8 +406,7 @@ export function usePhoneAR(): PhoneARControls {
     try {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
-        requiredFeatures: ['dom-overlay'],
-        ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking'] }),
+        ...phoneARSessionInit(mode),
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
