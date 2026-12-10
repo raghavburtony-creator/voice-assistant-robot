@@ -3,8 +3,8 @@ type: object
 cluster: guidance
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: web/src/otto/guidance/task.ts
 description: The only task state: steps, persistence, resume (D-16)
 ---
@@ -23,8 +23,8 @@ One task state, not two: a step may say what finishes or undoes it, so Otto can 
 - Moves `stop`, `back`, `next` (checked by `toAssistantAction`): [`web/src/otto/guidance/task.ts:52`](../../../web/src/otto/guidance/task.ts).
 - Progress the voice model sees (title 80, say 200 chars): [`web/src/otto/guidance/task.ts:77`](../../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:82`](../../../web/src/otto/guidance/task.ts).
 - Saved record, 30-minute expiry, `savedTask`, `resumeFrom`: [`web/src/otto/guidance/task.ts:88`](../../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:90`](../../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:93`](../../../web/src/otto/guidance/task.ts), [`web/src/otto/guidance/task.ts:101`](../../../web/src/otto/guidance/task.ts).
-- `Otto.tsx` publishes it as context `guide_task_running` and saves and resumes it per tab: [`web/src/otto/Otto.tsx:212`](../../../web/src/otto/Otto.tsx), [`web/src/otto/Otto.tsx:220`](../../../web/src/otto/Otto.tsx), [`web/src/otto/Otto.tsx:227`](../../../web/src/otto/Otto.tsx).
-- Server end: the bridge persists a running task for an opted-in identity: [`server/app/voice/bridge.py:369`](../../../server/app/voice/bridge.py).
+- `Otto.tsx` publishes it as context `guide_task_running` and saves and resumes it per tab: [`web/src/otto/Otto.tsx:218`](../../../web/src/otto/Otto.tsx), [`web/src/otto/Otto.tsx:226`](../../../web/src/otto/Otto.tsx), [`web/src/otto/Otto.tsx:233`](../../../web/src/otto/Otto.tsx).
+- Server end: the bridge persists a running task for an opted-in identity: [`server/app/voice/session/continuity_flow.py:11`](../../../server/app/voice/session/continuity_flow.py).
 
 ## Connected to
 

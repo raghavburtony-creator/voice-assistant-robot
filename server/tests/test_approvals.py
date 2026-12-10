@@ -342,6 +342,19 @@ def test_decide_is_called_from_the_bridge_only():
     for path in sorted(Path(approvals_module.__file__).parent.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "decide":
-                callers.append(path.stem)
-    assert set(callers) <= {"bridge", "approvals"} and "bridge" in callers
-    assert callers.count("approvals") == 0  # the center defines decide; it never calls it
+                callers.append(path.relative_to(Path(approvals_module.__file__).parent).as_posix())
+    # The bridge decides a task's approval row (bridge.py); the visitor's own answer is the bridge's inbox area
+    # (session/inbox.py), which only `Bridge.answer_approval` calls. Nothing else may decide.
+    assert set(callers) == {"bridge.py", "session/inbox.py"}, callers
+    voice = Path(approvals_module.__file__).parent
+    # Any reference to the name (a call, an attribute, an import, a definition) outside its definition and the bridge fails,
+    # so `from app.voice.session.inbox import answer_approval` elsewhere cannot get past this either.
+    reachers = sorted({
+        p.relative_to(voice).as_posix() for p in voice.rglob("*.py")
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
+        if (isinstance(node, ast.Name) and node.id == "answer_approval")
+        or (isinstance(node, ast.Attribute) and node.attr == "answer_approval")
+        or (isinstance(node, ast.alias) and node.name == "answer_approval")
+        or (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "answer_approval")
+    })
+    assert reachers == ["bridge.py", "session/inbox.py"], reachers

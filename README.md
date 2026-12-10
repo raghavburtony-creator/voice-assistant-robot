@@ -30,7 +30,7 @@ Click the robot, or press **Alt+O** (change it with `SHORTCUT_KEY` in `web/src/o
 To try the robot without a key or a server, open http://localhost:5173/lab.html. Otto stands along the bottom of the page there, as in an app, and you can test each part on its own:
 - **Movement**: walk left, centre, right or home, to a target, away from it, turn toward it, look at it, follow a moving dot, stop mid-walk, and dodge a simulated panel. Speed and a reduced-motion snap are adjustable, and every departure and arrival is logged.
 - **Idle and sleep**: skip ahead to idle or to sleep, or wake him. Short timeouts are on by default.
-- **Body**: every pose, all seven faces and every gesture.
+- **Body**: every pose, all 34 faces and every gesture.
 - **Mouth and sound**: the mouth from a fake voice or any audio file, with a meter of the five bands, and each sound cue.
 - **Awareness and themes**: send any event at any importance and place, long tasks, floods of events; each decision is logged with why, next to what Otto knows now. Switch theme presets live.
 - **A simulated voice session**: "Run a conversation" plays the lifecycle gestures through the same rules as the app.
@@ -91,7 +91,7 @@ Copy `web/src/otto/`, `web/src/otto.config.ts`, `web/public/otto/` and `server/a
 1. Write the checked function in `server/app/voice/tools.py` and add it to `TOOL_FUNCTIONS`. Check every argument: the model's output is untrusted. Add matching metadata in `server/app/voice/tool_registry.py` (family, description, JSON schemas derived from annotations, risk, permission, timeout, async and verification flags); the registry rejects missing or duplicate entries.
 2. If it changes the page, return an action through `_send(...)`, for example `{"action": "command", "name": "open_cart"}`.
 3. Allow that action in the browser: add the command to `COMMANDS` in both config files (and to the `Command` type in `tools.py`), or, for a new kind of action, add a variant to `AssistantAction` in `web/src/otto/messages.ts`, with its check in `toAssistantAction` and any new field in `messageSchema` (`move_guided_task` and its `task_move` action are a worked example).
-4. Handle it in your `onAction`, and describe it so the panel's "Otto did" list says what happened: in `COMMAND_LABELS` for a command, or in `describeAction` (`useVoiceAssistant.ts`) for a new kind of action.
+4. Handle it in your `onAction`, and describe it so the panel's "Otto did" list says what happened: in `COMMAND_LABELS` for a command, or in `describeAction` (`web/src/otto/session/wording.ts`) for a new kind of action.
 5. Tell Otto when to use it in `system_instruction()`.
 
 The registry gateway applies a fail-closed, per-call policy decision from reviewed risk and permission metadata before dispatch. A bounded session-local audit stores the decision and outcome without raw arguments or user content. The server binds it to one pending request and rejects mismatched or replayed receipts. These browser-transported records are marked native-host-reported, not cryptographically attested.
@@ -189,7 +189,7 @@ sendFrame (a share) -> {"type":"frame"}    checked (JPEG, 256 KB, 1/s) -> LiveRe
 - The API key never reaches the browser. Sessions are limited in length (`MAX_SESSION_SECONDS`) and number (`MAX_SESSIONS`), because live audio is billed per minute. For a public server, `MAX_TURNS_PER_SESSION` (40), `MAX_SESSIONS_PER_IP` (2 at once) and `MAX_SESSIONS_PER_IP_PER_HOUR` (12) add per-visitor caps (0 turns any of them off); `TRUST_PROXY_HEADERS` makes the right-most `X-Forwarded-For` address (the one your proxy added) the client, only behind one proxy you trust. The counters are in memory, for one process.
 - Production voice uses Otto's own `/live` WebSocket and the server-owned Gemini adapter. The optional direct-to-Gemini transport in `otto-mascot/gemini` remains experimental: its pinned token/version assumptions need a real endpoint check, and it does not route tool calls through Otto's checked server policy chain (D-33).
 - Every action is checked twice: by the tool on the server, and by `toAssistantAction` in the browser. Most can be undone from the panel.
-- One context update is at most 16 KB (UTF-8, compact JSON; `MAX_CONTEXT_BYTES` in `bridge.py` and `contextBudget.ts`, kept equal by a test). The server refuses a bigger one and clears that key, so the model never keeps reading an old value (D-23).
+- One context update is at most 16 KB (UTF-8, compact JSON; `MAX_CONTEXT_BYTES` in `server/app/voice/session/limits.py` and `contextBudget.ts`, kept equal by a test). The server refuses a bigger one and clears that key, so the model never keeps reading an old value (D-23).
 - Only tool calls make anything happen. Nothing Otto says is turned into an action. Some things only the visitor can do, and no tool does them: answering the mic consent, turning on "Hey Otto", starting a camera or screen share, and pressing a card's follow-up. The visitor's Stop, Not now and undo win over the model (D-22).
 - The robot is only a picture. It is hidden from screen readers; the panel shows everything Otto says as text.
 - Otto's mouth follows its real voice: five bars from five speech bands (`web/src/otto/mouth.ts`): the centre bar is vowel pitch (85-300 Hz), the inner pair the formants (300 Hz-2 kHz), the outer pair consonants and sibilants (2-4 kHz). A noise gate shuts the mouth in pauses, and bars rise in ~25 ms and fall in ~140 ms. The live voice, an audio file in the lab and the lab's fake voice all go through the same `MouthAnalyzer`. With reduced motion the mouth still moves; only body motion stops. The speech bubble shows the transcript as far as the audio has actually played, read from the speech player's own clock. It is held to at most 24 characters a second, so a transcript that arrives ahead of its audio does not run ahead. Without a clock, as in the lab's fake voice, it types at `SPEAK_CPS`.
@@ -213,10 +213,31 @@ Otto is the **Clay Robot** from [Originkit](https://www.originkit.dev), added wi
 
 | Layer | Where | What it does |
 |---|---|---|
-| Robot | `web/src/components/originkit/ui/clay-robot.tsx` | The Originkit component. Two additions, marked `Otto:` so they can be re-applied after an update: a five-bar mouth on the visor, a `control` prop the host drives every frame, and a `transparent` mode with no backdrop |
+| Robot | `web/src/components/originkit/ui/clay-robot.tsx` | The Originkit component. Additions, marked `Otto:` so they can be re-applied after an update: a five-bar mouth on the visor, a `control` prop the host drives every frame, a `transparent` mode with no backdrop, and the eye glyphs, resting mouths and blush, sweat and tear effects of the faces below |
 | Scene | `web/src/otto/robot/ClayScene.tsx` | Turns pose, face, the voice and gestures into that control: listening leans in, thinking holds a hand to the chin, talking moves the mouth |
 | Wrapper | `web/src/otto/robot/OttoRobot.tsx` | Loads the robot after the page, shows the speech bubble, draws nothing without WebGL 2 |
-| Faces | `web/src/otto/robot/robot.ts` | Seven faces (happy, searching, excited, alert, resting, sad, curious): eye openness, happy arcs, gaze, glow, colour, per-eye tilt and size, head pose and blink rate, all eased so a change of mood never snaps |
+| Faces | `web/src/otto/robot/robot.ts` | 34 faces (`ROBOT_EXPRESSIONS`, `FACES`): eye openness, happy arcs, gaze, glow, colour, per-eye tilt and size, head pose and blink rate, all eased so a change of mood never snaps; plus an eye glyph per eye (`EYE_GLYPHS`), a resting mouth (`MOUTH_SHAPES`) and blush, sweat and tears, which switch with a short fade instead of morphing |
+
+**Faces.** Seven are about Otto's state rather than a feeling (`STATUS_FACES`); the other 27 each have a place on a feeling map (`FACE_MOOD`: valence, gloomy to happy, and energy, calm to wired), which the showcase site draws. What shows each one by itself:
+
+| Face | Kind | When Otto shows it |
+|---|---|---|
+| `happy` | feeling | ready and waiting; a small success |
+| `excited` | feeling | speaking an answer; a success |
+| `sad` | feeling | a small failure; a target he can't find |
+| `curious` | feeling | something new on the page, offering help, waiting on the visitor |
+| `crying` | feeling | the third failure within 60 seconds |
+| `bored` | feeling | a long quiet while awake, half way between looking about and dozing off |
+| `focused` | feeling | a long task that has run past `thinkingAfterMs` (searching before that) |
+| `searching` | status | the voice session connecting; the start of a long task |
+| `alert` | status | asking the visitor's permission; a failure seen in passing |
+| `resting` | status | asleep; the end of a session in `otto-mascot/gemini` |
+| `glitch` | status | a major failure; a voice error (in `<Otto>` and `otto-mascot/gemini`) |
+| `lowBattery` | status | the device battery below 15 % and not charging, where the browser reports it (`navigator.getBattery`), with "Your battery is low" |
+| `musical` | status | audible `<audio>` or `<video>` playing on the page (muted, silent and camera-preview elements don't count), unless he is talking or asleep |
+| `loading` | status | only when asked |
+
+The others, `starry`, `love`, `wink`, `sideEye`, `skeptical`, `frown`, `angry`, `thrilled`, `dazed`, `stunned`, `scared`, `dizzy`, `smug`, `deadpan`, `shy`, `playful`, `nervous`, `confused`, `proud` and `giggle`, show only when asked: an `express` event, the server's `emotion` avatar event, or `<otto-mascot>`'s `face` attribute and `setFace`. Under reduced motion the animated glyphs (spiral, battery, scramble, loading dots) and the tears freeze, glyph changes snap, and the head's roll and pitch snap to the new face; the eyes still ease (D-07).
 
 Colours (clay, visor, eyes) and the backdrop are `ROBOT_COLORS` and `ROBOT_BACKGROUND` in `web/src/otto.config.ts`. By default there is no backdrop: only the robot and a soft floor shadow over your page (`transparent: true`); set it to `false` for the gradient card. Re-running `originkit add clay-robot` overwrites the component: put the `Otto:` changes back after it.
 
@@ -302,9 +323,9 @@ job.succeed('Your image is ready')                                              
 
 **Built-in reactions:**
 - **Success:** happy, then a celebration.
-- **Failure:** concerned. He turns and looks toward the problem and shakes his head.
+- **Failure:** concerned (sad; glitch for a major one). He turns and looks toward the problem and shakes his head. The third failure within 60 seconds makes him cry, even when the dampers below would have silenced it (unless the visitor is away or he is asleep), but never over your own rule.
 - **Attention:** a curious look at it, plus a wave if it's major.
-- **A long task:** searching, after `taskNoticeMs`; then thinking hard, after `thinkingAfterMs`. When it ends he looks at where it ran.
+- **A long task:** searching, after `taskNoticeMs`; then focused and thinking hard, after `thinkingAfterMs`. When it ends he looks at where it ran.
 - **Interaction with Otto:** he looks at you and nods.
 
 **What keeps him from being annoying:**
@@ -323,7 +344,7 @@ job.succeed('Your image is ready')                                              
 
 **Environmental observations (D-30):** while the visitor has actively started camera sharing in the current voice session, Otto can propose a bounded `attention` event about a notable visible object, activity, scene change or potential hazard. A dedicated tool requires a fresh camera frame and sufficient confidence; the server applies session-scoped rate and duplicate limits, then the browser independently checks that camera sharing is still active. Accepted proposals become only a minor `attention` event on the existing `createOttoEvents` path. When Otto's reaction policy permits the reaction, its bounded message is also announced through the existing screen-reader status region; it is not spoken aloud and does not create a bubble. They cannot start/restart capture, set a page location, trigger actions, or come from speech/transcripts. Stop, hidden-tab stop, session end and consent withdrawal invalidate pending proposals. Screen sharing alone does not enable this camera-only path. No frame bytes or proposal history are retained.
 
-**What Otto notices by himself:** the visitor leaving the tab and coming back, the cursor resting on him or a click on him, and page changes in `<Otto>`.
+**What Otto notices by himself:** the visitor leaving the tab and coming back, the cursor resting on him or a click on him, and page changes in `<Otto>`. With awareness on, `useAwareness` also shows a few honest signals of the device (rules in `awareness/ambient.ts`, core; the battery in `awareness/battery.ts`): audible media playing on the page (musical, for as long as it plays), a low battery (a moment of the lowBattery face, announced as "Your battery is low") and a long quiet before he falls asleep (bored). The battery and boredom go through the usual reaction path as `express` events; an `express` event's `data.faceMs` holds its face for 0.5 to 8 seconds, and its `message` is announced to screen readers (and shown in the bubble for a big reaction) (D-06). Where `navigator.getBattery` is missing or refused, nothing happens.
 
 **Your own rules:** `awareness.rules` in the config are functions of the event and what Otto knows. Return a reaction to react differently, for example by `topic`; the limits above still apply. The lab logs every decision with its reasons.
 
@@ -593,7 +614,7 @@ Otto chirps: six tiny cues synthesised with Web Audio, no audio files (`web/src/
 
 ### Showcase website
 
-A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
+A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does. Its faces chapter puts the feeling faces on a mood map (`web/src/site/MoodMap.tsx`, a listbox for keyboard and screen readers) and the status faces in a strip under it. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
 
 - **Run it**: `cd web && npm run dev`, then open http://localhost:5173/site.html. Start the voice server (see "Run it") for live chat.
 - **Offline**: when `GET /api/v1/health` fails, the chat falls back to a recorded session, labelled as an illustrative replay.

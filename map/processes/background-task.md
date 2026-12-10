@@ -1,8 +1,8 @@
 ---
 type: process
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 description: Start, run and cancel a server task beside the live session (TASK-01)
 consumes: [../objects/tools-policy/task-engine.md, ../objects/tools-policy/research-retrieval.md, ../objects/tools-policy/tool-implementations.md]
 produces: [../objects/tools-policy/task-engine.md]
@@ -23,21 +23,21 @@ The model can start a task but not shape it: the tool validates a short query an
 ## Steps
 
 1. `start_project_research` cleans the query, refuses when too many tasks are unfinished, and queues a `task_request` on the sink; it never touches the engine: [`server/app/voice/tools.py:446`](../../server/app/voice/tools.py), [`server/app/voice/tools.py:458`](../../server/app/voice/tools.py), [`server/app/voice/tools.py:461`](../../server/app/voice/tools.py).
-2. The Bridge reads the request again and submits a worker it builds itself, with a fixed title, a verifier and a timeout: [`server/app/voice/bridge.py:894`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:791`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:803`](../../server/app/voice/bridge.py).
-3. The engine allows 4 unfinished tasks and 2 running at once, queues the rest, and moves state only through a fixed transition table: [`server/app/voice/tasks.py:58`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:59`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:196`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:40`](../../server/app/voice/tasks.py).
+2. The Bridge reads the request again and submits a worker it builds itself, with a fixed title, a verifier and a timeout: [`server/app/voice/bridge.py:746`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:570`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:582`](../../server/app/voice/bridge.py).
+3. The engine allows 4 unfinished tasks and 2 running at once, queues the rest, and moves state only through a fixed transition table: [`server/app/voice/tasks.py:80`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:81`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:371`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:59`](../../server/app/voice/tasks.py).
 4. The worker is a leaf that reads the allow-listed docs through the research service and returns a short string: [`server/app/voice/task_workers.py:40`](../../server/app/voice/task_workers.py).
-5. `_run` times the worker out (no retry), then runs the verifier; anything but `True` is `failed`, never `completed`: [`server/app/voice/tasks.py:322`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:353`](../../server/app/voice/tasks.py).
-6. The engine announces `working`, `success` or `failure` through the avatar path, and the panel lists tasks from the `working` event: [`server/app/voice/tasks.py:426`](../../server/app/voice/tasks.py), [`web/src/otto/useVoiceAssistant.ts:596`](../../web/src/otto/useVoiceAssistant.ts).
-7. Each step refreshes `background_tasks` in state, which `get_background_tasks` reads as status only: [`server/app/voice/bridge.py:725`](../../server/app/voice/bridge.py), [`server/app/voice/tools.py:471`](../../server/app/voice/tools.py).
-8. A completed task puts its result on a card, capped and rendered as text, for the browser only: [`server/app/voice/bridge.py:820`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:832`](../../server/app/voice/bridge.py).
-9. When a task that ran ends, the server tells the model in closed fields, at most once per gap: [`server/app/voice/bridge.py:731`](../../server/app/voice/bridge.py).
-10. The visitor's Stop sends `cancel_task`; only the visitor can, and a task that cannot be stopped safely keeps running: [`web/src/otto/useVoiceAssistant.ts:858`](../../web/src/otto/useVoiceAssistant.ts), [`server/app/voice/bridge.py:781`](../../server/app/voice/bridge.py), [`server/app/voice/tasks.py:256`](../../server/app/voice/tasks.py).
-11. Closing the session cancels every unfinished task: [`server/app/voice/bridge.py:845`](../../server/app/voice/bridge.py).
+5. `_run` times the worker out (no retry), then runs the verifier; anything but `True` is `failed`, never `completed`: [`server/app/voice/tasks.py:910`](../../server/app/voice/tasks.py), [`server/app/voice/tasks.py:954`](../../server/app/voice/tasks.py).
+6. The engine announces `working`, `success` or `failure` through the avatar path, and the panel lists tasks from the `working` event: [`server/app/voice/tasks.py:1095`](../../server/app/voice/tasks.py), [`web/src/otto/session/panelMessages.ts:71`](../../web/src/otto/session/panelMessages.ts).
+7. Each step refreshes `background_tasks` in state, which `get_background_tasks` reads as status only: [`server/app/voice/bridge.py:453`](../../server/app/voice/bridge.py), [`server/app/voice/tools.py:471`](../../server/app/voice/tools.py).
+8. A completed task puts its result on a card, capped and rendered as text, for the browser only: [`server/app/voice/session/background.py:105`](../../server/app/voice/session/background.py), [`server/app/voice/session/background.py:124`](../../server/app/voice/session/background.py).
+9. When a task that ran ends, the server tells the model in closed fields, at most once per gap: [`server/app/voice/session/background.py:54`](../../server/app/voice/session/background.py).
+10. The visitor's Stop sends `cancel_task`; only the visitor can, and a task that cannot be stopped safely keeps running: [`web/src/otto/useVoiceAssistant.ts:737`](../../web/src/otto/useVoiceAssistant.ts), [`server/app/voice/session/background.py:133`](../../server/app/voice/session/background.py), [`server/app/voice/tasks.py:502`](../../server/app/voice/tasks.py).
+11. Closing the session cancels every unfinished task: [`server/app/voice/bridge.py:692`](../../server/app/voice/bridge.py).
 
 ## Stops
 
-- A refused start (busy, closed, invalid) is relayed to the model as a status, not an instruction: [`server/app/voice/bridge.py:809`](../../server/app/voice/bridge.py).
-- A worker's exception text is never kept or sent: [`server/app/voice/tasks.py:338`](../../server/app/voice/tasks.py).
+- A refused start (busy, closed, invalid) is relayed to the model as a status, not an instruction: [`server/app/voice/bridge.py:587`](../../server/app/voice/bridge.py).
+- A worker's exception text is never kept or sent: [`server/app/voice/tasks.py:939`](../../server/app/voice/tasks.py).
 
 ## If you change this
 

@@ -12,160 +12,45 @@ import {
 } from './consent'
 import { currentContext, findDestination, subscribeContext, type ContextUpdate } from './context'
 import type { MouthSource } from './mouth'
-import { apiBase, ASSISTANT_NAME, BARGE_IN, COMMAND_LABELS, isPage, PAGES, VAD } from '../otto.config'
+import { BARGE_IN, VAD } from '../otto.config'
 import { BargeInGate, OpenMicGate, type DiagnosticSink, type OpenMicStep } from './speechGate'
 import { isMicTransmitting, micFrameRoute } from './micFramePolicy'
-import type { GuideTaskMove } from './guidance/task'
 import { findGuideTarget, findGuideTask } from './guidance/targets'
-import { parseAvatarEvent, type AvatarEvent } from './awareness/avatar'
-import { toEnvironmentalAttention } from './awareness/environmental'
+import { isRuntimeId } from './runtimeId'
+import type { AvatarEvent } from './awareness/avatar'
 import type { OttoEvent } from './awareness/events'
 import {
-  parseServerMessage, toAssistantAction, toAssistantCard, toPendingItems, toTaskListItems, type PendingItem,
+  parseServerMessage, toAssistantAction,
   type AssistantAction, type AssistantCard, type ContextUsage, type HandoffOptions, type HandoffResult,
-  type MemoryProposal, type MemoryProposalStatus, type MemoryItem, type MemoryManageResult, type TaskState,
+  type MemoryItem, type MemoryManageResult,
 } from './messages'
-import { isRuntimeId } from './runtimeId'
+import {
+  claimOwner, forgetOwner, loadAssistantAudio, loadedAudio, socketUrl, SOCKET_PATH, type AudioModule,
+} from './session/connection'
+import {
+  cancelTaskMessage, currentPageInfo, pageMessage, pauseTaskMessage, pendingAnswerMessage, resumeTaskMessage, startMessage,
+  workSettingsMessage,
+} from './session/outgoing'
+import { applyPanelMessage, isPanelMessage, type PanelDeps } from './session/panelMessages'
+import type { BackgroundTask, MemoryProposalEntry, PendingCard } from './session/panelState'
+import { describeAction, endedText, errorMessage, MAX_ACTION_RECORDS, MESSAGES, MIC_NOTES, type ActionRecord } from './session/wording'
 
+// The session's parts live in ./session/; everything they export is re-exported here, so importers keep this one path.
 export type { AssistantAction } from './messages'
+export { loadAssistantAudio } from './session/connection'
+export {
+  cancelTaskMessage, currentPageInfo, pageMessage, pauseTaskMessage, pendingAnswerMessage, resumeTaskMessage, startMessage,
+  workSettingsMessage,
+} from './session/outgoing'
+export {
+  applyBackgroundTask, applyMemoryResult, backgroundTasksFromList, MAX_BACKGROUND_TASKS, pendingFromSnapshot, pendingWithApproval,
+  type BackgroundTask, type MemoryProposalEntry, type PendingCard,
+} from './session/panelState'
+export { endedText, errorMessage, MIC_NOTES, NO_RETRY_CODES, type ActionRecord } from './session/wording'
+
 export type AssistantStatus = 'idle' | 'connecting' | 'listening' | 'speaking' | 'ended' | 'error'
 /** A line of the conversation, or a card Otto put in the panel (show_card: the visual channel, D-18). */
 export type TranscriptEntry = { id: number; role: 'user' | 'assistant'; text: string; card?: undefined } | { id: number; role: 'card'; text: string; card: AssistantCard }
-
-/** One thing Otto did, in plain words, and the action that takes it back (null when nothing can). */
-export type ActionRecord = { id: number; label: string; inverse: AssistantAction | null }
-export type MemoryProposalEntry = MemoryProposal & { status: MemoryProposalStatus }
-
-const TASK_MOVE_LABELS: Record<GuideTaskMove, string> = { stop: 'Stopped the task', back: 'Went back a step', next: 'Moved on a step' }
-
-/** The words and the undo for an action. `before` is the page that was showing. Add a case for each new kind of action. */
-function describeAction(action: AssistantAction, before: string): { label: string; inverse: AssistantAction | null } {
-  if (action.action === 'navigate') {
-    const title = PAGES.find(item => item.id === action.page)?.title ?? findDestination(action.page)?.label ?? action.page
-    const back = PAGES.find(item => item.id === before)
-    return { label: `Opened ${title}`, inverse: back && back.id !== action.page ? { action: 'navigate', page: back.id } : null }
-  }
-  if (action.action === 'guide') return { label: `Showed you: ${findGuideTarget(action.target)?.info.label ?? action.target}`, inverse: null }
-  if (action.action === 'task') return { label: `Started: ${findGuideTask(action.task)?.title ?? action.task}`, inverse: null }
-  if (action.action === 'task_resume') return { label: `Resumed: ${findGuideTask(action.task)?.title ?? action.task}`, inverse: null }
-  if (action.action === 'task_move') return { label: TASK_MOVE_LABELS[action.move], inverse: null }
-  if (action.action === 'card') return { label: `Put a card in the panel: ${action.card.title}`, inverse: null }
-  return { label: COMMAND_LABELS[action.name], inverse: null }
-}
-
-/** WebSocket URL for a server path, on the API host or else this page's host. */
-function socketUrl(path: string): string {
-  const base = apiBase()
-  const url = new URL(path, base || window.location.origin)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  return url.toString()
-}
-
-const MAX_ACTION_RECORDS = 10
-
-const MESSAGES = {
-  connect: `${ASSISTANT_NAME} could not connect. The rest of the app still works.`,
-  upstream: `${ASSISTANT_NAME} stopped unexpectedly. The rest of the app still works.`,
-  busy: `${ASSISTANT_NAME} is busy with other conversations. Try again in a minute.`,
-  rate_limited: `${ASSISTANT_NAME} is taking a break: too many conversations from here. Try again later.`,
-  time_limit: 'This conversation reached its time limit. Start again to keep talking.',
-  turn_limit: 'This conversation reached its turn limit. Start again to keep talking.',
-  service_ended: `${ASSISTANT_NAME} finished the conversation.`,
-  closed: 'The conversation has ended.',
-} as const
-
-/** The words for a server error code. Codes with no entry (not_configured, bad_start) keep the server's own sentence. */
-export function errorMessage(code: string, serverText: string): string {
-  if (code === 'busy' || code === 'upstream' || code === 'rate_limited') return MESSAGES[code]
-  return serverText || MESSAGES.upstream
-}
-
-/** A retry cannot help when the server is not set up or refused the start. */
-/** The statuses a proposal can still move out of: only an open request takes a server answer. */
-const OPEN_MEMORY_STATUSES: readonly MemoryProposalStatus[] = ['pending', 'saving', 'discarding']
-
-/** Applies the server's answer to one proposal, but only while it is still open, so a late or repeated answer cannot
- *  turn a "saved" or "discarded" proposal into something else. */
-export function applyMemoryResult(
-  proposals: MemoryProposalEntry[], requestId: string, status: MemoryProposalStatus,
-): MemoryProposalEntry[] {
-  return proposals.map(proposal =>
-    proposal.request_id === requestId && OPEN_MEMORY_STATUSES.includes(proposal.status) ? { ...proposal, status } : proposal,
-  )
-}
-
-/** A background task the server is running (TASK-01, #49), as the panel lists it: its id and the label the server set. */
-export type BackgroundTask = { id: string; label: string; state?: TaskState }
-/** More than this many are not listed; the server runs at most four at once (MAX_ACTIVE in tasks.py). */
-export const MAX_BACKGROUND_TASKS = 8
-
-/** Keeps the panel's list of running background tasks from the avatar events the server sends: a `working` event with an
- *  id adds one, and a `success` or `failure` with that id removes it. Any other event, or an id that is not a runtime id
- *  (the server would refuse it), changes nothing. */
-export function applyBackgroundTask(tasks: BackgroundTask[], event: AvatarEvent): BackgroundTask[] {
-  if (event.kind === 'working') {
-    if (!isRuntimeId(event.id) || tasks.some(task => task.id === event.id) || tasks.length >= MAX_BACKGROUND_TASKS) return tasks
-    return [...tasks, { id: event.id, label: event.topic ?? 'Background task' }]
-  }
-  if ((event.kind === 'success' || event.kind === 'failure') && event.id !== undefined && tasks.some(task => task.id === event.id)) {
-    return tasks.filter(task => task.id !== event.id)
-  }
-  return tasks
-}
-
-/** Replaces the panel's list from the server's `task_list` (sent on connect and after the durable-work switch or a Pause or
- *  Resume): unfinished tasks only, so a reconnected page sees its owner's running, paused and interrupted work. */
-export function backgroundTasksFromList(items: readonly unknown[]): BackgroundTask[] {
-  return toTaskListItems(items)
-    .filter(item => item.state !== 'completed' && item.state !== 'failed' && item.state !== 'cancelled')
-    .slice(0, MAX_BACKGROUND_TASKS)
-    .map(item => ({ id: item.id, label: item.title, state: item.state }))
-}
-
-/** One card in the panel for work that needs the visitor: a pending item of a background task (`kind: 'task'`, answered with its
- *  token) or a high-risk tool's approval request (`kind: 'approval'`, #173). Both are text with the buttons their reason needs. */
-export type PendingCard = Pick<PendingItem, 'id' | 'reason' | 'action' | 'risk' | 'expires_at'> & { kind: 'task' | 'approval'; token?: string; expired?: boolean }
-/** An item that vanished from the server's list this close to its expiry (seconds, clock skew) is shown as "Expired". */
-const EXPIRY_SLACK_SECONDS = 2
-
-/** Replaces the task items from the server's `pending_items` snapshot, keeping approval requests. An item that left the list
- *  because its time ran out stays, marked expired, until the visitor dismisses it; any other that left (answered, cancelled) goes. */
-export function pendingFromSnapshot(current: PendingCard[], items: readonly unknown[], nowSeconds: number): PendingCard[] {
-  const fresh = toPendingItems(items).map((item): PendingCard => ({ ...item, kind: 'task' }))
-  const gone = current.filter(card => card.kind === 'task' && !fresh.some(item => item.id === card.id)
-    && (card.expired || card.expires_at <= nowSeconds + EXPIRY_SLACK_SECONDS)).map(card => ({ ...card, expired: true }))
-  return [...current.filter(card => card.kind === 'approval'), ...fresh, ...gone].slice(-8)
-}
-
-/** Adds (or refreshes) the card for a high-risk tool's `approval_request`. */
-export function pendingWithApproval(current: PendingCard[], message: { request_id: string; tool_label: string; risk: 'high'; expires_at: number }): PendingCard[] {
-  const card: PendingCard = { kind: 'approval', id: message.request_id, reason: 'approval', action: message.tool_label.trim() || 'A tool', risk: message.risk, expires_at: message.expires_at }
-  return [...current.filter(c => c.id !== card.id), card].slice(-8)
-}
-
-/** The visitor's answer to a pending card: Approve or Deny of a tool call (`approval_answer`) or an answer to a task's item
- *  (`pending_answer`, with the item's own token). Visitor-only; the server checks it again (D-22). */
-export function pendingAnswerMessage(card: PendingCard, answer: { approved: boolean } | { confirmed: boolean } | { retry: boolean } | { text: string }): object | null {
-  if (card.kind === 'approval') return 'approved' in answer ? { type: 'approval_answer', request_id: card.id, approved: answer.approved } : null
-  return card.token ? { type: 'pending_answer', id: card.id, token: card.token, answer } : null
-}
-
-/** The visitor pressed Pause or Resume on one background task, or flipped the durable-work switch. Visitor-only; the server checks again. */
-export function pauseTaskMessage(id: string): { type: 'pause_task'; id: string } { return { type: 'pause_task', id } }
-export function resumeTaskMessage(id: string): { type: 'resume_task'; id: string } { return { type: 'resume_task', id } }
-export function workSettingsMessage(enabled: boolean): { type: 'work_settings'; enabled: boolean } { return { type: 'work_settings', enabled } }
-
-/** The visitor pressed Stop on one background task. Only the visitor sends it; the server checks the id again. */
-export function cancelTaskMessage(id: string): { type: 'cancel_task'; id: string } {
-  return { type: 'cancel_task', id }
-}
-
-/** The words for an `ended` reason; an unknown one reads as a plain close. */
-export function endedText(reason: string): string {
-  return reason === 'time_limit' || reason === 'turn_limit' || reason === 'service_ended' ? MESSAGES[reason] : MESSAGES.closed
-}
-
-export const NO_RETRY_CODES = ['not_configured', 'bad_start']
 
 type Options = {
   language: string
@@ -192,23 +77,6 @@ const SILENT_WARNING_FRAMES = 100
 /** Screens republish on every keystroke; forward at most this often per screen. */
 const CONTEXT_DEBOUNCE_MS = 400
 
-const SOCKET_PATH = '/api/v1/voice/live'
-
-/** A current view sent on the wire: a configured page or a runtime id, never a URL/path. Invalid host input falls back safely. */
-export function currentPageInfo(value: string): { page: string; title: string } {
-  const page = isPage(value) || isRuntimeId(value) ? value : PAGES[0].id
-  const title = PAGES.find(item => item.id === page)?.title ?? findDestination(page)?.label ?? page
-  return { page, title }
-}
-
-/** The two protocol messages that carry the current view, kept here so their validation and titles cannot drift. */
-export function startMessage(language: string, page: string, detail: AnswerLength) {
-  return { type: 'start' as const, language, ...currentPageInfo(page), detail }
-}
-export function pageMessage(page: string) {
-  return { type: 'page' as const, ...currentPageInfo(page) }
-}
-
 /** Used when the server's `ready` does not say (server/app/config.py, `max_session_seconds`). */
 export const DEFAULT_LIMIT_SECONDS = 600
 /** The warning comes this long before the limit. */
@@ -217,28 +85,6 @@ const WARNING_SECONDS = 60
 const OPEN_MIC_QUIET_MS = 60_000
 /** A server still connecting after this long is probably waking up (free hosting tiers sleep). */
 export const WAKING_AFTER_MS = 3_000
-
-export const MIC_NOTES = {
-  refused: `${ASSISTANT_NAME} cannot use the microphone. You can type your questions.`,
-  quiet: 'The microphone was turned off after 60 seconds with no speech. Press Mute microphone again to speak.',
-} as const
-
-type AudioModule = typeof import('./audio')
-/** The guide's speech player, recorder and meter. Not part of the first page: it loads the first time the guide is used. */
-let audioModule: AudioModule | null = null
-let audioLoad: Promise<AudioModule> | null = null
-
-/**
- * Loads the guide's audio code once (a failed load is tried again next time). The App starts it when the panel opens,
- * so it has normally arrived before Start is pressed, and the speech player can still be made inside that click.
- */
-export function loadAssistantAudio(): Promise<AudioModule> {
-  audioLoad ??= import('./audio').then(
-    loaded => { audioModule = loaded; return loaded },
-    (error: unknown) => { audioLoad = null; throw error },
-  )
-  return audioLoad
-}
 
 export function useVoiceAssistant({ language, page, onAction, createSocket, onDiagnostic, onAvatar, onEnvironmental }: Options) {
   const [status, setStatus] = useState<AssistantStatus>('idle')
@@ -483,6 +329,21 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     setStatus('error')
   }, [teardown])
 
+  /** What a panel-only server message may change (session/panelMessages.ts). `ws` is the socket it came on: an outbox
+   *  acknowledgement goes back on that one, never on a newer conversation's. */
+  const panelDeps = useCallback((ws: WebSocket): PanelDeps => ({
+    setMemoryProposals, setMemoryAvailable, setMemoryEnabled: setMemoryEnabledState, setMemoryItems, setMemoryManageResult,
+    setWorkAvailable, setWorkEnabled: setWorkEnabledState, setContextUsage, setHandoffOptions, setHandoffResult, setHandoffSaving,
+    setBackgroundTasks, setPendingCards, addCard,
+    onAvatar: event => avatarRef.current?.(event),
+    onEnvironmental: event => environmentalRef.current?.(event),
+    sharing: () => ({ source: sharing.current, generation: sharingGeneration.current }),
+    seenOutboxEvents: seenOutboxEvents.current,
+    send: message => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) },
+    forgetOwner,
+    nowSeconds: () => Date.now() / 1000,
+  }), [addCard])
+
   /**
    * Opens the microphone for the conversation. Call from a click: the recorder's AudioContext is made inside the
    * gesture. `current` yields the conversation's socket once it exists; frames before that are dropped. A refused or
@@ -581,19 +442,9 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     if (withMic) startMic(audio, () => opened)
     wakeTimer.current = window.setTimeout(() => { wakeTimer.current = undefined; setWaking(true) }, WAKING_AFTER_MS)
 
-    // Anonymous owner cookie (D-34): best effort, so a missing server or a refusal never blocks the session. The socket
-    // opens after it settles so the handshake carries the cookie.
+    // Anonymous owner cookie (D-34): best effort; the socket opens after it settles so the handshake carries the cookie.
     const attempt = openAttempt.current
-    const claim = (): Promise<unknown> => {
-      try {
-        if (typeof fetch !== 'function') return Promise.resolve()
-        const abort = new AbortController()
-        const timer = window.setTimeout(() => abort.abort(), 5000)
-        return fetch(`${apiBase()}/api/v1/voice/owner`, { method: 'POST', credentials: 'include', signal: abort.signal })
-          .catch(() => undefined).finally(() => window.clearTimeout(timer))
-      } catch { return Promise.resolve() }
-    }
-    void claim().then(() => {
+    void claimOwner().then(() => {
       if (openAttempt.current !== attempt) return
       const url = socketUrl(SOCKET_PATH)
       const ws = socketFactory.current ? socketFactory.current(url) : new WebSocket(url)
@@ -616,6 +467,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
         if (typeof event.data !== 'string') return
         const message = parseServerMessage(event.data)
         if (!message) return
+        // Messages that only update the panel (memory, tasks, pending cards, the outbox...): session/panelMessages.ts.
+        if (isPanelMessage(message)) { applyPanelMessage(message, panelDeps(ws)); return }
         switch (message.type) {
           case 'ready':
             // Each WebSocket creates a fresh live context; prior usage warnings belong to the previous session.
@@ -653,95 +506,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             player.current?.endTurn()
             openEntry.current = null
             break
-          case 'avatar':
-            {
-              // Presentation only: it changes how Otto looks, never what the page does, and it is checked like any server message.
-              const avatar = parseAvatarEvent(message.event)
-              if (avatar) {
-                // A question to the visitor is also in the panel as text, not only in Otto's bubble and a screen reader's live region.
-                if (avatar.kind === 'permission' && avatar.state === 'asking' && avatar.message) addCard({ title: 'Asking your permission', body: avatar.message })
-                setBackgroundTasks(current => applyBackgroundTask(current, avatar))
-                avatarRef.current?.(avatar)
-              }
-            }
-            break
-          case 'environmental':
-            {
-              // Stop/hidden-tab/session teardown clears this ref before any late proposal can reach Otto.
-              const event = toEnvironmentalAttention(sharing.current, sharingGeneration.current, message.generation, message.proposal)
-              if (event) environmentalRef.current?.(event)
-            }
-            break
-          case 'memory_proposal':
-            setMemoryProposals(current => [
-              ...current.filter(proposal => proposal.request_id !== message.request_id),
-              { ...message, status: 'pending' as const },
-            ].slice(-3))
-            break
-          case 'memory_result':
-            setMemoryProposals(current => applyMemoryResult(current, message.request_id, message.status))
-            break
-          case 'memory_state':
-            setMemoryAvailable(message.available)
-            setMemoryEnabledState(message.enabled)
-            if (!message.enabled) setMemoryItems([])
-            break
-          case 'work_state':
-            setWorkAvailable(message.available)
-            setWorkEnabledState(message.enabled)
-            if (!message.enabled) setHandoffOptions(null)
-            break
-          case 'context_usage':
-            setContextUsage(message)
-            break
-          case 'handoff_options':
-            setHandoffOptions(message)
-            break
-          case 'handoff_result':
-            setHandoffSaving(false)
-            setHandoffResult(message)
-            break
-          case 'task_list':
-            setBackgroundTasks(backgroundTasksFromList(message.items))
-            break
-          case 'pending_items':
-            setPendingCards(current => pendingFromSnapshot(current, message.items, Date.now() / 1000))
-            break
-          case 'outbox_event':
-            {
-              const acknowledge = () => {
-                if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'outbox_ack', id: message.id }))
-              }
-              if (seenOutboxEvents.current.has(message.id)) {
-                acknowledge()
-                break
-              }
-              const card = toAssistantCard(message.card)
-              if (card) {
-                seenOutboxEvents.current.add(message.id)
-                // At most 700 durable submissions are possible in the seven-day retention window (100/day).
-                if (seenOutboxEvents.current.size > 700) {
-                  const oldest = seenOutboxEvents.current.values().next().value
-                  if (oldest) seenOutboxEvents.current.delete(oldest)
-                }
-                addCard(card)
-                acknowledge()
-              }
-            }
-            break
-          case 'approval_request':
-            setPendingCards(current => pendingWithApproval(current, message))
-            break
-          case 'memory_items':
-            setMemoryItems(message.items)
-            break
-          case 'memory_manage_result':
-            setMemoryManageResult(message)
-            // Visitor reset (D-34): once the server has forgotten everything, drop the owner cookie so the next session is a fresh owner.
-            if (message.operation === 'forget_all' && message.status === 'forgotten' && typeof fetch === 'function') {
-              void fetch(`${apiBase()}/api/v1/voice/owner`, { method: 'DELETE', credentials: 'include' }).catch(() => undefined)
-            }
-            break
           case 'action':
             {
               const action = toAssistantAction(message, id => findGuideTarget(id) !== null, id => findGuideTask(id) !== null,
@@ -769,14 +533,15 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
         }
       }
     })
-  }, [language, teardown, fail, addTranscript, addCard, forwardContext, record, startMic, armQuiet])
+  }, [language, teardown, fail, addTranscript, addCard, forwardContext, record, startMic, armQuiet, panelDeps])
 
   /**
    * Starts a conversation, from a click. With the audio code loaded (the usual case) everything happens inside the click.
    * A click that comes before the code has arrived shows "connecting" and goes on once it is here.
    */
   const open = useCallback((withMic: boolean) => {
-    if (audioModule) { connect(audioModule, withMic); return }
+    const audio = loadedAudio()
+    if (audio) { connect(audio, withMic); return }
     teardown()
     const attempt = openAttempt.current
     setError('')
@@ -806,7 +571,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const ws = socket.current
     if (!ws) { open(choice === 'mic'); return }
     // A conversation is open, so the audio code has loaded.
-    if (choice === 'mic' && !recorder.current && audioModule) startMic(audioModule, () => ws)
+    const audio = loadedAudio()
+    if (choice === 'mic' && !recorder.current && audio) startMic(audio, () => ws)
   }, [open, startMic])
 
   /** Forgets the choice and asks again. Any running microphone stops; a conversation keeps going by text. */

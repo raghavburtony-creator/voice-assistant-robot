@@ -3,8 +3,8 @@ type: object
 cluster: packages-host
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: 56ab245
 entity: web/src/otto/element/element.ts
 description: <otto-mascot> and createOtto
 ---
@@ -23,7 +23,7 @@ The element ships React and ReactDOM inside its own shadow root so a page needs 
 - `disconnectedCallback` disposes: [`web/src/otto/element/element.ts:56`](../../../web/src/otto/element/element.ts).
 - `createOtto` attaches an open shadow root: [`web/src/otto/element/createOtto.tsx:167`](../../../web/src/otto/element/createOtto.tsx), [`web/src/otto/element/createOtto.tsx:175`](../../../web/src/otto/element/createOtto.tsx).
 - Public exports of the root: [`web/src/otto/element/index.ts`](../../../web/src/otto/element/index.ts).
-- Never imports `otto.config.ts`: [`web/src/otto/layers.test.ts:88`](../../../web/src/otto/layers.test.ts).
+- Never imports `otto.config.ts`: [`web/src/otto/layers.test.ts:89`](../../../web/src/otto/layers.test.ts).
 
 ## Connected to
 

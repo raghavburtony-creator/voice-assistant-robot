@@ -18,7 +18,7 @@ import { MOUTH_BARS, type MouthSource } from '../mouth'
 import type { StageFrame } from '../movement/stage'
 import { createGestureController, type GestureChannel } from './gestures'
 import { useReducedMotion } from './environment'
-import { FACES, type FaceShape, type RobotExpression, type RobotPose } from './robot'
+import { FACES, glyphId, mouthId, type EyeGlyph, type FaceShape, type RobotExpression, type RobotPose } from './robot'
 
 type Props = {
   pose: RobotPose
@@ -44,12 +44,18 @@ const LEAN = -0.07
 /** Sleep: breaths a second (awake, the robot's own rhythm has none), head bowed (rad). */
 const SLEEP_BREATH_HZ = 0.17
 const SLEEP_BOW = 0.16
+/** A glyph or resting mouth is switched, never morphed: faded out this fast (s), swapped, then faded back in. */
+const GLYPH_OUT_S = 0.08
+const GLYPH_IN_S = 0.12
+/** Glyphs that move on the effect clock (they keep the robot drawing, and freeze under reduced motion). */
+const ANIMATED_GLYPHS = new Set<number>((['spiral', 'battery', 'scramble', 'loadDots'] as EyeGlyph[]).map(glyphId))
 
 /** Frame-rate independent easing: `speed` is the rate (1/s) of an exponential approach. */
 const damp = (current: number, target: number, speed: number, dt: number) => current + (target - current) * (1 - Math.exp(-speed * dt))
 /** How fast each face value eases toward a new face (1/s). Shape is quick, colour and glow slower, head pose slowest. */
-const FACE_SPEED: { [K in Exclude<keyof FaceShape, 'color'>]: number } = {
+const FACE_SPEED: { [K in Exclude<keyof FaceShape, 'color' | 'glyphL' | 'glyphR' | 'mouth'>]: number } = {
   open: 12, joy: 10, lookX: 8, lookY: 8, glow: 6, tilt: 9, scaleL: 9, scaleR: 9, roll: 5, pitch: 5, blink: 4,
+  blush: 6, sweat: 6, tear: 6,
 }
 type FaceKey = keyof typeof FACE_SPEED
 const FACE_KEYS = Object.keys(FACE_SPEED) as FaceKey[]
@@ -107,11 +113,14 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
     const aim = { x: 0, y: 0 }
     let settled = false
     let breathTick = 0
+    // The glyph and resting mouth being drawn now (ids), and where the effect clock stands.
+    const shown = { l: 0, r: 0, mouth: 0, mouthFade: 1, fx: 0 }
 
     const ctl: ClayControl = {
       look: 1, yaw: 0, pitch: 0, roll: 0, lift: 0, squash: 0,
       armL: { raise: 0, swing: 0, ext: 0 }, armR: { raise: 0, swing: 0, ext: 0 }, baseL: 1, baseR: 1,
       eyeOpen: 1, joy: 0, eyeX: 0, eyeY: 0, eyeTilt: 0, eyeScaleL: 1, eyeScaleR: 1, blinkInterval: 1,
+      glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, mouthShape: 0, mouthFade: 1, fxTime: 0,
       glow: face.glow, eyeColor, mouth: bars, mouthOn: 0, travel: 0, turn: 0, lean: 0, aim: null,
       update(dt) {
         const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, glow, eyes } = live.current
@@ -121,7 +130,12 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         let moved = 0
 
         // The face, eased value by value so a change of mood never snaps (the robot's blinks multiply on top).
-        for (const k of FACE_KEYS) { const was = face[k]; face[k] = damp(was, target[k], FACE_SPEED[k], dt); moved += Math.abs(face[k] - was) }
+        // Reduced motion (D-07): the head's roll and pitch snap to the new face instead of easing; the eyes still ease.
+        for (const k of FACE_KEYS) {
+          const was = face[k]
+          face[k] = still && (k === 'roll' || k === 'pitch') ? target[k] : damp(was, target[k], FACE_SPEED[k], dt)
+          moved += Math.abs(face[k] - was)
+        }
         const rgb = target.color ? hexToRGB(target.color) : defaultEyes
         for (let i = 0; i < 3; i++) { const was = eyeColor[i]; eyeColor[i] = damp(was, rgb[i], 6, dt); moved += Math.abs(eyeColor[i] - was) }
         const lean = damp(base.lean, p === 'listening' ? 0.08 : 0, 6, dt)
@@ -183,9 +197,37 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         ctl.blinkInterval = face.blink
         ctl.glow = (face.glow + base.level * 0.6) * glow
 
+        // Glyphs and the resting mouth switch, never morph: fade out, swap, fade back in (at once with reduced motion).
+        const wantL = glyphId(target.glyphL), wantR = glyphId(target.glyphR), wantMouth = mouthId(target.mouth)
+        const fade = ctl.glyphFade
+        if (wantL !== shown.l || wantR !== shown.r) {
+          ctl.glyphFade = still ? 0 : Math.max(0, fade - dt / GLYPH_OUT_S)
+          if (ctl.glyphFade === 0) { shown.l = wantL; shown.r = wantR; if (still) ctl.glyphFade = 1 }
+        } else ctl.glyphFade = still ? 1 : Math.min(1, fade + dt / GLYPH_IN_S)
+        moved += Math.abs(ctl.glyphFade - fade)
+        ctl.glyphL = shown.l
+        ctl.glyphR = shown.r
+        const mouthFade = shown.mouthFade
+        if (wantMouth !== shown.mouth) {
+          shown.mouthFade = still ? 0 : Math.max(0, mouthFade - dt / GLYPH_OUT_S)
+          if (shown.mouthFade === 0) { shown.mouth = wantMouth; if (still) shown.mouthFade = 1 }
+        } else shown.mouthFade = still ? 1 : Math.min(1, mouthFade + dt / GLYPH_IN_S)
+        moved += Math.abs(shown.mouthFade - mouthFade)
+        ctl.mouthShape = shown.mouth
+        ctl.mouthFade = shown.mouthFade
+        // Snap the tail of the ease to zero, so a tiny leftover never keeps the faces program in use.
+        const snap = (v: number) => (v < 1e-3 ? 0 : v)
+        ctl.blush = snap(face.blush)
+        ctl.sweat = snap(face.sweat)
+        ctl.tear = snap(face.tear)
+        // The effect clock only runs without reduced motion, so spinning, blinking and falling things freeze.
+        const animated = !still && (ANIMATED_GLYPHS.has(shown.l) || ANIMATED_GLYPHS.has(shown.r) || face.tear > 0.01)
+        if (animated) shown.fx = (shown.fx + dt) % 3600
+        ctl.fxTime = shown.fx
+
         // Keep the robot drawing while anything here moves; let it rest once everything has settled. Breathing alone is
         // slow: a third of the frames is plenty, and saves the GPU while Otto sleeps.
-        const moving = controller.busy() || read !== null || moved > 1e-4
+        const moving = controller.busy() || read !== null || moved > 1e-4 || animated
         if (moving) { settled = false; return true }
         if (breath > 0 || (base.sleep > 0 && !still)) { settled = false; return ++breathTick % 3 === 0 }
         if (!settled) { settled = true; return true } // one last frame at rest
