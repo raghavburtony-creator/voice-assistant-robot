@@ -14,7 +14,9 @@ const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('transcript'), role: z.enum(['user', 'assistant']), text: z.string() }),
   z.object({ type: z.literal('interrupted') }),
   z.object({ type: z.literal('turn_complete') }),
-  z.object({ type: z.literal('action'), action: z.string(), page: z.unknown().optional(), name: z.unknown().optional(), target: z.unknown().optional(), task: z.unknown().optional(), step: z.unknown().optional(), move: z.unknown().optional(), card: z.unknown().optional(), destination: z.unknown().optional() }),
+  // A visitor turn starts (D-38); the browser's telemetry names this id.
+  z.object({ type: z.literal('turn'), id: z.string().regex(/^[0-9a-f]{16}$/) }),
+  z.object({ type: z.literal('action'), action: z.string(), page: z.unknown().optional(), name: z.unknown().optional(), target: z.unknown().optional(), task: z.unknown().optional(), step: z.unknown().optional(), move: z.unknown().optional(), card: z.unknown().optional(), destination: z.unknown().optional(), turn: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined) }),
   z.object({ type: z.literal('avatar'), event: z.unknown() }),
   z.object({ type: z.literal('environmental'), generation: z.number().int().positive(), proposal: z.unknown() }),
   z.object({

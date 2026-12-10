@@ -19,6 +19,7 @@ from typing import Any, Callable, get_type_hints
 from google.adk.tools import FunctionTool, ToolContext
 from pydantic import TypeAdapter, ValidationError
 
+from app import telemetry
 from app.voice.policy import POLICY_ENGINE, clear_state_key, supports_state
 from app.voice.sink import sink
 
@@ -304,6 +305,8 @@ class ToolRegistry:
         is_async = inspect.iscoroutinefunction(function)
 
         def prepare(args: tuple[Any, ...], kwargs: dict[str, Any], started_at: str):
+            # The tool's registered name only: its arguments come from the model and never reach telemetry (D-38).
+            telemetry.event("tool.proposed", tool=metadata.name)
             context = None
             try:
                 bound = signature.bind(*args, **kwargs)
@@ -319,6 +322,7 @@ class ToolRegistry:
                     except TypeError:
                         context = kwargs.get("tool_context")
                 decision = POLICY_ENGINE.invalid_arguments(metadata)
+                telemetry.tool_decided(metadata.name, decision.decision, decision.risk_level, decision.request_id)
                 POLICY_ENGINE.audit(context, metadata, decision, "denied")
                 return cls._envelope(
                     metadata=metadata, status="error", data={}, started_at=started_at,
@@ -328,6 +332,7 @@ class ToolRegistry:
 
             context = bound.arguments.get("tool_context")
             decision = POLICY_ENGINE.evaluate(metadata, context, bound.arguments)
+            telemetry.tool_decided(metadata.name, decision.decision, decision.risk_level, decision.request_id)
             if decision.decision == "deny":
                 POLICY_ENGINE.audit(context, metadata, decision, "denied")
                 return cls._envelope(
@@ -467,6 +472,9 @@ class ToolRegistry:
         if isinstance(name, str) and name in self:
             return None
         decision = POLICY_ENGINE.evaluate_call(name, self, tool_context, args if isinstance(args, dict) else {})
+        # The invented name is model output: it is never logged, only counted as "unregistered" (D-38).
+        telemetry.tool_decided("unregistered", decision.decision, decision.risk_level, decision.request_id)
+        telemetry.tool_finished("unregistered", decision.decision, "denied", decision.request_id)
         logger.warning("Denied a call to an unregistered tool")
         return {
             "status": "error", "data": {}, "policy": decision.as_dict(), "evidence": [], "provenance": {}, "verification": {},

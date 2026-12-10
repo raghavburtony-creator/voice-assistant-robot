@@ -17,10 +17,15 @@
                              | {"type":"memory_consent","request_id":...,"accepted":true|false}   (visitor confirms or rejects one pending memory proposal)
                              | {"type":"memory_settings","enabled":true|false} | {"type":"memory_list"}   (visitor toggles or refreshes owner memory)
                              | {"type":"memory_forget","record_id":...} | {"type":"memory_forget","all":true}   (visitor forgets one record or confirms owner-wide withdrawal)
+                             | {"type":"telemetry","event":"action_verified"|"action_rejected"|"playback_started"|"playback_finished","turn":hex16,"action"?:name}
+                               (D-38: what the browser did with a turn; counted only for a current or recent turn of this session, at most 500 per
+                                session; any other field is ignored; never user text)
     server -> client  text   {"type":"ready","limitSeconds":600} | {"type":"transcript","role":"user"|"assistant","text":...}
+                             {"type":"turn","id":hex16}   (D-38: a visitor turn starts; sent before its first transcript; the browser's telemetry names it)
                              {"type":"action","action":"navigate","page":...} | {"type":"action","action":"command","name":...}
                              {"type":"action","action":"guide","target":...} | {"type":"action","action":"task","task":...}
                              {"type":"action","action":"task_move","move":"stop"|"back"|"next"}
+                             (every action may carry "turn":hex16, the turn whose tool call made it, D-38)
                              {"type":"action","action":"card","card":{"title":...,"body":...,"code"?:...,"follow_ups"?:[...]}}
                              {"type":"interrupted"} | {"type":"turn_complete"}
                              {"type":"environmental","generation":...,"proposal":{"topic":"object"|"activity"|"scene_change"|"potential_hazard","message":...}}   (bounded camera awareness proposal, D-30)
@@ -58,6 +63,7 @@ from collections import deque
 
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 
+from app import telemetry
 from app.config import settings
 from app.voice.app_config import LANGUAGE_NAMES, PAGES
 from app.voice.continuity import (
@@ -250,18 +256,22 @@ def clear_owner(request: Request, response: Response):
 async def voice_live(ws: WebSocket) -> None:
     global _active
     if not _origin_ok(ws.headers.get("origin")):
+        telemetry.event("session.refused", reason="origin")
         await ws.close(code=1008)
         return
     await ws.accept()
 
     if not settings.gemini_api_key.get_secret_value():
+        telemetry.event("session.refused", reason="not_configured")
         await _close(ws, {"type": "error", "code": "not_configured", "message": "The voice guide is not set up on this server."})
         return
     if _active >= settings.max_sessions:
+        telemetry.event("session.refused", reason="busy")
         await _close(ws, {"type": "error", "code": "busy", "message": "The voice guide is busy. Try again in a minute."})
         return
     ip = _client_ip(ws)
     if _ip_limited(ip):
+        telemetry.event("session.refused", reason="rate_limited")
         await _close(ws, {"type": "error", "code": "rate_limited", "message": "Too many conversations from this address. Try again later."})
         return
 
@@ -272,6 +282,7 @@ async def voice_live(ws: WebSocket) -> None:
         except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
             start = None
         if not isinstance(start, dict) or start.get("type") != "start":
+            telemetry.event("session.refused", reason="bad_start")
             await _close(ws, {"type": "error", "code": "bad_start", "message": "The voice guide could not start."})
             return
         language, page, page_title, detail = start.get("language"), start.get("page"), start.get("title"), start.get("detail")
@@ -284,17 +295,27 @@ async def voice_live(ws: WebSocket) -> None:
             continuity = owner_from_cookie(ws.cookies, key=key, scope=settings.app_name, now=int(time.time()), max_age=_owner_max_age(), names=_owner_cookie_names())
 
         _active += 1
+        # Bound before the ADK session opens, so every pump and every task ADK starts carries this session's id (D-38).
+        trace_state, trace_token = telemetry.bind()
+        telemetry.event("session.open", language=language, detail=detail)
+        reason = "closed"
         try:
             reason = await _run(ws, language, page, page_title, detail, continuity)
         except WebSocketDisconnect:
             return
         except Exception as exc:
+            reason = "upstream"
+            telemetry.event("session.error", error_type=type(exc).__name__)
             logger.warning("voice session failed: %s: %s", type(exc).__name__, _scrub(str(exc)))
             logger.debug("voice traceback", exc_info=True)
             await _close(ws, {"type": "error", "code": "upstream", "message": "The voice guide stopped unexpectedly."})
             return
         finally:
             _active -= 1
+            telemetry.end_turn("abandoned")  # a turn still open when the session ends never completed
+            telemetry.event("session.close", reason=reason, turns=trace_state.turns,
+                            duration_ms=round((time.monotonic() - trace_state.opened) * 1000, 1))
+            telemetry.unbind(trace_token)
         await _close(ws, {"type": "ended", "reason": reason})
     finally:
         _ip_end(ip)

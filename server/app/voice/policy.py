@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
+from app import telemetry
+
 
 logger = logging.getLogger(__name__)
 
@@ -257,6 +259,7 @@ class PolicyEngine:
 
     def audit(self, context: Any, metadata: Any, decision: PolicyDecision, execution_status: str) -> AuthorizationRecord:
         record = self.audit_log.record(context, metadata=metadata, decision=decision, execution_status=execution_status)
+        telemetry.tool_finished(str(getattr(metadata, "name", "")), decision.decision, execution_status, decision.request_id)
         session_id = getattr(getattr(context, "session", None), "id", None)
         if self.approvals is not None and isinstance(session_id, str) and session_id:
             try:
