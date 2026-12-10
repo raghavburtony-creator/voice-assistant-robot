@@ -201,7 +201,7 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
     if (!settings.enabled || typeof document === 'undefined') return
     const playing = new Set<EventTarget>()
     const isMedia = (t: EventTarget | null): t is HTMLMediaElement => typeof HTMLMediaElement !== 'undefined' && t instanceof HTMLMediaElement
-    const audible = (m: HTMLMediaElement) => isAudiblePlayback({ paused: m.paused || m.ended, muted: m.muted, volume: m.volume, hasSrcObject: m.srcObject !== null })
+    const audible = (m: HTMLMediaElement) => isAudiblePlayback({ paused: m.paused || m.ended, muted: m.muted, volume: m.volume, hasSrcObject: m.srcObject != null })
     const update = (e: Event) => {
       if (!isMedia(e.target)) return
       if (audible(e.target)) playing.add(e.target); else playing.delete(e.target)

@@ -76,7 +76,9 @@ export default function Faces() {
           <button key={f} type="button" className="site-chip" data-face={f} aria-pressed={f === face} onClick={() => pickFace(f)}>{cap(f)}</button>
         ))}
       </div>
-      <p className="faces__caption" aria-live="polite">{WHEN[face]}</p>
+      <p className="faces__caption">{WHEN[face]}</p>
+      {/* Announced only after the visitor picks, so the auto-cycle never talks over a screen reader every 2.4 s. */}
+      <p className="moodmap__sr" aria-live="polite">{touched ? WHEN[face] : ''}</p>
       <div className="faces__controls">
         <div className="faces__row" role="group" aria-label="Otto's poses">
           <span className="faces__label" aria-hidden="true">Pose</span>
