@@ -3,8 +3,8 @@ type: object
 cluster: voice-client
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: web/src/otto/audio.ts
 description: 16 kHz mic capture and 24 kHz playback
 ---
@@ -23,7 +23,7 @@ Gemini Live uses these two rates, so the browser converts: the recorder resample
 - `startRecorder` returns a `Recorder` with `stop`, `setMuted` and the live stream: [`web/src/otto/audio.ts:48`](../../../web/src/otto/audio.ts), [`web/src/otto/audio.ts:68`](../../../web/src/otto/audio.ts).
 - `SpeechPlayer` queues chunks even while the context is suspended (autoplay), resumes on gestures: [`web/src/otto/audio.ts:129`](../../../web/src/otto/audio.ts).
 - Echo tail after playback: [`web/src/otto/audio.ts:112`](../../../web/src/otto/audio.ts).
-- Loaded lazily by the hook: [`web/src/otto/useVoiceAssistant.ts:185`](../../../web/src/otto/useVoiceAssistant.ts).
+- Loaded lazily by the hook: [`web/src/otto/session/connection.ts:43`](../../../web/src/otto/session/connection.ts).
 
 ## Connected to
 

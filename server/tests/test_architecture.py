@@ -20,8 +20,17 @@ SDK_USERS = {"bridge", "model", "tool_registry", "tools"}
 SDK_PREFIXES = ("google.adk", "google.genai")
 
 
+#: The bridge's areas (app/voice/session/). They are services like any other: keyed as `session.<name>`, so every rule below
+#: covers them too, and none of them is an entry point.
+SESSION = VOICE / "session"
+
+
 def _modules() -> dict[str, ast.Module]:
-    return {p.stem: ast.parse(p.read_text(encoding="utf-8")) for p in sorted(VOICE.glob("*.py")) if p.stem != "__init__"}
+    found = {p.stem: ast.parse(p.read_text(encoding="utf-8")) for p in sorted(VOICE.glob("*.py")) if p.stem != "__init__"}
+    found.update(
+        {f"session.{p.stem}": ast.parse(p.read_text(encoding="utf-8")) for p in sorted(SESSION.glob("*.py")) if p.stem != "__init__"}
+    )
+    return found
 
 
 def _imports(tree: ast.Module) -> set[str]:
@@ -50,7 +59,13 @@ def _imports(tree: ast.Module) -> set[str]:
 
 
 def _voice_deps(tree: ast.Module) -> set[str]:
-    return {i.split(".")[2] for i in _imports(tree) if i.startswith("app.voice.") and i.count(".") >= 2}
+    deps = set()
+    for i in _imports(tree):
+        if not i.startswith("app.voice.") or i.count(".") < 2:
+            continue
+        parts = i.split(".")
+        deps.add(f"session.{parts[3]}" if parts[2] == "session" and len(parts) > 3 else parts[2])
+    return deps
 
 
 def test_the_voice_package_has_the_modules_these_rules_name():
@@ -133,7 +148,7 @@ def test_only_the_bridge_builds_or_runs_an_agent_and_nothing_hands_off_to_anothe
 
 
 def test_no_orchestrator_or_router_module_exists():
-    names = {p.stem for p in VOICE.glob("*.py")}
+    names = {p.stem for p in VOICE.rglob("*.py")}
     assert not {n for n in names if "orchestrat" in n or n in {"router", "dispatcher", "planner"}}
 
 
@@ -232,3 +247,27 @@ def test_task_workers_are_a_leaf_that_only_the_bridge_starts():
     assert not [i for i in _imports(tree) if i.startswith(SDK_PREFIXES)]
     importers = sorted(name for name, other in _modules().items() if "task_workers" in _voice_deps(other))
     assert importers == ["bridge", "tools"]
+
+
+def test_the_bridges_areas_are_services_only_the_bridge_calls():
+    # app/voice/session/ holds the bridge's behaviour split by area. The rules above already treat each module as a service
+    # (no SDK, no tools list, no entry point, no cycle). On top: the per-session state stays on the Bridge, so only the
+    # bridge imports an area; and no area may reach a worker kind or open a store, so starting work stays the bridge's.
+    areas = {name: tree for name, tree in _modules().items() if name.startswith("session.")}
+    assert {"session.limits", "session.ports", "session.background", "session.inbox"} <= set(areas)
+    for name, tree in areas.items():
+        imports = _imports(tree)
+        assert not [i for i in imports if i.startswith(("app.voice.bridge", "app.voice.route", "app.voice.tools", "app.voice.task_workers", "app.main"))], name
+        assert not [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level > 0], f"{name}: use absolute imports"
+        built = {
+            n.func.id for n in ast.walk(tree)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+            and n.func.id in {"TaskEngine", "SQLiteTaskStore", "Approvals", "OutboxStore", "HandoffStore", "PendingStore", "SQLiteContinuityStore", "ExtensionManager", "LlmAgent", "Runner"}
+        }
+        assert not built, f"{name} builds {built}"
+    importers = sorted(
+        name for name, tree in _modules().items() if not name.startswith("session.")
+        and any(i.startswith("app.voice.session") for i in _imports(tree))
+    )
+    assert importers == ["bridge"]
+

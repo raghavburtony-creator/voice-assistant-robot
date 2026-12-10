@@ -3,8 +3,8 @@ type: object
 cluster: memory-privacy
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/memory_runtime.py
 description: The one shared SQLiteMemoryService instance, below tools and the Bridge
 ---
@@ -20,9 +20,9 @@ description: The one shared SQLiteMemoryService instance, below tools and the Br
 ## Shape
 
 - The whole module is the instance: [`server/app/voice/memory_runtime.py:5`](../../../server/app/voice/memory_runtime.py).
-- The Bridge imports it at module load: [`server/app/voice/bridge.py:35`](../../../server/app/voice/bridge.py).
+- The Bridge imports it at module load: [`server/app/voice/bridge.py:47`](../../../server/app/voice/bridge.py).
 - Tools import it inside `_memory_store`, only when a memory tool runs: [`server/app/voice/tools.py:250`](../../../server/app/voice/tools.py).
-- `forget_identity` does not import it; the Bridge passes the instance in: [`server/app/voice/bridge.py:584`](../../../server/app/voice/bridge.py).
+- `forget_identity` does not import it; the Bridge passes the instance in: [`server/app/voice/session/memory_panel.py:191`](../../../server/app/voice/session/memory_panel.py).
 
 ## Connected to
 

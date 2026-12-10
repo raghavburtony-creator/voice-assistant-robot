@@ -3,8 +3,8 @@ type: object
 cluster: memory-privacy
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/continuity.py
 description: Host-supplied identity, signed anonymous owner cookie, opt-in flags (D-20, D-34)
 ---
@@ -23,9 +23,9 @@ The identity is never taken from a browser message, page context or the model. A
 - Trusted-proxy path: both headers are honoured only when `CONTINUITY_TRUST_PROXY` is on, the identity is 256 characters at most with no control characters, and both flags are on: [`server/app/voice/continuity.py:36`](../../../server/app/voice/continuity.py), [`server/app/voice/continuity.py:47`](../../../server/app/voice/continuity.py), [`server/app/voice/continuity.py:19`](../../../server/app/voice/continuity.py).
 - Cookie path: `v1.<64 hex owner id>.<issued at>.<HMAC-SHA256>`, at most 200 characters, compared in constant time, rejected when expired or issued in the future: [`server/app/voice/continuity.py:78`](../../../server/app/voice/continuity.py), [`server/app/voice/continuity.py:82`](../../../server/app/voice/continuity.py), [`server/app/voice/continuity.py:93`](../../../server/app/voice/continuity.py).
 - `owner_from_cookie` gives the cookie owner `memory_opt_in=False, tasks_opt_in=False`: [`server/app/voice/continuity.py:100`](../../../server/app/voice/continuity.py), [`server/app/voice/continuity.py:116`](../../../server/app/voice/continuity.py).
-- The route tries headers first, then the cookie when a secret is set, and attaches the result to the live session outside ADK state: [`server/app/voice/route.py:215`](../../../server/app/voice/route.py), [`server/app/voice/route.py:217`](../../../server/app/voice/route.py), [`server/app/voice/route.py:119`](../../../server/app/voice/route.py).
-- `POST /voice/owner` claims or renews the cookie and never returns the id; `DELETE` clears it: [`server/app/voice/route.py:163`](../../../server/app/voice/route.py), [`server/app/voice/route.py:180`](../../../server/app/voice/route.py).
-- The Memory panel switch flips `memory_opt_in` on the live context for that session only: [`server/app/voice/bridge.py:554`](../../../server/app/voice/bridge.py).
+- The route tries headers first, then the cookie when a secret is set, and attaches the result to the live session outside ADK state: [`server/app/voice/route.py:282`](../../../server/app/voice/route.py), [`server/app/voice/route.py:284`](../../../server/app/voice/route.py), [`server/app/voice/route.py:177`](../../../server/app/voice/route.py).
+- `POST /voice/owner` claims or renews the cookie and never returns the id; `DELETE` clears it: [`server/app/voice/route.py:224`](../../../server/app/voice/route.py), [`server/app/voice/route.py:241`](../../../server/app/voice/route.py).
+- The Memory panel switch flips `memory_opt_in` on the live context for that session only: [`server/app/voice/session/memory_panel.py:143`](../../../server/app/voice/session/memory_panel.py).
 - One signing key, no rotation (a marked shortcut): [`server/app/voice/continuity.py:73`](../../../server/app/voice/continuity.py).
 
 ## Connected to
