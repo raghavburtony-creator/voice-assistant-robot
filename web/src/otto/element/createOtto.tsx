@@ -29,7 +29,7 @@ import type { StageController, StagePlace } from '../movement/stage'
 import { createOttoStage } from '../movement/useStage'
 import OttoStage from '../OttoStage'
 import { createGestureChannel, type GestureChannel, type GestureEndReason, type GestureName } from '../robot/gestures'
-import type { RobotExpression, RobotPose } from '../robot/robot'
+import { isPropFor, NO_PROPS, PROP_SLOTS, type PropName, type PropSet, type PropSlot, type RobotExpression, type RobotPose } from '../robot/robot'
 import type { SoundController, SoundCue } from '../sound'
 import { useGestureSounds } from '../useGestureSounds'
 import css from './mascot.css?inline'
@@ -83,6 +83,10 @@ export type OttoController = {
   readonly state: OttoState
   /** A face to hold (null: back to the state's own, with passing moods from events). */
   setFace(face: RobotExpression | null): void
+  /** Put a prop on a slot, or take it off (null). A name that is not in PROPS[slot] is ignored. */
+  setProp(slot: PropSlot, name: PropName | null): void
+  /** What he wears now (a copy). */
+  getProps(): PropSet
   setTheme(theme: ThemeName): void
   /** Merges into the current overrides (deeply) and applies them. */
   setConfig(overrides: DeepPartial<OttoConfig>): void
@@ -125,6 +129,7 @@ type ViewProps = {
   placement: 'dock' | 'inline'
   pose: RobotPose
   face: RobotExpression | null
+  worn: PropSet
   say: string
   mouth: MouthSource
   speech: (() => { played: number; received: number } | null) | undefined
@@ -140,7 +145,7 @@ function View(props: ViewProps) {
   return <OttoConfigProvider config={props.config}><Inner {...props} /></OttoConfigProvider>
 }
 
-function Inner({ stage, gestures, events, placement, pose, face, say, mouth, speech, onSound, onReady, onActivate, onError, onReaction, onIdleState }: ViewProps) {
+function Inner({ stage, gestures, events, placement, pose, face, worn, say, mouth, speech, onSound, onReady, onActivate, onError, onReaction, onIdleState }: ViewProps) {
   const { name } = useOttoConfig()
   const sound = useGestureSounds(gestures)
   const box = useRef<HTMLDivElement>(null)
@@ -149,7 +154,7 @@ function Inner({ stage, gestures, events, placement, pose, face, say, mouth, spe
   return (
     <div className="otto-root" ref={box}>
       <OttoStage className={placement === 'inline' ? 'otto-stage--inline' : undefined} container={placement === 'inline' ? box : null}
-        stage={stage} pose={pose} expression={face ?? (pose === 'thinking' ? 'searching' : pose === 'talking' ? 'excited' : 'happy')}
+        stage={stage} pose={pose} expression={face ?? (pose === 'thinking' ? 'searching' : pose === 'talking' ? 'excited' : 'happy')} worn={worn}
         say={say} mouth={mouth} speech={speech} gestures={gestures} events={events} busy={pose !== 'idle'}
         conversing={pose === 'listening' || pose === 'talking'}
         onActivate={() => onActivate('click')} onRobotError={onError} onReaction={onReaction} onIdleState={onIdleState}>
@@ -186,6 +191,7 @@ export function createOtto(container: HTMLElement, options: CreateOttoOptions = 
   // State that renders.
   let pose: RobotPose = 'idle'
   let held: RobotExpression | null = null
+  let worn: PropSet = NO_PROPS
   let say = ''
   let speaking: { cancel: () => void } | null = null
   let fake: MouthSource | null = null
@@ -217,7 +223,7 @@ export function createOtto(container: HTMLElement, options: CreateOttoOptions = 
   function render() {
     if (!root || disposed) return
     root.render(<StrictMode><View config={config} stage={stage} gestures={gestures} events={events} placement={placement}
-      pose={shownPose()} face={held} say={say} mouth={mouth} speech={speechClock} onSound={onSound} onReady={ready}
+      pose={shownPose()} face={held} worn={worn} say={say} mouth={mouth} speech={speechClock} onSound={onSound} onReady={ready}
       onActivate={onActivate} onError={onError} onReaction={onReaction} onIdleState={onIdleState} /></StrictMode>)
   }
 
@@ -300,6 +306,14 @@ export function createOtto(container: HTMLElement, options: CreateOttoOptions = 
     get disposed() { return disposed },
     setState,
     setFace(face) { held = face; render() },
+    setProp(slot, name) {
+      if (name !== null && !isPropFor(slot, name)) return
+      if (name === null && !(PROP_SLOTS as readonly string[]).includes(slot)) return
+      if (worn[slot] === name) return
+      worn = { ...worn, [slot]: name }
+      render()
+    },
+    getProps: () => ({ ...worn }),
     setTheme(theme) { controller.setConfig({ theme }) },
     setConfig(next) { controller.replaceConfig(mergeOverrides(overrides, next)) },
     replaceConfig(next) {

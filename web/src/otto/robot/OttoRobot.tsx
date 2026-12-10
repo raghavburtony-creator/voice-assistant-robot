@@ -8,7 +8,7 @@ import type { MouthSource } from '../mouth'
 import type { StageFrame } from '../movement/stage'
 import type { GestureChannel } from './gestures'
 import { hasWebGL } from './environment'
-import { SPEAK_CPS, type RobotExpression, type RobotPose } from './robot'
+import { SPEAK_CPS, type PropSet, type RobotExpression, type RobotPose } from './robot'
 
 const ClayScene = lazy(() => import('./ClayScene'))
 
@@ -30,6 +30,8 @@ type Props = {
   locomotion?: StageFrame
   /** Dozing (idle.ts). */
   asleep?: boolean
+  /** What he wears (eyes, head, neck); passed to the scene as is. */
+  worn?: PropSet
   onActivate?: () => void
   /** Optional frame capture for local spatial presentation; never sent to the server. */
   onFrame?: (canvas: HTMLCanvasElement) => void
@@ -88,7 +90,7 @@ function useTyped(text: string, clock?: SpeechClock): string {
   return shown
 }
 
-export default function OttoRobot({ pose, expression, say = '', mouth, gestures, speech, locomotion, asleep, onActivate, onFrame, onError, className }: Props) {
+export default function OttoRobot({ pose, expression, say = '', mouth, gestures, speech, locomotion, asleep, worn, onActivate, onFrame, onError, className }: Props) {
   const [canDraw] = useState(hasWebGL)
   const report = useRef(onError)
   report.current = onError
@@ -102,7 +104,7 @@ export default function OttoRobot({ pose, expression, say = '', mouth, gestures,
       {canDraw && <Quiet onError={() => report.current?.('failed')}>
         <Suspense fallback={null}>
           <ClayScene pose={pose} expression={expression} mouth={mouth} gestures={gestures} onActivate={onActivate}
-            locomotion={locomotion} asleep={asleep} onFrame={onFrame} />
+            locomotion={locomotion} asleep={asleep} worn={worn} onFrame={onFrame} />
         </Suspense>
       </Quiet>}
     </div>

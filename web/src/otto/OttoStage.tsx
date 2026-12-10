@@ -6,7 +6,7 @@
 // the face his mood, the reactor what is worth reacting to; this component only connects them. The dock (OttoDock), the
 // lab and the <otto-mascot> element are built on it.
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SpeechClock } from './audio'
 import type { OttoEvents } from './awareness/events'
 import type { Awareness } from './awareness/reactions'
@@ -20,7 +20,7 @@ import { useStageHost, type Obstacle } from './movement/useStage'
 import OttoRobot from './robot/OttoRobot'
 import type { GestureChannel } from './robot/gestures'
 import { useReducedMotion } from './robot/environment'
-import type { RobotExpression, RobotPose } from './robot/robot'
+import { wearing, NO_PROPS, type PropSet, type RobotExpression, type RobotPose } from './robot/robot'
 
 export type IdleControls = { wake: () => void; sleep: () => void; idleNow: () => void }
 
@@ -29,6 +29,8 @@ type Props = {
   pose: RobotPose
   /** The face its owner wants (a voice session's, a host's); passing moods from events show over it for a moment. */
   expression: RobotExpression
+  /** What he wears, chosen by the host; an event's passing prop (the awareness overlay) shows over it. */
+  worn?: PropSet
   say?: string
   mouth?: MouthSource
   speech?: SpeechClock
@@ -64,7 +66,7 @@ type Props = {
 }
 
 export default function OttoStage({
-  stage, pose, expression, say, mouth, speech, gestures, events, busy = false, conversing = false, obstacles, obstaclesKey,
+  stage, pose, expression, worn, say, mouth, speech, gestures, events, busy = false, conversing = false, obstacles, obstaclesKey,
   container, onActivate, onRobotFrame, onRobotError, className, idle = true, idleTimes, onIdleState, idleControls, onReaction, awarenessRef, children,
 }: Props) {
   const config = useOttoConfig()
@@ -140,11 +142,13 @@ export default function OttoStage({
   // A question to the visitor (permission) shows even in a conversation: it is the one thing the voice's face must not hide.
   const face = asleep ? 'resting' : aware.asking ? 'alert' : conversing ? expression : aware.face ?? expression
   // A long task: think hard, if nothing else has a pose for him.
+  // What he wears: the host's choice with an event's passing prop laid over it (never per frame: it changes with the overlay).
+  const shownWorn = useMemo(() => wearing(worn ?? NO_PROPS, aware.worn), [worn, aware.worn])
   const shownPose = pose === 'idle' && aware.thinking && !conversing ? 'thinking' : pose
 
   return (
     <div ref={element} className={['otto-stage', className].filter(Boolean).join(' ')} data-idle={life.state}>
-      <OttoRobot className="otto-stage__robot" pose={shownPose} expression={face}
+      <OttoRobot className="otto-stage__robot" pose={shownPose} expression={face} worn={shownWorn}
         say={say || aware.bubble} mouth={mouth} speech={say ? speech : undefined} gestures={gestures} locomotion={stage.frame}
         asleep={asleep} onActivate={onActivate} onFrame={onRobotFrame} onError={onRobotError} />
       {/* The robot is a picture; what Otto has to say about events is said here, for screen readers. */}

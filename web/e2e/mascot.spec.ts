@@ -82,3 +82,29 @@ test('every theme applies live without errors or a new WebGL context', async ({ 
     expect(await liveContexts(page), theme).toBe(live)
   }
 })
+
+test('eyes-prop, head-prop and neck-prop round-trip, and bad values are refused, without errors', async ({ page }) => {
+  await ready(page)
+  const result = await page.evaluate(async () => {
+    const el = document.querySelector('otto-mascot') as HTMLElement & {
+      setProp(slot: string, name: string | null): void
+      getProps(): Record<string, string | null>
+    }
+    el.setAttribute('eyes-prop', 'sunglasses')
+    el.setAttribute('head-prop', 'gradCap')
+    el.setAttribute('neck-prop', 'bowTie')
+    await new Promise(r => setTimeout(r, 150))
+    const worn = el.getProps()
+    el.setProp('head', 'crown')
+    el.setProp('neck', 'gradCap') // a head prop in the neck slot: refused
+    const after = { head: el.getAttribute('head-prop'), neck: el.getAttribute('neck-prop') }
+    el.setProp('eyes', null)
+    el.removeAttribute('head-prop')
+    el.removeAttribute('neck-prop')
+    await new Promise(r => setTimeout(r, 150))
+    return { worn, after, off: el.getProps() }
+  })
+  expect(result.worn).toEqual({ eyes: 'sunglasses', head: 'gradCap', neck: 'bowTie' })
+  expect(result.after).toEqual({ head: 'crown', neck: 'bowTie' })
+  expect(result.off).toEqual({ eyes: null, head: null, neck: null })
+}) 

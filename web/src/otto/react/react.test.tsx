@@ -28,6 +28,27 @@ describe('toAttributes', () => {
   })
 })
 
+describe('props (what Otto wears)', () => {
+  it('maps eyesProp, headProp and neckProp to attributes, leaving null and undefined out', () => {
+    expect(toAttributes({ eyesProp: 'sunglasses', headProp: 'gradCap', neckProp: 'bowTie' }))
+      .toEqual({ 'eyes-prop': 'sunglasses', 'head-prop': 'gradCap', 'neck-prop': 'bowTie' })
+    expect(toAttributes({ eyesProp: null, headProp: undefined })).toEqual({})
+  })
+
+  it('renders them on the server', () => {
+    const html = renderToString(<OttoMascot eyesProp="monocle" neckProp="scarf" />)
+    expect(html).toContain('eyes-prop="monocle"')
+    expect(html).toContain('neck-prop="scarf"')
+    expect(html).not.toContain('head-prop')
+  })
+
+  it('the handle is safe before the element exists', () => {
+    const handle = createHandle(() => null)
+    expect(() => handle.setProp('head', 'crown')).not.toThrow()
+    expect(handle.getProps()).toEqual({ eyes: null, head: null, neck: null })
+  })
+})
+
 describe('events', () => {
   it('covers every OttoEventMap event', () => {
     expectTypeOf<(typeof EVENT_PROPS)[keyof typeof EVENT_PROPS]>().toEqualTypeOf<keyof OttoEventMap>()

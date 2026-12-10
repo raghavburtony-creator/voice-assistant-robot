@@ -40,7 +40,7 @@ import { expressionFor, poseFor } from './otto/OttoDock'
 import OttoStage, { type IdleControls } from './otto/OttoStage'
 import type { IdleState } from './otto/idle'
 import { createGestureChannel, GESTURE_NAMES, type GestureEvent } from './otto/robot/gestures'
-import { FACES, type RobotExpression, type RobotPose } from './otto/robot/robot'
+import { FACES, NO_PROPS, PROP_SLOTS, PROPS, isPropFor, type PropSet, type RobotExpression, type RobotPose } from './otto/robot/robot'
 import { useReducedMotion } from './otto/robot/environment'
 import { SOUND_CUES } from './otto/sound'
 import { useGestureSounds } from './otto/useGestureSounds'
@@ -158,6 +158,7 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
   const SOUND_SETTINGS = config.sound
   const [pose, setPose] = useState<RobotPose>('idle')
   const [expression, setExpression] = useState<RobotExpression>('happy')
+  const [worn, setWorn] = useState<PropSet>(NO_PROPS)
   const [say, setSay] = useState('')
   // A simulated voice session: while set, the robot follows the status the way the dock does.
   const [session, setSession] = useState<AssistantStatus | null>(null)
@@ -491,6 +492,10 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
         <fieldset disabled={full}><legend>Face</legend>{(Object.keys(FACES) as RobotExpression[]).map(item =>
           <button key={item} type="button" className={btn} aria-pressed={!session && expression === item}
             onClick={() => { manual(); setExpression(item) }}>{item}</button>)}</fieldset>
+        <fieldset><legend>Wears</legend>{PROP_SLOTS.map(slot =>
+          <label key={slot}>{slot} <select value={worn[slot] ?? ''}
+            onChange={e => { const v = e.target.value; setWorn(w => ({ ...w, [slot]: isPropFor(slot, v) ? v : null })) }}>
+            <option value="">(none)</option>{PROPS[slot].map(name => <option key={name} value={name}>{name}</option>)}</select></label>)}</fieldset>
         {/* Pose "thinking" holds thinkingHand by itself (GESTURE_SETTINGS.whileThinking); the buttons here play one-shots. */}
         <fieldset><legend>Gesture</legend>{GESTURE_NAMES.map(name =>
           <button key={name} type="button" className={btn} onClick={() => channel.play(name, { force: true })}>{name}</button>)}
@@ -595,9 +600,9 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
     {full
       ? <SignRecognizerProvider recognizer={signReader}>
         <Otto page="home" onAction={action => addServer(`action: ${JSON.stringify(action)}`)} gestures={channel} stage={stage}
-          createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} />
+          createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} worn={worn} />
       </SignRecognizerProvider>
-      : <OttoStage className="otto-dock" stage={stage} pose={shownPose} expression={shownExpression} say={shownSay}
+      : <OttoStage className="otto-dock" stage={stage} pose={shownPose} expression={shownExpression} worn={worn} say={shownSay}
           mouth={shownMouth} gestures={channel} busy={busy} obstacles={panel ? ['.lab-panel'] : undefined} obstaclesKey={panel}
           idleTimes={shortIdle ? SHORT_IDLE : undefined} onIdleState={s => { idleRef.current = s; setIdleState(s) }} idleControls={idle}
           events={events} onReaction={(e, r) => addReaction(describeReaction(e, r))} awarenessRef={knows} />}
