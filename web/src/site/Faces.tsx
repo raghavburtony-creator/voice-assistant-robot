@@ -15,7 +15,7 @@ const WHEN: Record<RobotExpression, string> = {
   happy: 'Otto looks happy when he is ready and waiting for you.',
   searching: 'Otto looks like he is searching while he connects, and at the start of a task.',
   excited: 'Otto looks excited while he is speaking an answer out loud.',
-  alert: 'Otto looks alert when a big change catches his eye.',
+  alert: 'Otto looks alert when he needs your answer, or when something goes wrong in passing.',
   resting: 'Otto shows resting eyes when he falls asleep or the conversation ends.',
   sad: 'Otto looks sad when something small breaks.',
   curious: 'Otto looks curious when something new appears on the page, when he offers to help, or while he waits on you.',

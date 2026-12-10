@@ -77,7 +77,7 @@ export function mapEvent(event: BridgeEvent, audible: boolean): OttoAction[] {
     case 'thinking': return [{ do: 'state', state: 'thinking' }, { do: 'gesture', name: 'thinkingHand' }]
     case 'audio': return [{ do: 'state', state: 'talking' }]
     case 'turnComplete': return [{ do: 'state', state: 'listening' }]
-    case 'error': return [{ do: 'face', face: 'alert' }, { do: 'sound', cue: 'chirpNegative' }]
+    case 'error': return [{ do: 'face', face: 'glitch' }, { do: 'sound', cue: 'chirpNegative' }]
     case 'closed': return [{ do: 'gesture', name: 'goodbyeWave' }, { do: 'face', face: 'resting' }, { do: 'state', state: 'idle' }]
     case 'text': return []
   }
