@@ -3,8 +3,8 @@ type: object
 cluster: packages-host
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: 56ab245
 entity: web/src/otto/layers.test.ts
 description: Core vs shell dependency direction (D-13)
 ---
@@ -21,7 +21,7 @@ Pure rules stay testable and shippable alone: a core file imports only core, use
 
 - The core list (`CORE`); a new pure module goes here with its test: [`web/src/otto/layers.test.ts:9`](../../../web/src/otto/layers.test.ts).
 - Header: core, shell and app layers: [`web/src/otto/layers.test.ts:1-4`](../../../web/src/otto/layers.test.ts).
-- Checks: files exist, core imports only core, no browser globals, kit never imports `App`, `main` or the lab, element graph never reaches `otto.config.ts`: [`web/src/otto/layers.test.ts:66`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:70`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:76`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:80`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:88`](../../../web/src/otto/layers.test.ts).
+- Checks: files exist, core imports only core, no browser globals, kit never imports `App`, `main` or the lab, element graph never reaches `otto.config.ts`: [`web/src/otto/layers.test.ts:67`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:71`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:77`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:81`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:89`](../../../web/src/otto/layers.test.ts).
 - Rule text for agents: [`web/CLAUDE.md`](../../../web/CLAUDE.md).
 
 ## Connected to

@@ -3,15 +3,15 @@ type: object
 cluster: awareness-perception
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: 56ab245
 entity: web/src/otto/awareness/events.ts
 description: Event bus, reactions and busy detection feeding Otto's body
 ---
 
 # Awareness event bus and reactions
 
-`awareness/events.ts` (with `reactions.ts`, `busy.ts`, `useAwareness.ts`): the app's event bus, Otto's judgement of how much to react, and what the app is busy with.
+`awareness/events.ts` (with `reactions.ts`, `busy.ts`, `useAwareness.ts`, `ambient.ts`, `battery.ts`): the app's event bus, Otto's judgement of how much to react, and what the app is busy with.
 
 ## Why this shape
 
@@ -20,10 +20,10 @@ The app says what happened and Otto decides whether and how to react, so hosts n
 ## Shape
 
 - `createOttoEvents` (`notify`, `task`, `subscribe`) and the event types: [`web/src/otto/awareness/events.ts:88`](../../../web/src/otto/awareness/events.ts), [`web/src/otto/awareness/events.ts:44`](../../../web/src/otto/awareness/events.ts).
-- Reaction sizes and the damping order (rules, hidden tab, asleep, talking, repeat, cooldown, per-minute cap): [`web/src/otto/awareness/reactions.ts:26`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:276`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:290`](../../../web/src/otto/awareness/reactions.ts); `createReactor`: [`web/src/otto/awareness/reactions.ts:194`](../../../web/src/otto/awareness/reactions.ts).
-- `useAwareness` carries a reaction out through face, gesture, movement and voice: [`web/src/otto/awareness/useAwareness.ts:45`](../../../web/src/otto/awareness/useAwareness.ts).
+- Reaction sizes and the damping order (rules, hidden tab, asleep, talking, repeat, cooldown, per-minute cap): [`web/src/otto/awareness/reactions.ts:26`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:286`](../../../web/src/otto/awareness/reactions.ts), [`web/src/otto/awareness/reactions.ts:300`](../../../web/src/otto/awareness/reactions.ts); `createReactor`: [`web/src/otto/awareness/reactions.ts:200`](../../../web/src/otto/awareness/reactions.ts).
+- `useAwareness` carries a reaction out through face, gesture, movement and voice: [`web/src/otto/awareness/useAwareness.ts:48`](../../../web/src/otto/awareness/useAwareness.ts). It also shows device signals: audible media (musical), a low battery and a long quiet (bored), with the rules in [`web/src/otto/awareness/ambient.ts`](../../../web/src/otto/awareness/ambient.ts) (core) and the battery watch in [`web/src/otto/awareness/battery.ts:20`](../../../web/src/otto/awareness/battery.ts) (shell): [`web/src/otto/awareness/useAwareness.ts:221`](../../../web/src/otto/awareness/useAwareness.ts), [`web/src/otto/awareness/useAwareness.ts:234`](../../../web/src/otto/awareness/useAwareness.ts).
 - `nextBusy` folds events into running and ended tasks; `Otto.tsx` publishes it as context key `app_tasks`: [`web/src/otto/awareness/busy.ts:33`](../../../web/src/otto/awareness/busy.ts), [`web/src/otto/Otto.tsx:239`](../../../web/src/otto/Otto.tsx).
-- Pure files are in `CORE`: [`web/src/otto/layers.test.ts:12`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:15`](../../../web/src/otto/layers.test.ts).
+- Pure files are in `CORE`: [`web/src/otto/layers.test.ts:10`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:13`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:16`](../../../web/src/otto/layers.test.ts).
 
 ## Connected to
 

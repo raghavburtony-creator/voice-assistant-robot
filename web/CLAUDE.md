@@ -23,7 +23,7 @@ Run `build:lib` whenever `element/`, `react/`, `gemini/` or the public API chang
 | `otto.config.ts` | **This app's** pages, commands and Otto overrides. Must match `server/app/voice/app_config.py` and the `tools.py` literals (D-03) |
 | `App.tsx`, `main.tsx` | The demo host app and its `onAction`. The kit never imports these |
 | `lab.tsx`, `lab/` | The lab: `fakeServer.ts` speaks the real wire protocol with no key; `EmbodiedSandbox.tsx` |
-| `site.html`, `site/` | The showcase website: a separate Vite entry that mounts the real `<Otto>` and falls back to a labelled recorded chat offline. GSAP and Lenis are used only here |
+| `site.html`, `site/` | The showcase website: a separate Vite entry that mounts the real `<Otto>` and falls back to a labelled recorded chat offline. GSAP and Lenis are used only here. `Faces.tsx` is the faces chapter: `MoodMap.tsx` (the feeling faces on a valence/energy map, a keyboard listbox) and a strip of status faces |
 | `components/originkit/ui/clay-robot.tsx` | The vendored robot. Every change carries an `Otto:` comment (D-10) |
 | `otto/` | The kit (below) |
 
@@ -35,9 +35,9 @@ The files are split into **core** (pure rules and data: no React, no packages, n
 |---|---|
 | Voice session and wire protocol | `useVoiceAssistant.ts` (the hook: its state, the WebSocket, mic upload and barge-in, teardown, connect, and the lifecycle messages `ready`, `transcript`, `interrupted`, `turn_complete`, `action`, `error`, `ended`), `session/` (shell, re-exported from `useVoiceAssistant.ts`: `panelMessages.ts` `applyPanelMessage` for the panel-only server messages, `panelState.ts` reducers, `outgoing.ts` the start, page, pending-answer and task-control messages, `wording.ts` error and ending text and `describeAction`, `connection.ts` socket URL, owner cookie, lazy audio module), `messages.ts` (**`messageSchema` and `toAssistantAction`: every server message is checked here, D-02**), `micDiagnostic.ts` (core: `MIC_REQUEST`, and what the lab's microphone check reports), `audio.ts` (16 kHz up, 24 kHz playback clock, barge-in), `speechGate.ts` |
 | Panel and consent | `VoiceAssistant.tsx`, `ui.tsx`, `consent.ts`, `wakeWord.ts` / `useWakeWord.ts` (off by default, D-08), `voice.css` |
-| The robot | `Otto.tsx`, `OttoStage.tsx`, `OttoDock.tsx`, `robot/` (`OttoRobot.tsx`, `ClayScene.tsx`, `robot.ts` faces, `gestures.ts`), `mouth.ts` (lip-sync), `movement/` (`stage.ts`, `useStage.ts`), `idle.ts` |
+| The robot | `Otto.tsx`, `OttoStage.tsx`, `OttoDock.tsx`, `robot/` (`OttoRobot.tsx`, `ClayScene.tsx` (eases the face, fades glyph switches, freezes animated glyphs under reduced motion), `robot.ts` (core: the 34 faces, `EYE_GLYPHS`, `MOUTH_SHAPES`, `STATUS_FACES`, `FACE_MOOD`), `gestures.ts`), `mouth.ts` (lip-sync), `movement/` (`stage.ts`, `useStage.ts`), `idle.ts` |
 | Sound | `sound.ts`, `soundCues.ts`, `useGestureSounds.ts`. Synthesised with Web Audio, no files, nothing before a gesture (D-11) |
-| Awareness | `awareness/`: `events.ts` (the event bus), `reactions.ts`, `avatar.ts`, `environmental.ts`, `busy.ts`, `page.ts` + `collectPage.ts` (the privacy-filtered page snapshot, D-17) |
+| Awareness | `awareness/`: `events.ts` (the event bus), `reactions.ts`, `useAwareness.ts`, `ambient.ts` (core: audible media, boredom delay, task face), `battery.ts` (shell: `navigator.getBattery` low-battery watch), `avatar.ts`, `environmental.ts`, `busy.ts`, `page.ts` + `collectPage.ts` (the privacy-filtered page snapshot, D-17) |
 | Guidance | `guidance/`: `guide.ts`, `task.ts` (the only task state), `help.ts` (core), plus `runner.ts`, `targets.ts`, `observe.ts`, `friction*.ts`, `spotlight.ts`, `hidden.ts` |
 | Context | `context.ts`, `contextBudget.ts`, `runtimeId.ts` |
 | Capture and gestures | `capture.ts`, `useScreenShare.ts`, `ScreenShare.tsx` (D-21), `gesture-control/` (local hand tracking, D-31) |

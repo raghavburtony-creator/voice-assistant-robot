@@ -134,7 +134,7 @@ import 'otto-mascot'
 
     const fill = (sel, items) => { for (const v of items) { const o = document.createElement('option'); o.textContent = v; $(sel).append(o) } }
     fill('#theme', THEME_NAMES)
-    fill('#face', ['happy', 'searching', 'excited', 'alert', 'resting', 'sad', 'curious'])
+    fill('#face', ['happy', 'searching', 'excited', 'alert', 'resting', 'sad', 'curious', 'starry', 'love', 'wink', 'sideEye', 'skeptical', 'frown', 'angry', 'crying', 'thrilled', 'dazed', 'stunned', 'scared', 'dizzy', 'smug', 'bored', 'deadpan', 'shy', 'playful', 'lowBattery', 'nervous', 'confused', 'proud', 'focused', 'glitch', 'loading', 'musical', 'giggle'])
     $('#theme').onchange = e => otto.setAttribute('theme', e.target.value)
     $('#state').onchange = e => otto.setAttribute('state', e.target.value)
     $('#face').onchange = e => e.target.value ? otto.setAttribute('face', e.target.value) : otto.removeAttribute('face')

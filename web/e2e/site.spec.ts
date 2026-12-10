@@ -44,31 +44,53 @@ test('online: nav "Talk to Otto" opens the voice panel without starting it', asy
   await expect(panel.getByRole('heading', { name: 'Voice guide' })).toBeVisible()
 })
 
-test('faces: each chip becomes pressed and changes the caption', async ({ page }) => {
+test('faces: mood map options, status chips, keyboard and caption', async ({ page }) => {
   await open(page)
-  const chips = page.locator('button[data-face]')
-  await expect(chips).toHaveCount(7)
+  const map = page.getByRole('listbox', { name: "Otto's faces by mood" })
+  await map.scrollIntoViewIfNeeded()
+  await expect(map.getByRole('option')).toHaveCount(27)
+  await expect(page.locator('.faces button[data-face]')).toHaveCount(7)
   const caption = page.locator('.faces__caption')
-  let prev = ''
-  for (const chip of await chips.all()) {
-    await chip.scrollIntoViewIfNeeded()
-    await chip.click()
-    await expect(chip).toHaveAttribute('aria-pressed', 'true')
-    const text = (await caption.textContent())!
-    expect(text).not.toBe(prev)
-    prev = text
-  }
+  const selected = map.locator('[role="option"][aria-selected="true"]')
+
+  // Touch the map first so the auto-cycle stops, then drive it by keyboard.
+  await map.getByRole('option', { name: 'Curious' }).click()
+  await expect(selected).toHaveAttribute('data-mood-face', 'curious')
+  await map.focus()
+  const before = (await caption.textContent())!
+  const beforeFace = await selected.getAttribute('data-mood-face')
+  await page.keyboard.press('ArrowRight')
+  await expect(map.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute('data-mood-face', beforeFace!)
+  // Home is the gloomiest face, which has its own line.
+  await page.keyboard.press('Home')
+  await expect(selected).toHaveAttribute('data-mood-face', 'crying')
+  await expect(caption).toContainText('three things break')
+  expect(await caption.textContent()).not.toBe(before)
+
+  // Hovering the map must not pick a face.
+  const hoverBox = (await map.boundingBox())!
+  const keep = await selected.getAttribute('data-mood-face')
+  await page.mouse.move(hoverBox.x + hoverBox.width * 0.9, hoverBox.y + hoverBox.height * 0.1)
+  await page.mouse.move(hoverBox.x + hoverBox.width * 0.8, hoverBox.y + hoverBox.height * 0.2)
+  await expect(selected).toHaveAttribute('data-mood-face', keep!)
+
+  const status = page.locator('.faces button[data-face="musical"]')
+  // Keyboard, not the mouse: the walking Otto's canvas can stand over the chip and take the click.
+  await status.focus()
+  await page.keyboard.press('Enter')
+  await expect(status).toHaveAttribute('aria-pressed', 'true')
+  await expect(caption).toContainText('audio or video plays')
 })
 
 test.describe('faces, reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('does not auto-change', async ({ page }) => {
     await open(page)
-    const pressed = page.locator('button[data-face][aria-pressed="true"]')
+    const now = page.locator('[data-face-now]')
     await page.locator('.faces').scrollIntoViewIfNeeded()
-    const before = await pressed.getAttribute('data-face')
+    const before = await now.textContent()
     await page.waitForTimeout(3000)
-    expect(await pressed.getAttribute('data-face')).toBe(before)
+    expect(await now.textContent()).toBe(before)
   })
 })
 

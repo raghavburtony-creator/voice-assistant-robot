@@ -122,9 +122,9 @@ function shape(event: OttoEvent, size: ReactionSize): Omit<Reaction, 'why'> {
       return size === 'glance' ? { size, face: 'happy', faceMs: 1200, look, lookMs: 1000 }
         : { size, face: 'excited', faceMs: big ? 2600 : 1600, look, lookMs: big ? 2500 : 1500,
           gesture: 'celebrate', gestureIntensity: big ? 1 : 0.55, walk: big ? at : undefined, say: big ? event.message : undefined }
-    case 'failure':
+    case 'failure': // a major failure is breakage (glitch); a small one is just sad
       return size === 'glance' ? { size, face: 'alert', faceMs: 1200, look, lookMs: 1200 }
-        : { size, face: big ? 'alert' : 'sad', faceMs: big ? 3200 : 2200, look, lookMs: big ? 3000 : 2000, turn: !!at,
+        : { size, face: big ? 'glitch' : 'sad', faceMs: big ? 3200 : 2200, look, lookMs: big ? 3000 : 2000, turn: !!at,
           gesture: 'headShake', gestureIntensity: big ? 1 : 0.7, say: big ? event.message : undefined }
     case 'attention':
       return size === 'glance' ? { size, face: 'curious', faceMs: 1500, look, lookMs: 1500 }
@@ -163,8 +163,10 @@ function shape(event: OttoEvent, size: ReactionSize): Omit<Reaction, 'why'> {
       const face = isRobotExpression(d.expression) ? d.expression : undefined
       const gesture = size !== 'glance' && isGestureName(d.gesture) ? d.gesture : undefined
       const intensity = typeof d.gestureIntensity === 'number' && Number.isFinite(d.gestureIntensity) ? Math.min(1, Math.max(0, d.gestureIntensity)) : 0.6
-      return { size, face, faceMs: 1800, gesture, gestureIntensity: gesture ? intensity : undefined,
-        look: d.look === 'user' ? 'user' : look, lookMs: 1500 }
+      // `faceMs` lets a caller (the battery, the idle clock) hold a face a little longer; bounded so it cannot pin the face.
+      const hold = typeof d.faceMs === 'number' && Number.isFinite(d.faceMs) ? Math.min(8000, Math.max(500, d.faceMs)) : 1800
+      return { size, face, faceMs: hold, gesture, gestureIntensity: gesture ? intensity : undefined,
+        look: d.look === 'user' ? 'user' : look, lookMs: 1500, say: event.message } // text counterpart for screen readers (D-06)
     }
     default:
       return { size: 'none' }
@@ -187,6 +189,10 @@ export type Reactor = {
   takeMissed(): OttoEvent[]
   setSettings(settings: AwarenessSettings): void
 }
+
+/** This many failures within this window make him cry. */
+const CRY_AFTER = 3
+const CRY_WINDOW_MS = 60_000
 
 /** Tasks never ended are forgotten after this long. */
 const TASK_STALE_MS = 120_000
@@ -242,13 +248,17 @@ export function createReactor(initial: AwarenessSettings): Reactor {
       const importance = event.importance ?? IMPORTANCE[event.type] ?? 'minor'
       const known = reactor.awareness(state, now)
       let r: Omit<Reaction, 'why'> | undefined
+      let ruled = false
+      // The third failure within CRY_WINDOW_MS is too much: he cries (whatever size the dampers leave him).
+      const cry = event.type === 'failure'
+        && recent.filter(e => e.type === 'failure' && now - e.at < CRY_WINDOW_MS).length >= CRY_AFTER - 1
 
       if (!settings.enabled) { r = { size: 'none' }; why.push('awareness off') }
 
       // 1. The app's own rules.
       if (!r) for (const rule of settings.rules) {
         const out = rule(event, known)
-        if (out) { r = out; why.push('your rule'); break }
+        if (out) { r = out; ruled = true; why.push('your rule'); break }
       }
       if (!r) {
         let size = atMost(SIZE_OF[importance], MAX_SIZE[event.type] ?? 'big')
@@ -293,6 +303,11 @@ export function createReactor(initial: AwarenessSettings): Reactor {
       // 7. The gesture budget.
       gestureTimes = gestureTimes.filter(t => now - t < 60_000)
       if ((size === 'gesture' || size === 'big') && gestureTimes.length >= settings.gesturesPerMinute) resize('glance', 'enough gestures this minute')
+
+      if (cry && !ruled && settings.enabled) {
+        if (size === 'none' && state.user.present && !state.self.asleep) { resize('glance', 'too many failures'); }
+        if (size !== 'none') { r = { ...r, face: 'crying', faceMs: 3500 }; why.push('three failures in a minute: crying') }
+      }
 
       const out: Reaction = { ...r, size, why }
       if (size === 'none') { delete out.face; delete out.gesture; delete out.look; delete out.walk; delete out.say; delete out.turn }
