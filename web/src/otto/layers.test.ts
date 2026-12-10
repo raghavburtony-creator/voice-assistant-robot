@@ -30,6 +30,7 @@ const CORE = [
   'mouth.ts',
   'movement/stage.ts',
   'robot/gestures.ts',
+  'robot/props.ts',
   'robot/robot.ts',
   'runtimeId.ts',
   'soundCues.ts',

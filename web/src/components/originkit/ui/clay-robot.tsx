@@ -1125,9 +1125,510 @@ void main() {
 }
 `
 
-/** Otto: the fragment shader with or without the glyph, resting-mouth and effect code (OTTO_FACES). */
-function fragSource(faces: boolean): string {
-    return FRAG.replace("#version 300 es\n", `#version 300 es\n#define OTTO_FACES ${faces ? 1 : 0}\n`)
+/* Otto: the props variant's shader code (OTTO_PROPS): what Otto wears, as parts of the robot's field, their paints and
+   the overlays. It is spliced into FRAG only when that variant is built (PROPS_PATCHES), so the default and faces
+   variants compile exactly the robot's own source text, at the robot's own cost. */
+const PROPS_GLSL = `/* Otto: what Otto wears. Each prop is clay in the robot's own field, in head space (eyes and head slots, so it turns,
+   tips and squashes with the head) or body space (neck slot), scaled by its slot's pop about the slot's anchor. Paints
+   are material ids from 3 up (propPaint). Lenses, the helmet's glass and the halo's glow are not in the field: they
+   are laid over the finished pixel (propOverlay). Ids are the indices of PROPS in otto/robot/robot.ts + 1. */
+#define PM_DARK 3.0
+#define PM_GOLD 4.0
+#define PM_RED 5.0
+#define PM_WHITE 6.0
+#define PM_PINK 7.0
+#define PM_PARTY 8.0
+#define PM_KNIT 9.0
+#define PM_TOPHAT 10.0
+#define PM_LEATHER 11.0
+#define PM_SCARF 12.0
+#define PM_HALO 13.0
+#define PM_YELLOW 14.0
+#define PM_GREY 15.0
+#define PM_STRAP 16.0
+#define EYES_A vec3(0.0, -0.45, 1.1)
+#define NECK_A vec3(0.0, 1.7, 0.8)
+#define NECK_C vec3(0.0, 1.45, 0.2)
+#define NECK_B vec3(1.3, 0.72, 0.9)
+#define HALO_C vec3(0.0, 2.95, 0.0)
+#define HALO_TILT 0.3
+#define DOME_C vec3(0.0, 0.15, 0.05)
+#define DOME_R 2.95
+#define DOME_CUT -2.6
+
+vec2 pU(vec2 a, float d, float m) { return d < a.x ? vec2(d, m) : a; }
+mat2 pRot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+float ringY(vec3 p, float R, float r) { return length(vec2(length(p.xz) - R, p.y)) - r; }
+// Otto: iq's capped cone about +y, half height h, radius r1 at the bottom and r2 at the top.
+float coneY(vec3 p, float h, float r1, float r2) {
+    vec2 q = vec2(length(p.xz), p.y);
+    vec2 k1 = vec2(r2, h);
+    vec2 k2 = vec2(r2 - r1, 2.0 * h);
+    vec2 ca = vec2(q.x - min(q.x, (q.y < 0.0) ? r1 : r2), abs(q.y) - h);
+    vec2 cb = q - k1 + k2 * clamp(dot(k1 - q, k2) / dot(k2, k2), 0.0, 1.0);
+    float s = (cb.x < 0.0 && ca.y < 0.0) ? -1.0 : 1.0;
+    return s * sqrt(min(dot(ca, ca), dot(cb, cb)));
+}
+// Otto: iq's heart, tip at the origin, about 1.1 tall (the faces variant's sdHeart, which this variant may not have).
+float pHeart(vec2 p) {
+    p.x = abs(p.x);
+    if (p.y + p.x > 1.0) return length(p - vec2(0.25, 0.75)) - 0.35355;
+    vec2 a = p - vec2(0.0, 1.0), b = p - 0.5 * max(p.x + p.y, 0.0);
+    return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+// Otto: the turned-up halo's own space: its ring lies in y = 0, the front edge tipped up toward the viewer.
+vec3 haloSpace(vec3 p) { vec3 v = p - HALO_C; v.yz = pRot(HALO_TILT) * v.yz; return v; }
+
+/* Otto: the lens outline (2-D, head xy) of an eyes prop: the frames are drawn round it, the tint inside it. Both eyes
+   share it, mirrored; the monocle has only the viewer's right one. 1e3 where there is none. */
+float lensSD(vec2 q, int id) {
+    vec2 e = vec2(abs(q.x) - 0.6, q.y + 0.45);
+    if (id == 1) return length(e) - 0.5; // roundGlasses
+    if (id == 2) return sdRR(e - vec2(0.02, 0.03), vec2(0.5, 0.36), 0.22); // sunglasses
+    if (id == 3) return sdRR(e, vec2(0.46, 0.33), 0.1); // glasses3d
+    if (id == 4) return q.x > 0.0 ? length(e) - 0.47 : 1e3; // monocle
+    if (id == 5) return pHeart((e - vec2(0.0, -0.4)) / 0.74) * 0.74; // heartGlasses
+    if (id == 6) { // skiGoggles: one wide lens, notched for the nose
+        vec2 g = q - vec2(0.0, -0.42);
+        return max(sdRR(g, vec2(1.42, 0.52), 0.42), -(length(g - vec2(0.0, -0.64)) - 0.3));
+    }
+    return 1e3;
+}
+
+// Otto: the eyes slot, in head space: frames over the screen, goggles and their strap, a headset.
+vec2 eyesProp(vec3 p, int id) {
+    vec2 r = vec2(1e5, PM_DARK);
+    vec3 m = vec3(abs(p.x), p.y, p.z);
+    float zf = p.z - 1.12;
+    if (id <= 5) {
+        float bd = sdBox(p - vec3(0.0, -0.6, 0.95), vec3(2.2, 0.95, 0.35));
+        if (bd > 0.3) return vec2(bd, PM_DARK);
+        float l = lensSD(p.xy, id);
+        if (id == 3) { // one cardboard piece with two holes
+            float card = max(sdRR(p.xy - vec2(0.0, -0.43), vec2(1.3, 0.5), 0.16), -l);
+            r = pU(r, extrude(card, zf, 0.04, 0.03), PM_WHITE);
+        } else {
+            float w = id == 2 ? 0.09 : 0.07;
+            float paint = id == 2 ? PM_DARK : id == 5 ? PM_PINK : PM_GOLD;
+            r = pU(r, extrude(abs(l) - w, zf, 0.055, 0.05), paint);
+            if (id != 4) r = pU(r, sdCap(p, vec3(-0.16, -0.27, 1.13), vec3(0.16, -0.27, 1.13), 0.05), paint); // bridge
+            else { // the monocle's chain, hanging to the rim
+                float c = sdCap(p, vec3(1.0, -0.82, 1.12), vec3(1.32, -1.32, 1.05), 0.04);
+                c = min(c, sdCap(p, vec3(1.32, -1.32, 1.05), vec3(1.78, -1.42, 0.92), 0.04));
+                c = min(c, sdCap(p, vec3(1.78, -1.42, 0.92), vec3(2.06, -1.15, 0.72), 0.04));
+                r = pU(r, c, PM_GOLD);
+            }
+            if (id != 4) { // temples, back into the rim
+                float x0 = id == 2 ? 1.2 : 1.1;
+                r = pU(r, sdCap(m, vec3(x0, -0.36, 1.1), vec3(2.05, -0.26, 0.72), 0.055), paint);
+            }
+        }
+        return r;
+    }
+    if (id == 6) { // skiGoggles
+        float bd = sdBox(p - vec3(0.0, -0.42, 0.15), vec3(2.75, 0.75, 1.3));
+        if (bd > 0.3) return vec2(bd, PM_DARK);
+        r = pU(r, extrude(abs(lensSD(p.xy, 6)) - 0.1, zf, 0.09, 0.08), PM_WHITE);
+        r = pU(r, sdCap(m, vec3(1.45, -0.42, 1.08), vec3(2.05, -0.42, 0.8), 0.12), PM_WHITE);
+        // The strap: a band round the helmet, just proud of it, outside the screen's bed.
+        float shell = extrude(sdEll2(p.xy, vec2(2.5, 2.3)), p.z, 0.95, 0.8) - 0.07;
+        float bed = sdEll2(p.xy - vec2(0.0, -0.1), vec2(2.02, 1.8));
+        r = pU(r, max(max(shell, abs(p.y + 0.42) - 0.2), 0.04 - bed), PM_STRAP);
+        return r;
+    }
+    if (id == 7) { // headsetMic
+        float bd = sdBox(p - vec3(0.0, 0.2, 0.1), vec3(3.15, 2.75, 1.3));
+        if (bd > 0.3) return vec2(bd, PM_DARK);
+        float band = abs(sdEll2(p.xy - vec2(0.0, 0.05), vec2(2.8, 2.62))) - 0.09;
+        r = pU(r, max(extrude(band, p.z + 0.05, 0.2, 0.08), 0.25 - p.y), PM_GREY);
+        vec3 e = vec3(m.x - 2.93, p.y, p.z + 0.05);
+        r = pU(r, extrude(length(e.yz) - 0.56, e.x, 0.15, 0.1), PM_GREY); // ear cups over the pods
+        r = pU(r, extrude(length(e.yz) - 0.3, e.x - 0.13, 0.05, 0.04), PM_RED); // a dot of colour on each
+        float b = min(sdCap(p, vec3(-2.9, -0.2, 0.35), vec3(-2.05, -1.3, 0.98), 0.065),
+                      sdCap(p, vec3(-2.05, -1.3, 0.98), vec3(-0.85, -1.45, 1.12), 0.065));
+        r = pU(r, b, PM_GREY);
+        r = pU(r, length(p - vec3(-0.68, -1.45, 1.14)) - 0.17, PM_DARK); // the mic
+        return r;
+    }
+    return r;
+}
+
+// Otto: where a head prop pops from: the crown of the head, or the middle of what it is.
+vec3 headAnchor(int id) {
+    if (id == 2) return DOME_C;
+    if (id == 9) return HALO_C;
+    if (id == 11) return vec3(1.62, 1.5, 0.75);
+    return vec3(0.0, 2.2, 0.0);
+}
+
+// Otto: the head slot, in head space: hats and the like on the crown of the head (top below y 3.55, in frame).
+vec2 headProp(vec3 p, int id) {
+    vec2 r = vec2(1e5, PM_DARK);
+    if (id == 2) { // spaceHelmet: the collar ring (the glass is an overlay)
+        float bd = sdBox(p - vec3(0.0, DOME_CUT, 0.05), vec3(1.4, 0.25, 1.4));
+        if (bd > 0.3) return vec2(bd, PM_WHITE);
+        return vec2(ringY(p - vec3(0.0, DOME_CUT, 0.05), 1.08, 0.15), PM_WHITE); // round the shoulders
+    }
+    if (id == 11) { // flower: a daisy tucked at the side of the rim, facing out and forward
+        vec3 v = p - vec3(1.62, 1.5, 0.75);
+        float bd = length(v) - 0.72;
+        if (bd > 0.3) return vec2(bd, PM_WHITE);
+        const vec3 N = vec3(0.42, 0.38, 0.823);
+        vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
+        vec3 B = cross(N, T);
+        vec3 q = vec3(dot(v, T), dot(v, B), dot(v, N));
+        float a = atan(q.y, q.x);
+        float sec = 0.7853982;
+        a = mod(a + 0.5 * sec, sec) - 0.5 * sec;
+        vec3 pq = vec3(length(q.xy) * vec2(cos(a), sin(a)), q.z);
+        r = pU(r, sdEll(pq - vec3(0.36, 0.0, 0.0), vec3(0.25, 0.12, 0.06)), PM_WHITE);
+        r = pU(r, sdEll(q - vec3(0.0, 0.0, 0.04), vec3(0.19, 0.19, 0.1)), PM_YELLOW);
+        return r;
+    }
+    float bd = sdBox(p - vec3(0.0, 2.75, 0.0), vec3(2.3, 0.85, 1.75));
+    if (bd > 0.3) return vec2(bd, PM_DARK);
+    if (id == 1) { // gradCap: skull cap, a board tipped toward the viewer, a tassel off its right corner
+        r = pU(r, extrude(sdEll2(p.xz, vec2(1.12, 0.92)), p.y - 2.25, 0.35, 0.12), PM_DARK);
+        vec3 b = p - vec3(0.0, 2.65, 0.0);
+        b.yz = pRot(-0.3) * b.yz;
+        vec3 bq = b;
+        bq.xz = pRot(0.7853982) * bq.xz;
+        r = pU(r, sdBox(bq, vec3(1.2, 0.045, 1.2)) - 0.02, PM_DARK);
+        float t = min(length(b - vec3(0.0, 0.07, 0.0)) - 0.08, sdCap(b, vec3(0.0, 0.07, 0.0), vec3(1.62, 0.07, 0.0), 0.035));
+        t = min(t, sdCap(p, vec3(1.66, 2.64, 0.0), vec3(1.68, 2.1, 0.08), 0.04));
+        t = min(t, sdEll(p - vec3(1.68, 1.95, 0.08), vec3(0.11, 0.2, 0.11)));
+        return pU(r, t, PM_GOLD);
+    }
+    if (id == 3) { // partyHat: a striped cone, leaning a little, with a pom
+        vec3 c = p - vec3(0.12, 1.95, 0.0);
+        c.xy = pRot(0.15) * c.xy;
+        r = pU(r, coneY(c - vec3(0.0, 0.65, 0.0), 0.65, 0.86, 0.05) - 0.03, PM_PARTY);
+        return pU(r, length(c - vec3(0.0, 1.36, 0.0)) - 0.2, PM_YELLOW);
+    }
+    if (id == 4) { // crown: a gold band with seven points, a ball on each, gems at the front
+        float band = abs(sdEll2(p.xz, vec2(1.12, 0.9))) - 0.07;
+        const float SEC = 0.8975979; // 2 pi / 7
+        float a = atan(p.z, p.x) - 1.5707963;
+        float f = fract(a / SEC + 0.5);
+        float top = 2.42 + 0.5 * (1.0 - abs(2.0 * f - 1.0));
+        float d = max(band, max(p.y - top, 1.98 - p.y)) * 0.8 - 0.015;
+        r = pU(r, d, PM_GOLD);
+        float ap = 1.5707963 + (floor(a / SEC + 0.5)) * SEC;
+        r = pU(r, length(p - vec3(1.12 * cos(ap), 2.95, 0.9 * sin(ap))) - 0.09, PM_GOLD);
+        float gem = sdEll(p - vec3(0.0, 2.2, 0.98), vec3(0.14, 0.12, 0.07));
+        vec3 g2 = vec3(abs(p.x), p.y, p.z) - vec3(0.64, 2.2, 0.8);
+        gem = min(gem, sdEll(g2, vec3(0.09, 0.08, 0.06)));
+        return pU(r, gem, PM_RED);
+    }
+    if (id == 5) { // topHat: brim and a crown that flares a touch, tipped to the viewer's left
+        vec3 c = p - vec3(0.0, 2.1, 0.0);
+        c.xy = pRot(-0.1) * c.xy;
+        float brim = extrude(sdEll2(c.xz, vec2(1.55, 1.2)), c.y, 0.045, 0.04);
+        float k = 1.0 + 0.07 * c.y;
+        float crown = extrude(sdEll2(c.xz / k, vec2(0.92, 0.76)) * k, c.y - 0.64, 0.62, 0.1);
+        return pU(r, min(brim, crown), PM_TOPHAT);
+    }
+    if (id == 6) { // beanie: a knit dome, a rolled cuff and a pom
+        float dome = max(sdEll(p - vec3(0.0, 2.05, 0.0), vec3(1.28, 0.92, 1.0)), 2.05 - p.y);
+        r = pU(r, min(dome, extrude(sdEll2(p.xz, vec2(1.36, 1.06)), p.y - 2.16, 0.17, 0.12)), PM_KNIT);
+        return pU(r, length(p - vec3(0.0, 3.05, 0.0)) - 0.32, PM_WHITE);
+    }
+    if (id == 7) { // chefHat: a band and a puffy top
+        r = pU(r, extrude(sdEll2(p.xz, vec2(1.05, 0.85)), p.y - 2.25, 0.25, 0.08), PM_WHITE);
+        float puff = length(p - vec3(0.0, 2.88, 0.0)) - 0.62;
+        puff = smin(puff, length(p - vec3(-0.62, 2.78, 0.05)) - 0.5, 0.25);
+        puff = smin(puff, length(p - vec3(0.62, 2.78, 0.05)) - 0.5, 0.25);
+        puff = smin(puff, length(p - vec3(0.0, 2.75, -0.42)) - 0.5, 0.25);
+        puff = smin(puff, length(p - vec3(0.0, 2.72, 0.42)) - 0.45, 0.25);
+        return pU(r, puff, PM_WHITE);
+    }
+    if (id == 8) { // cowboyHat: a wide brim curling up at the sides, a creased crown
+        float xx = p.x / 2.2, zz = p.z / 1.55;
+        float brim = extrude(sdEll2(p.xz, vec2(2.2, 1.55)), p.y - (2.05 + 0.38 * xx * xx * xx * xx - 0.06 * zz), 0.05, 0.04) * 0.8;
+        float crown = extrude(sdEll2(p.xz, vec2(1.0, 0.82)), p.y - 2.55, 0.48, 0.25);
+        crown = smax(crown, -sdEll(p - vec3(0.0, 3.12, 0.0), vec3(0.3, 0.22, 0.7)), 0.1);
+        return pU(r, min(brim, crown), PM_LEATHER);
+    }
+    if (id == 9) { // halo: a glowing ring floating above, turned up toward the viewer
+        return pU(r, ringY(haloSpace(p), 1.0, 0.1), PM_HALO);
+    }
+    if (id == 10) { // antennaBobble: a base, a spring and a ball
+        r = pU(r, sdEll(p - vec3(0.0, 2.25, 0.0), vec3(0.3, 0.14, 0.3)), PM_GREY);
+        vec3 s = p - vec3(0.0, 2.32, 0.0);
+        float turn = atan(s.z, s.x) / 6.2831853;
+        float k = (fract(s.y / 0.17 - turn + 0.5) - 0.5) * 0.17;
+        float coil = max(length(vec2(length(s.xz) - 0.13, k)) - 0.055, abs(s.y - 0.34) - 0.34) * 0.7;
+        r = pU(r, coil, PM_GREY);
+        return pU(r, length(p - vec3(0.0, 3.13, 0.0)) - 0.3, PM_RED);
+    }
+    return r;
+}
+
+// Otto: the eyes and head slots, popped, in head space (the head's own field adds them). The shadow and sky probes
+// (coarse) leave the eyes props out: they sit on the screen, and cast nothing worth tracing.
+vec2 propsHead(vec3 p, bool fine) {
+    vec2 r = vec2(1e5, PM_DARK);
+    if (fine && uProp.x > 0.5 && uPop.x > 0.01) {
+        vec2 e = eyesProp((p - EYES_A) / uPop.x + EYES_A, int(uProp.x + 0.5));
+        r = pU(r, e.x * uPop.x, e.y);
+    }
+    if (uProp.y > 0.5 && uPop.y > 0.01) {
+        int id = int(uProp.y + 0.5);
+        vec3 a = headAnchor(id);
+        vec2 h = headProp((p - a) / uPop.y + a, id);
+        r = pU(r, h.x * uPop.y, h.y);
+    }
+    return r;
+}
+
+// Otto: the neck slot, in body space (origin between the feet), popped.
+vec2 neckProp(vec3 p) {
+    if (uProp.z < 0.5 || uPop.z < 0.01) return vec2(1e5, PM_RED);
+    int id = int(uProp.z + 0.5);
+    vec3 q = (p - NECK_A) / uPop.z + NECK_A;
+    vec2 r = vec2(1e5, PM_RED);
+    if (id == 1) { // bowTie: two wings fanning out from a knot, under the chin
+        vec3 c = q - vec3(0.0, 1.58, 0.84);
+        vec3 w = vec3(abs(c.x), c.y, c.z);
+        float fan = 0.55 + 0.45 * smoothstep(0.0, 0.54, w.x);
+        float wing = sdEll(vec3(w.x - 0.32, w.y / fan, w.z), vec3(0.34, 0.32, 0.09)) * 0.55;
+        r = pU(r, smin(wing, sdEll(c, vec3(0.14, 0.16, 0.11)), 0.05), PM_RED);
+    }
+    if (id == 2) { // scarf: a chunky wrap round the neck and a tail down the front
+        float wrap = length(vec2(sdEll2(q.xz, vec2(1.0, 0.78)), q.y - 1.85)) - 0.21;
+        vec3 t = q - vec3(-0.42, 1.28, 0.9);
+        t.xy = pRot(0.12) * t.xy;
+        r = pU(r, smin(wrap, sdRBox(t, vec3(0.2, 0.48, 0.06), 0.05), 0.08), PM_SCARF);
+    }
+    return vec2(r.x * uPop.z, r.y);
+}
+
+// Otto: a prop's paint (linear albedo, as the clay), its gloss and how much it glows. ph: head space, pb: body space.
+vec3 propPaint(float id, vec3 ph, vec3 pb, out float spec, out float emit) {
+    spec = 0.2;
+    emit = 0.0;
+    if (id < 3.5) { spec = 1.0; return vec3(0.03, 0.03, 0.045); }
+    if (id < 4.5) { spec = 1.2; return vec3(1.0, 0.58, 0.12); }
+    if (id < 5.5) { spec = 0.5; return vec3(0.9, 0.06, 0.08); }
+    if (id < 6.5) { spec = 0.15; return vec3(1.3, 1.28, 1.22); }
+    if (id < 7.5) { spec = 0.6; return vec3(1.0, 0.22, 0.55); }
+    if (id < 8.5) { // party stripes
+        float s = smoothstep(0.42, 0.5, abs(fract((ph.y - ph.x * 0.35) * 2.6) - 0.5) + 0.25);
+        return mix(vec3(1.0, 0.22, 0.5), vec3(0.08, 0.68, 0.8), s);
+    }
+    if (id < 9.5) { // knit: ribs round the head
+        float rib = 0.78 + 0.22 * abs(sin(atan(ph.z, ph.x) * 16.0));
+        return vec3(0.85, 0.16, 0.12) * rib;
+    }
+    if (id < 10.5) { // top hat: black, a red band at the brim
+        float y = ph.y - 2.1 - 0.1 * ph.x;
+        spec = 0.6;
+        return mix(vec3(0.035, 0.035, 0.05), vec3(0.8, 0.07, 0.1), smoothstep(0.09, 0.12, y) * (1.0 - smoothstep(0.3, 0.33, y)));
+    }
+    if (id < 11.5) { // leather, a darker band round the crown
+        float y = ph.y - 2.17;
+        return mix(vec3(0.5, 0.25, 0.09), vec3(0.16, 0.07, 0.03), smoothstep(0.02, 0.05, y) * (1.0 - smoothstep(0.17, 0.2, y)));
+    }
+    if (id < 12.5) { // scarf: teal with cream stripes (round the wrap, across the tail)
+        float u = pb.y > 1.62 ? atan(pb.z, pb.x) * 1.2732 : pb.y * 3.2;
+        float s = smoothstep(0.38, 0.46, abs(fract(u) - 0.5));
+        return mix(vec3(0.05, 0.55, 0.6), vec3(1.0, 0.92, 0.75), s);
+    }
+    if (id < 13.5) { emit = 0.7; return vec3(1.0, 0.85, 0.4); }
+    if (id < 14.5) return vec3(1.0, 0.75, 0.08);
+    if (id < 15.5) { spec = 0.7; return vec3(0.16, 0.17, 0.2); }
+    // goggle strap: orange with a teal stripe along it
+    return mix(vec3(1.0, 0.36, 0.05), vec3(0.05, 0.6, 0.65), 1.0 - smoothstep(0.05, 0.08, abs(ph.y + 0.42)));
+}
+
+/* Otto: what is laid over the finished pixel: the lenses' tint and glint (eyes slot), the helmet's glass and the
+   halo's glow (head slot). o, d: the pixel's ray in head space, tHit where it met anything (1e9 if nothing), fp the
+   head units per pixel per unit of t. The pixel becomes col * mul + add; cover is the coverage it adds when clear. */
+void propOverlay(vec3 o, vec3 d, float tHit, float fp, inout vec3 mul, inout vec3 add, inout float cover) {
+    int ide = int(uProp.x + 0.5);
+    if (ide >= 1 && ide <= 6 && uPop.x > 0.01 && abs(d.z) > 1e-6) {
+        float tl = (EYES_A.z - o.z) / d.z;
+        if (tl > 0.0 && tl < tHit) {
+            vec2 q = ((o + d * tl).xy - EYES_A.xy) / uPop.x + EYES_A.xy;
+            float w = fp * tl / uPop.x;
+            float inL = 1.0 - smoothstep(-w, w, lensSD(q, ide));
+            if (inL > 0.0) {
+                vec2 e = vec2(q.x - (q.x < 0.0 ? -0.6 : 0.6), q.y + 0.45);
+                if (ide == 6) e = q - vec2(-0.75, -0.42);
+                float glint = 1.0 - smoothstep(0.03, 0.03 + w, abs(dot(e, vec2(0.6, 0.8)) - 0.22));
+                glint *= 1.0 - smoothstep(0.0, 0.25, abs(dot(e, vec2(-0.8, 0.6)) + 0.05));
+                vec3 m = vec3(0.9), a = vec3(0.05, 0.06, 0.08) + 0.2 * glint;
+                if (ide == 2) {
+                    m = vec3(0.4);
+                    a = mix(vec3(0.03, 0.03, 0.07), vec3(0.3, 0.22, 0.4), smoothstep(-0.85, -0.05, q.y)) * 0.7 + 0.5 * glint;
+                } else if (ide == 3) {
+                    m = q.x < 0.0 ? vec3(1.0, 0.2, 0.2) : vec3(0.2, 0.85, 1.0);
+                    a = (q.x < 0.0 ? vec3(0.22, 0.0, 0.02) : vec3(0.0, 0.14, 0.2)) + 0.15 * glint;
+                } else if (ide == 5) {
+                    m = vec3(1.0, 0.5, 0.72);
+                    a = vec3(0.32, 0.04, 0.16) + 0.25 * glint;
+                } else if (ide == 6) {
+                    m = vec3(0.42);
+                    a = mix(vec3(0.55, 0.12, 0.6), vec3(1.0, 0.5, 0.05), smoothstep(-0.95, 0.1, q.y)) * 0.5 + 0.45 * glint;
+                }
+                vec3 mL = mix(vec3(1.0), m, inL);
+                mul *= mL;
+                add = add * mL + a * inL;
+            }
+        }
+    }
+    int idh = int(uProp.y + 0.5);
+    if (idh == 2 && uPop.y > 0.01) { // the helmet's glass: a tint, a bright rim and a highlight
+        float R = DOME_R * uPop.y;
+        vec3 oc = o - DOME_C;
+        float a2 = dot(d, d), b = dot(oc, d), c = dot(oc, oc) - R * R;
+        float disc = b * b - a2 * c;
+        float tc = -b / a2;
+        float miss = sqrt(max(dot(oc, oc) - b * b / a2, 0.0)); // closest approach to the dome's centre
+        float edge = clamp((R - miss) / max(fp * max(tc, 0.0), 1e-4) * 0.5 + 0.5, 0.0, 1.0);
+        float t0 = disc > 0.0 ? (-b - sqrt(disc)) / a2 : tc;
+        vec3 P = o + d * t0;
+        float cut = smoothstep(DOME_CUT * uPop.y - 0.05, DOME_CUT * uPop.y + 0.05, P.y - DOME_C.y * (1.0 - uPop.y));
+        float k = edge * cut * (t0 > 0.0 && t0 < tHit ? 1.0 : 0.0);
+        if (k > 0.0) {
+            vec3 n = normalize(P - DOME_C);
+            vec3 vd = normalize(d);
+            float fres = pow(1.0 - clamp(abs(dot(n, vd)), 0.0, 1.0), 2.5);
+            float hl = pow(max(dot(reflect(vd, n), normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 40.0);
+            float hl2 = pow(max(dot(reflect(vd, n), normalize(vec3(0.6, 0.25, 0.75))), 0.0), 90.0);
+            vec3 mD = mix(vec3(1.0), vec3(0.9, 0.95, 1.0), k);
+            mul *= mD;
+            add = add * mD + (vec3(0.55, 0.78, 1.0) * (fres * 0.55 + 0.04) + vec3(1.0) * (hl * 0.9 + hl2 * 0.6)) * k;
+            cover = max(cover, (fres * 0.6 + 0.1 + hl) * k);
+        }
+    }
+    if (idh == 9 && uPop.y > 0.01) { // the halo's glow, round the ring, where nothing is in front of it
+        vec3 lo = haloSpace((o - HALO_C) / uPop.y + HALO_C), ld = d / uPop.y;
+        ld.yz = pRot(HALO_TILT) * ld.yz;
+        float tp = abs(ld.y) > 1e-6 ? -lo.y / ld.y : -1.0;
+        if (tp > 0.0 && tp < tHit) {
+            vec3 Q = lo + ld * tp;
+            float g = exp(-max(abs(length(Q.xz) - 1.0) - 0.1, 0.0) * 6.0) * 0.45 * min(uPop.y, 1.0);
+            add += vec3(1.0, 0.86, 0.45) * g;
+            cover = max(cover, g);
+        }
+    }
+}
+`
+
+/** Otto: where the props code goes into FRAG: each anchor occurs once in it, and is replaced by its text. */
+export const PROPS_PATCHES: readonly (readonly [string, string])[] = [
+    [`uniform vec4 uFx;
+`, `uniform vec4 uFx;
+// Otto: what he wears -- the prop id per slot (eyes, head, neck; PROPS in otto/robot/robot.ts, 0 = none), how much of
+// each shows (0..~1.1, popping), and a box in head space round the eyes and head props worn (centre, half size).
+uniform vec3 uProp;
+uniform vec3 uPop;
+uniform vec3 uPropC;
+uniform vec3 uPropB;
+`],
+    [`/* head space: origin at the helmet's centre`, `${PROPS_GLSL}
+/* head space: origin at the helmet's centre`],
+    [`    if (!fine) return vec2(sh, 1.0);
+`, `    vec2 pd = propsHead(p, fine); // Otto: what he wears on the eyes and head
+    if (!fine) return vec2(min(sh, pd.x), 1.0);
+`],
+    [`    return sh < scr ? vec2(sh, 1.0) : vec2(scr, 2.0);
+`, `    vec2 hr = sh < scr ? vec2(sh, 1.0) : vec2(scr, 2.0);
+    return pd.x < hr.x ? pd : hr; // Otto
+`],
+    [`    float bh = sdBox(ph, HEAD_B) * kq;
+    float bb = sdBox(pr - BODY_C, BODY_B) * kq;
+    float far = min(bh, bb);
+`, `    // Otto: the head's box, or the box round the eyes and head props if nearer; the neck slot has its own.
+    float bh = min(sdBox(ph, HEAD_B), sdBox(ph - uPropC, uPropB)) * kq;
+    float bb = sdBox(pr - BODY_C, BODY_B) * kq;
+    float bn = uProp.z > 0.5 ? sdBox(pr - NECK_C, NECK_B) * kq : 1e5;
+    float far = min(min(bh, bb), bn);
+`],
+    [`            if (h.x < res.x) res = h;
+        }
+    }
+    return res;
+`, `            if (h.x < res.x) res = h;
+        }
+    }
+    // Otto: the neck slot.
+    if (bn < res.x) {
+        vec2 nd = neckProp(pr);
+        nd.x *= kq;
+        if (nd.x < res.x) res = nd;
+    }
+    return res;
+`],
+    [`    float idC = 0.0, tWarm = 0.0;
+`, `    float idC = 0.0, tWarm = 0.0;
+    // Otto: the centre ray in head space and where it met the robot, for the overlays.
+    vec3 dhC = vec3(0.0, 0.0, -1.0);
+    float tC = 1e9;
+`],
+    [`        span = spanWith(span, slab(ohd, uHead * db, vec3(0.0), HEAD_B + 0.02));
+`, `        span = spanWith(span, slab(ohd, uHead * db, vec3(0.0), HEAD_B + 0.02));
+        if (uProp.x + uProp.y > 0.5) span = spanWith(span, slab(ohd, uHead * db, uPropC, uPropB + 0.02)); // Otto: the props' box
+        if (uProp.z > 0.5) span = spanWith(span, slab(ob, db, NECK_C, NECK_B + 0.02)); // Otto: the neck slot
+`],
+    [`            if (s == 0 && hit && rmin >= 1.5) tWarm = t;
+        }
+`, `            if (s == 0 && hit && rmin >= 1.5) tWarm = t;
+        }
+        if (s == 0) { dhC = uHead * db; tC = hit ? t : 1e9; } // Otto
+`],
+    [`                vec3 alb = id > 1.5 ? uVisor : uClay;
+`, `                // Otto: a prop's own paint, gloss and glow.
+                float pSpec = 0.0, pEmit = 0.0;
+                vec3 alb = uClay;
+                if (id > 2.5) { vec3 pb = toBody(uW2S * p); alb = propPaint(id, toHead(pb), pb, pSpec, pEmit); }
+                else if (id > 1.5) alb = uVisor;
+`],
+    [`                col = pow(max(alb * lit, 0.0), vec3(1.0 / 2.2));
+`, `                col = pow(max(alb * lit, 0.0), vec3(1.0 / 2.2));
+                // Otto: a prop's gloss (the sun's glint, a soft one from above, a rim) and glow.
+                if (id > 2.5) {
+                    vec3 rf = reflect(rd, n);
+                    col += pSpec * (pow(max(dot(rf, uSun), 0.0), 36.0) * sh * 0.7
+                                  + pow(max(dot(rf, vec3(-0.29, 0.91, 0.29)), 0.0), 18.0) * 0.22
+                                  + 0.08 * pow(1.0 - max(dot(n, -rd), 0.0), 4.0));
+                    col = mix(col, vec3(1.0, 0.94, 0.62), pEmit);
+                }
+`],
+    [`    if (uClear > 0.5) {
+        // Otto: premultiplied colour and coverage over the page.
+        float a = aAcc / cnt;
+        vec3 c = acc / cnt + a * (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+        fragColor = vec4(c, a);
+        return;
+    }
+    vec3 col = acc / cnt;
+`, `    // Otto: lenses, the helmet's glass and the halo's glow, over the pixel.
+    vec3 oMul = vec3(1.0), oAdd = vec3(0.0);
+    float oCov = 0.0;
+    if (uProp.x + uProp.y > 0.5) propOverlay(ohd, dhC, tC, 0.75 * pxk / (uScale * kq), oMul, oAdd, oCov);
+    if (uClear > 0.5) {
+        // Otto: premultiplied colour and coverage over the page.
+        float a = aAcc / cnt;
+        vec3 c = (acc / cnt) * oMul + oAdd;
+        a += oCov * (1.0 - a);
+        c += a * (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+        fragColor = vec4(c, a);
+        return;
+    }
+    vec3 col = (acc / cnt) * oMul + oAdd;
+`],
+]
+
+/**
+ * Otto: the fragment shader with or without the glyph, resting-mouth and effect code (OTTO_FACES), and with the props
+ * code (PROPS_PATCHES) spliced in or not. Without props it is the robot's own source, byte for byte.
+ */
+export function fragSource(faces: boolean, props = false): string {
+    let src = FRAG.replace("#version 300 es\n", `#version 300 es\n#define OTTO_FACES ${faces ? 1 : 0}\n`)
+    if (props) for (const [anchor, text] of PROPS_PATCHES) src = src.replace(anchor, () => text)
+    return src
 }
 
 /** Otto: the uniforms the robot sets every draw. */
@@ -1138,6 +1639,7 @@ const UNIFORMS = [
     "uVisor", "uEyeCol", "uGlow", "uSamples", "uWalkX", "uFeet", "uArms", "uArmExt", "uBodyBox",
     "uMouth", "uMouthOn", "uClear", "uEyeShape",
     "uGlyph", "uRest", "uFx", // eye glyphs, resting mouth, screen effects
+    "uProp", "uPop", "uPropC", "uPropB", // Otto: what he wears (props variant only)
 ]
 
 /** Otto: a linked program and its uniform locations. */
@@ -1147,9 +1649,9 @@ interface ClayProgram {
 }
 
 /** Otto: compiles and links one variant of the robot's shader (null if the driver refuses it). */
-function buildProgram(gl: WebGL2RenderingContext, faces: boolean): ClayProgram | null {
+function buildProgram(gl: WebGL2RenderingContext, faces: boolean, props = false): ClayProgram | null {
     const vs = compile(gl, gl.VERTEX_SHADER, VERT)
-    const fs = compile(gl, gl.FRAGMENT_SHADER, fragSource(faces))
+    const fs = compile(gl, gl.FRAGMENT_SHADER, fragSource(faces, props))
     if (!vs || !fs) {
         if (vs) gl.deleteShader(vs)
         if (fs) gl.deleteShader(fs)
@@ -1175,6 +1677,49 @@ function buildProgram(gl: WebGL2RenderingContext, faces: boolean): ClayProgram |
 /** Otto: whether the host's face needs the faces variant (any glyph, resting mouth or effect, or a fade still running, so a plain face's pills fade with the glyph change). */
 function wantsFaces(ctl: ClayControl | null | undefined): boolean {
     return !!ctl && (ctl.glyphL > 0 || ctl.glyphR > 0 || ctl.mouthShape > 0 || ctl.blush > 0 || ctl.sweat > 0 || ctl.tear > 0 || ctl.glyphFade < 1 || (ctl.mouthFade ?? 1) < 1)
+}
+
+/** Otto: whether the host has him wearing anything (a prop id in any slot; a slot popping out still has its id). */
+function wantsProps(ctl: ClayControl | null | undefined): boolean {
+    return !!ctl && (ctl.propEyes > 0 || ctl.propHead > 0 || ctl.propNeck > 0)
+}
+
+/**
+ * Otto: a box in head space (centre, half size) round each eyes and head prop the shader draws, by id (index 0 is
+ * "none"), roomy enough for its pop's overshoot. The helmet's glass and the halo's glow are overlays, not in it.
+ */
+const EYES_BOXES: readonly (readonly [number, number, number, number, number, number])[] = [
+    [0, 0, 0, 0, 0, 0],
+    [0, -0.6, 0.95, 2.2, 0.95, 0.38], [0, -0.6, 0.95, 2.2, 0.95, 0.38], [0, -0.6, 0.95, 2.2, 0.95, 0.38], // round, sun, 3d
+    [0.9, -0.85, 0.95, 1.4, 0.9, 0.38], [0, -0.6, 0.95, 2.2, 0.95, 0.38], // monocle, hearts
+    [0, -0.42, 0.6, 2.75, 0.75, 0.78], [0, 0.2, 0.1, 3.15, 2.75, 1.3], // goggles and strap, headset
+]
+const HEAD_BOXES: readonly (readonly [number, number, number, number, number, number])[] = [
+    [0, 0, 0, 0, 0, 0],
+    [0.05, 2.45, 0, 1.9, 0.85, 1.85], [0, -2.6, 0.05, 1.35, 0.25, 1.35], [0.25, 2.75, 0, 1.05, 0.9, 1.0], // cap, helmet, party
+    [0, 2.5, 0, 1.3, 0.65, 1.1], [0, 2.72, 0, 1.7, 0.8, 1.35], [0, 2.55, 0, 1.55, 0.95, 1.25], // crown, top hat, beanie
+    [0, 2.75, 0, 1.3, 0.85, 1.1], [0, 2.55, 0, 2.35, 0.65, 1.7], [0, 2.95, 0, 1.2, 0.55, 1.2], // chef, cowboy, halo
+    [0, 2.85, 0, 0.45, 0.7, 0.45], [1.62, 1.5, 0.75, 0.8, 0.8, 0.8], // bobble, flower
+]
+/** Otto: the box round the eyes and head props worn (a far, empty one when neither slot has anything). */
+function propBox(eyes: number, head: number, c: number[], b: number[]) {
+    const e = EYES_BOXES[eyes] ?? EYES_BOXES[0], h = HEAD_BOXES[head] ?? HEAD_BOXES[0]
+    const haveE = e[3] > 0, haveH = h[3] > 0
+    if (!haveE && !haveH) { c[0] = 0; c[1] = 100; c[2] = 0; b[0] = b[1] = b[2] = 0; return }
+    for (let i = 0; i < 3; i++) {
+        const lo = Math.min(haveE ? e[i] - e[i + 3] : Infinity, haveH ? h[i] - h[i + 3] : Infinity)
+        const hi = Math.max(haveE ? e[i] + e[i + 3] : -Infinity, haveH ? h[i] + h[i + 3] : -Infinity)
+        c[i] = (lo + hi) / 2
+        b[i] = (hi - lo) / 2
+    }
+}
+
+/**
+ * Otto: which shader variant draws this frame: 0 the robot's own, 1 faces, 2 faces and props. Props always come with
+ * the faces code, so wearing something costs one extra compile however the face changes while it is worn.
+ */
+export function shaderVariant(ctl: ClayControl | null | undefined): 0 | 1 | 2 {
+    return wantsProps(ctl) ? 2 : wantsFaces(ctl) ? 1 : 0
 }
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
@@ -1331,9 +1876,11 @@ export default function ClayRobot({
         let raf = 0
         let gl: WebGL2RenderingContext | null = null
         let program: WebGLProgram | null = null
-        // Otto: the default (pill-eyed) program, and the faces variant: null until first needed, false if it failed.
+        // Otto: the default (pill-eyed) program, and the faces and faces+props variants: null until first needed, false
+        // if the driver refused it.
         let basePack: ClayProgram | null = null
         let facesPack: ClayProgram | null | false = null
+        let propsPack: ClayProgram | null | false = null
         let buffer: WebGLBuffer | null = null
         let vao: WebGLVertexArrayObject | null = null
         let uni: Record<string, WebGLUniformLocation | null> = {} // Otto: the current program's
@@ -1417,6 +1964,7 @@ export default function ClayRobot({
         let rectCheck = 0
 
         const mHead = new Float32Array(9)
+        const boxC = [0, 0, 0], boxB = [0, 0, 0] // Otto: the props' box
         const mBody = new Float32Array(9)
         const mW2S = new Float32Array(9)
         const tmp = new Float32Array(9)
@@ -1439,6 +1987,7 @@ export default function ClayRobot({
             if (!pack) return false
             basePack = pack
             facesPack = null
+            propsPack = null // Otto
             program = pack.prog
             uni = pack.uni
             gl.useProgram(program)
@@ -1688,9 +2237,15 @@ export default function ClayRobot({
             const sk = p.adv.skyStrength
 
             const g = gl
-            // Otto: draw with the faces variant while a face needs it (building it the first time), else the default.
-            if (wantsFaces(ctl) && facesPack === null) facesPack = buildProgram(g, true) ?? false
-            const pack = wantsFaces(ctl) && facesPack ? facesPack : basePack
+            // Otto: draw with the faces variant while a face needs it, or the faces+props one while he wears anything
+            // (each built the first time it is needed), else the default. A variant the driver refuses falls back.
+            const variant = shaderVariant(ctl)
+            if (variant === 2 && propsPack === null) propsPack = buildProgram(g, true, true) ?? false
+            if (variant >= 1 && facesPack === null && !(variant === 2 && propsPack)) facesPack = buildProgram(g, true) ?? false
+            const pack = (variant === 2 && propsPack) || (variant >= 1 && facesPack) || basePack
+            const dressed = !!propsPack && pack === propsPack
+            // Otto: an eyes or head prop grows the head's box (and the scene's, for a hat).
+            const wearsUp = dressed && !!ctl && (ctl.propEyes > 0 || ctl.propHead > 0)
             if (pack) { program = pack.prog; uni = pack.uni }
             g.useProgram(program)
             g.uniform2f(uni.uRes, W, H)
@@ -1708,7 +2263,7 @@ export default function ClayRobot({
             g.uniformMatrix3fv(uni.uHead, false, mHead)
             g.uniform4f(uni.uEye, eyeX.x + eyeOffX, eyeY.x + eyeOffY, open, joy)
             g.uniform3f(uni.uBoxMin, walkX - 3.25, -0.05, -2.7)
-            g.uniform3f(uni.uBoxMax, walkX + 3.25, 6.55 + lift + Math.max(0, -sq) * 6, 2.7)
+            g.uniform3f(uni.uBoxMax, walkX + 3.25, (wearsUp ? 7.75 : 6.55) + lift + Math.max(0, -sq) * 6, 2.7) // Otto: + a hat
             g.uniform3f(uni.uSun, sunX, sunY, sunZ)
             g.uniform3f(uni.uSunCol, SUN[0] * ss, SUN[1] * ss, SUN[2] * ss)
             g.uniform3f(uni.uSky, SKY[0] * sk, SKY[1] * sk, SKY[2] * sk)
@@ -1736,6 +2291,15 @@ export default function ClayRobot({
             g.uniform3f(uni.uGlyph, ctl ? ctl.glyphL : 0, ctl ? ctl.glyphR : 0, ctl ? ctl.glyphFade : 1)
             g.uniform2f(uni.uRest, ctl ? ctl.mouthShape : 0, ctl?.mouthFade ?? 1)
             g.uniform4f(uni.uFx, ctl ? ctl.blush : 0, ctl ? ctl.sweat : 0, ctl ? ctl.tear : 0, ctl?.fxTime ?? 0)
+            // Otto: what he wears, and the box round the eyes and head props.
+            if (dressed && ctl) {
+                const pop = ctl.propPop
+                g.uniform3f(uni.uProp, ctl.propEyes, ctl.propHead, ctl.propNeck)
+                g.uniform3f(uni.uPop, pop ? pop.eyes : 1, pop ? pop.head : 1, pop ? pop.neck : 1)
+                propBox(ctl.propEyes, ctl.propHead, boxC, boxB)
+                g.uniform3f(uni.uPropC, boxC[0], boxC[1], boxC[2])
+                g.uniform3f(uni.uPropB, boxB[0], boxB[1], boxB[2])
+            }
             g.uniform1f(uni.uWalkX, walkX)
             g.uniform2f(uni.uFeet, liftL, liftR)
             g.uniform4f(uni.uArms, armL, swingL, armR, swingR)
@@ -2121,8 +2685,9 @@ export default function ClayRobot({
             cancelAnimationFrame(raf)
             gl = null
             program = null
-            basePack = null // Otto: both variants went with the context
+            basePack = null // Otto: every variant went with the context
             facesPack = null
+            propsPack = null
         }
         const onRestored = () => {
             if (disposed) return
@@ -2157,9 +2722,10 @@ export default function ClayRobot({
                 for (const q of queries) gl.deleteQuery(q.q)
                 if (buffer) gl.deleteBuffer(buffer)
                 if (vao) gl.deleteVertexArray(vao)
-                // Otto: both shader variants.
+                // Otto: every shader variant.
                 if (basePack) gl.deleteProgram(basePack.prog)
                 if (facesPack) gl.deleteProgram(facesPack.prog)
+                if (propsPack) gl.deleteProgram(propsPack.prog)
                 // Otto: give the context back now rather than at garbage collection, so a page that mounts and
                 // unmounts the robot (SPA navigation) never runs into the browser's limit on live WebGL contexts.
                 // Only once the canvas has really left the page: React's StrictMode (and a quick re-run of this
