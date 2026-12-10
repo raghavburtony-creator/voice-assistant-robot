@@ -37,7 +37,7 @@ async function expectShare(page: Page, pattern: RegExp) {
   await expect(async () => {
     await page.getByRole('button', { name: 'What the server has of a share' }).click()
     await expect(shareState(page)).toHaveText(pattern, { timeout: 250 })
-  }).toPass({ timeout: 6000 })
+  }).toPass({ timeout: 15_000 }) // each try is 250 ms; a slow runner needs more tries, not a longer try
 }
 
 test('sharing this tab asks first, says so while it runs, sends frames, and stops on Stop', async ({ page }) => {

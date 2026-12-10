@@ -6,6 +6,7 @@ test.use({ reducedMotion: 'reduce' })
 const shot = { maxDiffPixelRatio: 0.02, animations: 'disabled' as const }
 
 test('site offline replay bubbles', async ({ page, errors }) => {
+  test.setTimeout(60_000)
   await page.route('**/api/v1/health', r => r.fulfill({ status: 502, body: 'bad gateway' }))
   await page.goto('/site.html')
   await expect.poll(() => errors.some(e => e.includes('502'))).toBe(true)
@@ -18,7 +19,18 @@ test('site offline replay bubbles', async ({ page, errors }) => {
   await expect(async () => { const y = await page.evaluate(() => scrollY); const rest = y === last; last = y; await page.waitForTimeout(700); expect(rest).toBe(true) }).toPass()
   // The walking Otto stands wherever the scroll left him; this snapshot is about the bubbles, so he is taken out of it.
   await page.addStyleTag({ content: '.otto-stage { visibility: hidden !important }' })
-  await expect(chat).toHaveScreenshot('site-chat.png', shot)
+  // Playwright's own stability check gives up after 10 s on a busy runner, so wait here, with a longer budget, until the
+  // chat's box has held still for several frames in a row; then the screenshot only has to compare pixels.
+  let box = ''
+  let held = 0
+  await expect(async () => {
+    const now = JSON.stringify(await chat.boundingBox())
+    held = now === box ? held + 1 : 0
+    box = now
+    await page.waitForTimeout(150)
+    expect(held).toBeGreaterThanOrEqual(5)
+  }).toPass({ timeout: 25_000 })
+  await expect(chat).toHaveScreenshot('site-chat.png', { ...shot, timeout: 20_000 })
 })
 
 async function exchange(page: Page, theme: 'light' | 'dark') {
