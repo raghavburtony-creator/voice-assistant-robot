@@ -6,15 +6,6 @@ test.use({ reducedMotion: 'reduce' })
 const shot = { maxDiffPixelRatio: 0.02, animations: 'disabled' as const }
 
 test('site offline replay bubbles', async ({ page, errors }) => {
-  // DIAGNOSTIC (temporary)
-  await page.addInitScript(() => {
-    const w = window as unknown as { __d: number; __lt: number[]; __use: string[] }; w.__d = 0; w.__lt = []; w.__use = []
-    const o = WebGL2RenderingContext.prototype.drawArrays
-    WebGL2RenderingContext.prototype.drawArrays = function (...a: Parameters<typeof o>) { w.__d++; return o.apply(this, a) }
-    const u = WebGL2RenderingContext.prototype.useProgram
-    WebGL2RenderingContext.prototype.useProgram = function (p) { w.__use.push(String(w.__d)); if (w.__use.length > 6) w.__use.shift(); return u.call(this, p) }
-    try { new PerformanceObserver(l => { for (const e of l.getEntries()) w.__lt.push(Math.round(e.duration)) }).observe({ entryTypes: ['longtask'] }) } catch { /* */ }
-  })
   await page.route('**/api/v1/health', r => r.fulfill({ status: 502, body: 'bad gateway' }))
   await page.goto('/site.html')
   await expect.poll(() => errors.some(e => e.includes('502'))).toBe(true)
@@ -27,12 +18,6 @@ test('site offline replay bubbles', async ({ page, errors }) => {
   await expect(async () => { const y = await page.evaluate(() => scrollY); const rest = y === last; last = y; await page.waitForTimeout(700); expect(rest).toBe(true) }).toPass()
   // The walking Otto stands wherever the scroll left him; this snapshot is about the bubbles, so he is taken out of it.
   await page.addStyleTag({ content: '.otto-stage { visibility: hidden !important }' })
-  const diag = await page.evaluate(() => new Promise(res => {
-    const w = window as unknown as { __d: number; __lt: number[] }; const d0 = w.__d; const gaps: number[] = []; let last = performance.now(); const t0 = last
-    const f = () => { const n = performance.now(); gaps.push(Math.round(n - last)); last = n; if (n - t0 < 8000) requestAnimationFrame(f); else res({ gaps, draws: w.__d - d0, lt: w.__lt.slice(-12), canv: document.querySelectorAll('canvas').length, idleCb: 0 }) }
-    requestAnimationFrame(f)
-  }))
-  console.log('DIAG ' + JSON.stringify(diag))
   await expect(chat).toHaveScreenshot('site-chat.png', shot)
 })
 
