@@ -3,16 +3,27 @@ import { phoneARTouchActions, type PhoneARControls as PhoneARState, type PhoneAR
 
 type Props = { ar: PhoneARState }
 
-/** One status line says what Otto is waiting for; hand input never replaces a button, it only adds a shortcut. */
+/**
+ * The announced status. It changes only when the stage changes (aiming, then placed or a notice), never on every
+ * hit-test flicker, so a screen reader is not interrupted as the phone moves.
+ */
 export function phoneARPlacementStatus(
-  ar: Pick<PhoneARState, 'placementMode' | 'hasPlacementHit' | 'placed' | 'placementNotice' | 'handInput'>,
+  ar: Pick<PhoneARState, 'placementMode' | 'placed' | 'placementNotice'>,
 ): string {
   if (ar.placed) return ar.placementNotice ?? 'Otto is placed at the pose you selected.'
-  const hint = ar.handInput === 'available' ? ' You can also pinch to place him.' : ''
-  if (ar.hasPlacementHit) return 'Target found. Confirm this exact pose to place Otto.' + hint
   return ar.placementMode === 'surface'
-    ? 'Move your phone slowly until a surface is detected.'
-    : 'Aim at the real-world target you want Otto attached to.'
+    ? 'Move your phone slowly until a surface is detected, then place Otto.'
+    : 'Aim at the real-world target you want Otto attached to, then place Otto.'
+}
+
+/** Quiet, non-live detail: whether a hit is ready and whether a pinch is on offer. Hand input only ever adds a shortcut. */
+export function phoneARPlacementDetail(ar: Pick<PhoneARState, 'placed' | 'hasPlacementHit' | 'handInput'>): string {
+  if (ar.handInput === 'available') {
+    return ar.placed
+      ? 'Hand tracking is on. The buttons always work.'
+      : (ar.hasPlacementHit ? 'Target found. ' : '') + 'Hand tracking is on: pinch confirms a placement. The buttons always work.'
+  }
+  return ar.placed ? '' : (ar.hasPlacementHit ? 'Target found. ' : '') + 'Use the buttons to place Otto.'
 }
 
 /**
@@ -24,13 +35,18 @@ export default function PhoneARControls({ ar }: Props) {
   const placing = active && ar.placementMode !== 'floating'
   const actions = phoneARTouchActions({ mode: ar.placementMode, placed: ar.placed, hasHit: ar.hasPlacementHit })
   const groupRef = useRef<HTMLDivElement>(null)
+  const exitRef = useRef<HTMLButtonElement>(null)
+  const wasPlacing = useRef(false)
   const groupKey = placing ? (ar.placed ? 'placed' : 'choosing') : 'none'
 
   // The button that was pressed unmounts when the group switches; send focus to the new group so keyboard and
   // switch-access users are not dropped back to the page behind the overlay.
   useEffect(() => {
     if (groupKey !== 'none') groupRef.current?.focus({ preventScroll: true })
-  }, [groupKey])
+    // Returning to floating removes the group while the session continues: land on Exit, the one control left.
+    else if (wasPlacing.current && active) exitRef.current?.focus({ preventScroll: true })
+    wasPlacing.current = groupKey !== 'none'
+  }, [groupKey, active])
 
   const run: Record<PhoneARTouchActionId, () => void> = {
     place: ar.confirmPlacement,
@@ -47,22 +63,18 @@ export default function PhoneARControls({ ar }: Props) {
 
   return <>
     {placing && (
-      <div ref={groupRef} tabIndex={-1} role="group" key={groupKey} className="otto-ar-overlay__placement"
+      <div ref={groupRef} tabIndex={-1} role="group" className="otto-ar-overlay__placement"
         aria-label={ar.placed ? 'Otto placement controls' : 'Choose where Otto should appear'}
         data-hand={ar.handInput}>
         {!ar.placed && <span className="otto-ar-overlay__reticle" data-hit={ar.hasPlacementHit} aria-hidden="true" />}
         <p role="status">{phoneARPlacementStatus(ar)}</p>
-        <p className="otto-ar-overlay__input" data-hand={ar.handInput}>
-          {ar.handInput === 'available'
-            ? 'Hand tracking is on. Pinch confirms a placement; the buttons always work.'
-            : 'Hand tracking is not available here. Use the buttons.'}
-        </p>
+        <p className="otto-ar-overlay__input" data-hand={ar.handInput}>{phoneARPlacementDetail(ar)}</p>
         <div className="otto-ar-overlay__actions">
           {button(ar.placed ? 'reposition' : 'place')}
           {button('floating')}
         </div>
       </div>
     )}
-    <button type="button" className="otto-ar-overlay__exit" onClick={ar.exit}>Exit AR</button>
+    <button ref={exitRef} type="button" className="otto-ar-overlay__exit" onClick={ar.exit}>Exit AR</button>
   </>
 }

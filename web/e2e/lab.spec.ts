@@ -556,7 +556,7 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   await expect(reticle).toBeVisible()
   await expect(reticle).toHaveAttribute('data-hit', 'true')
   // An ordinary phone session grants no hand tracking: touch is the whole interface and says so.
-  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is not available here. Use the buttons.')
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Use the buttons to place Otto.')
   const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
   await expect(place).toBeEnabled()
   await place.click()
@@ -738,25 +738,28 @@ test('phone AR accepts a hand pinch only when hand tracking is granted, and touc
   await expect(place).toBeEnabled()
 
   // Requested but not present: still touch-only, and a hand-less select (a phone tap) must not place Otto.
-  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is not available here')
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Use the buttons to place Otto.')
   await page.evaluate(() => (window as unknown as { __emitXR: (t: string, e?: object) => void }).__emitXR('select', { inputSource: {} }))
   await expect(group).toBeVisible()
 
   // A hand input source appears: the pinch is offered as a shortcut and confirms the same placement.
   await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(true))
-  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is on')
-  await expect(group).toContainText('You can also pinch to place him.')
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is on: pinch confirms a placement.')
   await page.evaluate(() => (window as unknown as { __emitXR: (t: string, e?: object) => void }).__emitXR('select', { inputSource: { hand: {} } }))
   const placed = page.getByRole('group', { name: 'Otto placement controls' })
   await expect(placed).toBeVisible()
   await expect(placed).toBeFocused()
   await expect(placed).toContainText('Otto stays at the selected pose')
+  // The live region is one persistent element, so the placed announcement is a text change, not a new node.
+  await expect(placed.getByRole('status')).toHaveCount(1)
 
   // The hand drops out mid-session: touch still repositions and exits, and Exit releases every listener.
   await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(false))
-  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is not available here')
+  await expect(page.locator('.otto-ar-overlay__input')).toHaveText('')
   await placed.getByRole('button', { name: 'Reposition Otto' }).click()
   await expect(group).toBeFocused()
+  await group.getByRole('button', { name: 'Return to floating' }).click()
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeFocused()
   await page.locator('.otto-ar-overlay__exit').click()
   await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { __handStats: { ended: number; listenersLeft: number } }).__handStats))
