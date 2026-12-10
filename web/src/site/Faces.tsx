@@ -16,7 +16,7 @@ const WHEN: Record<RobotExpression, string> = {
   searching: 'Otto looks like he is searching while he connects, and at the start of a task.',
   excited: 'Otto looks excited while he is speaking an answer out loud.',
   alert: 'Otto looks alert when he needs your answer, or when something goes wrong in passing.',
-  resting: 'Otto shows resting eyes when he falls asleep or the conversation ends.',
+  resting: 'Otto shows resting eyes when he dozes off after a long quiet, or when the conversation ends in the Gemini adapter.',
   sad: 'Otto looks sad when something small breaks.',
   curious: 'Otto looks curious when something new appears on the page, when he offers to help, or while he waits on you.',
   glitch: 'Otto glitches when something really breaks, or when the voice connection errors.',
@@ -61,7 +61,7 @@ export default function Faces() {
     return () => clearInterval(id)
   }, [visible, touched])
 
-  const pickFace = (f: RobotExpression) => { setTouched(true); setFace(f); playSite('tick'); playSite('faceChange') }
+  const pickFace = (f: RobotExpression) => { setTouched(true); setFace(f); playSite('faceChange') }
   const pickPose = (p: RobotPose) => { setPose(p); playSite('tick') }
   const play = (g: (typeof GESTURE_NAMES)[number]) => { channel.play(g); playSite('tick') }
 
@@ -76,7 +76,7 @@ export default function Faces() {
           <button key={f} type="button" className="site-chip" data-face={f} aria-pressed={f === face} onClick={() => pickFace(f)}>{cap(f)}</button>
         ))}
       </div>
-      <p className="faces__caption" aria-live={touched ? 'polite' : 'off'}>{WHEN[face]}</p>
+      <p className="faces__caption" aria-live="polite">{WHEN[face]}</p>
       <div className="faces__controls">
         <div className="faces__row" role="group" aria-label="Otto's poses">
           <span className="faces__label" aria-hidden="true">Pose</span>

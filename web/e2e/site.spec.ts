@@ -55,7 +55,7 @@ test('faces: mood map options, status chips, keyboard and caption', async ({ pag
 
   // Touch the map first so the auto-cycle stops, then drive it by keyboard.
   await map.getByRole('option', { name: 'Curious' }).click()
-  await expect(selected).toHaveText('Curious')
+  await expect(selected).toHaveAttribute('data-mood-face', 'curious')
   await map.focus()
   const before = (await caption.textContent())!
   const beforeFace = await selected.getAttribute('data-mood-face')
@@ -63,9 +63,16 @@ test('faces: mood map options, status chips, keyboard and caption', async ({ pag
   await expect(map.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute('data-mood-face', beforeFace!)
   // Home is the gloomiest face, which has its own line.
   await page.keyboard.press('Home')
-  await expect(selected).toHaveText('Crying')
+  await expect(selected).toHaveAttribute('data-mood-face', 'crying')
   await expect(caption).toContainText('three things break')
   expect(await caption.textContent()).not.toBe(before)
+
+  // Hovering the map must not pick a face.
+  const hoverBox = (await map.boundingBox())!
+  const keep = await selected.getAttribute('data-mood-face')
+  await page.mouse.move(hoverBox.x + hoverBox.width * 0.9, hoverBox.y + hoverBox.height * 0.1)
+  await page.mouse.move(hoverBox.x + hoverBox.width * 0.8, hoverBox.y + hoverBox.height * 0.2)
+  await expect(selected).toHaveAttribute('data-mood-face', keep!)
 
   const status = page.locator('.faces button[data-face="musical"]')
   await status.scrollIntoViewIfNeeded()
