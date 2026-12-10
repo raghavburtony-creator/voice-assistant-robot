@@ -620,6 +620,34 @@ A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/s
 - **Offline**: when `GET /api/v1/health` fails, the chat falls back to a recorded session, labelled as an illustrative replay.
 - **Deploy**: `npm run build` emits `dist/site.html` as a static page. Set `VITE_API_URL` to the server origin at build time, and add the site's origin to the server's `CORS_ORIGINS`. A public server should also set its caps: `MAX_TURNS_PER_SESSION` (default 40), `MAX_SESSIONS_PER_IP` (2), `MAX_SESSIONS_PER_IP_PER_HOUR` (12; 0 turns a cap off) and `TRUST_PROXY_HEADERS` (default false; set it only behind a proxy you trust, so the real client IP is used).
 
+## Observability
+
+Every conversation gets a random `session` id and every visitor turn a `turn` id. Each event the server records carries both (D-38): `session.open`, `turn.start`, `tool.proposed`, `policy.decided`, `tool.finished`, `action.sent`, `turn.first_audio`, `turn.end`, `session.close`, and the browser's own reports for the same turn (`client.action_verified` or `client.action_rejected`, `client.playback_started`, `client.playback_finished`). With `LOG_FORMAT=json` one conversation looks like this:
+
+```json
+{"event":"session.open","session":"8f21c3a90b4e7d12","language":"en","detail":"short"}
+{"event":"turn.start","session":"8f21c3a90b4e7d12","turn":"5c0e…","input":"voice"}
+{"event":"tool.proposed","session":"8f21c3a90b4e7d12","turn":"5c0e…","tool":"navigate_to"}
+{"event":"policy.decided","session":"8f21c3a90b4e7d12","turn":"5c0e…","tool":"navigate_to","decision":"allow","risk":"low","request":"…"}
+{"event":"tool.finished","session":"8f21c3a90b4e7d12","turn":"5c0e…","tool":"navigate_to","decision":"allow","status":"returned","duration_ms":3.1}
+{"event":"action.sent","session":"8f21c3a90b4e7d12","turn":"5c0e…","action":"navigate"}
+{"event":"client.action_verified","session":"8f21c3a90b4e7d12","turn":"5c0e…","action":"navigate"}
+{"event":"turn.first_audio","session":"8f21c3a90b4e7d12","turn":"5c0e…","latency_ms":840.2}
+{"event":"turn.end","session":"8f21c3a90b4e7d12","turn":"5c0e…","outcome":"complete","duration_ms":2310.5}
+{"event":"client.playback_finished","session":"8f21c3a90b4e7d12","turn":"5c0e…"}
+```
+
+**What is never recorded.** Transcripts, tool arguments, page context, memory, cards, URLs and exception messages. This is enforced, not a convention: `server/app/telemetry.py` holds an allow-list of event names and of fields, each with a closed set, a fixed pattern or a bounded number, and drops anything else. A tool name the model invents is recorded as `unregistered`.
+
+**Traces and metrics.** One OpenTelemetry span per turn (not per conversation), and `otto.*` metrics: open sessions, refusals by reason, billed session time, turn duration, time to first audio, tool calls and duration, and browser reports. Metric labels are closed enums only, never a session or turn id, so the number of series stays bounded. Export is off by default. To send them to a collector:
+
+```bash
+.venv/bin/pip install opentelemetry-exporter-otlp-proto-http
+OTEL_ENABLED=true OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 .venv/bin/uvicorn app.main:app
+```
+
+Otto exports only its own spans, through providers of its own. ADK's spans can hold prompts and tool arguments, so they are never exported, and ADK's content capture is switched off as well. Prometheus, Grafana or an error tracker sit behind the collector and are your choice. If you add an error tracker, send it exception types, not messages, and tell visitors it exists.
+
 ## Deploying
 
 - **Server**: any host that supports WebSockets (Render, Railway, Fly). Set `GEMINI_API_KEY` and `CORS_ORIGINS` (your site's exact origin; no wildcards). Free tiers sleep, and the panel shows "Waking Otto up" while the server starts.

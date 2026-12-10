@@ -765,3 +765,25 @@ test('phone AR accepts a hand pinch only when hand tracking is granted, and touc
   expect(await page.evaluate(() => (window as unknown as { __handStats: { ended: number; listenersLeft: number } }).__handStats))
     .toEqual({ ended: 1, listenersLeft: 0 })
 })
+
+
+test('the page reports a turn back to the server: playback start and finish, and an action it refused (D-38)', async ({ page }) => {
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Start talking' }).click()
+  await panel.getByRole('button', { name: 'Use text only' }).click()
+  const input = panel.getByRole('textbox', { name: 'Type a question instead' })
+  await expect(input).toBeEnabled()
+  await input.fill('What can you do?')
+  await panel.getByRole('button', { name: 'Send' }).click()
+
+  const log = page.getByRole('region', { name: 'Simulated server' })
+  await expect(log).toContainText('telemetry playback_started')
+  await expect(log).toContainText('turn_complete', { timeout: 15_000 })
+  await expect(log).toContainText('telemetry playback_finished') // after the last chunk has played, not when it arrived
+
+  await page.getByRole('button', { name: 'Voice: start a task the page never offered' }).click()
+  await expect(log).toContainText('telemetry action_rejected')
+})

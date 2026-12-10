@@ -5,8 +5,12 @@ pydantic-settings>=2.4.0
 google-genai==2.34.0
 google-adk==2.13.0
 mcp==1.28.1
+# app/telemetry.py (D-38) imports the API directly; google-adk already installs it, along with the SDK the tests use.
+opentelemetry-api>=1.30
 
 # Tests
+# tests/test_telemetry.py reads spans and metrics from in-memory exporters.
+opentelemetry-sdk>=1.30
 pytest>=8.3.0
 # tests/test_integration_chain.py validates every tool result against its declared output schema.
 jsonschema>=4.0
