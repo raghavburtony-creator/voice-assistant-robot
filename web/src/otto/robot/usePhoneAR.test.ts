@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   disposePhoneARResources, isAndroidPhone, isValidPhoneARPose, phoneARPlacementMatrix,
-  phoneARErrorMessage, supportsPhoneAR, supportsPhoneARAnchors, supportsPhoneARHitTest,
+  phoneARErrorMessage, phoneARHandInput, phoneARTouchActions, isHandSelectEvent, supportsPhoneAR, supportsPhoneARAnchors, supportsPhoneARHitTest,
   type XRSystemLike,
 } from './usePhoneAR'
 
@@ -111,4 +111,53 @@ describe('phone AR placement capabilities', () => {
   })
 })
 
+describe('phone AR touch actions', () => {
+  const ids = (state: Parameters<typeof phoneARTouchActions>[0]) => phoneARTouchActions(state).map(a => a.id)
 
+  it('keeps only Exit in floating mode and always keeps Exit available', () => {
+    expect(ids({ mode: 'floating', placed: false, hasHit: false })).toEqual(['exit'])
+    for (const mode of ['floating', 'surface', 'object'] as const) {
+      for (const placed of [false, true]) {
+        expect(ids({ mode, placed, hasHit: true })).toContain('exit')
+      }
+    }
+  })
+
+  it('disables Place until a hit pose exists, then offers Reposition once placed', () => {
+    const waiting = phoneARTouchActions({ mode: 'surface', placed: false, hasHit: false })
+    expect(waiting.find(a => a.id === 'place')?.disabled).toBe(true)
+    const ready = phoneARTouchActions({ mode: 'object', placed: false, hasHit: true })
+    expect(ready.find(a => a.id === 'place')?.disabled).toBe(false)
+    const placed = phoneARTouchActions({ mode: 'surface', placed: true, hasHit: false })
+    expect(placed.map(a => a.id)).toEqual(['reposition', 'floating', 'exit'])
+    expect(placed.every(a => !a.disabled)).toBe(true)
+  })
+})
+
+describe('phone AR hand input capability', () => {
+  const hand = { hand: {} }
+
+  it('is unavailable on an ordinary phone session with no hand tracking', () => {
+    expect(phoneARHandInput(null)).toBe('unavailable')
+    expect(phoneARHandInput({})).toBe('unavailable')
+    expect(phoneARHandInput({ enabledFeatures: new Set(['local', 'hit-test']), inputSources: [{}] })).toBe('unavailable')
+  })
+
+  it('is unavailable when the feature was requested but no hand source exists, or the feature was not granted', () => {
+    expect(phoneARHandInput({ enabledFeatures: new Set(['hand-tracking']), inputSources: [{}] })).toBe('unavailable')
+    expect(phoneARHandInput({ enabledFeatures: new Set(['hand-tracking']), inputSources: [] })).toBe('unavailable')
+    expect(phoneARHandInput({ enabledFeatures: new Set(['local']), inputSources: [hand] })).toBe('unavailable')
+  })
+
+  it('is available only with the granted feature and a hand input source', () => {
+    expect(phoneARHandInput({ enabledFeatures: new Set(['hand-tracking']), inputSources: [{}, hand] })).toBe('available')
+  })
+
+  it('treats only a hand source select as a pinch, never a phone tap', () => {
+    const select = (inputSource?: unknown) => Object.assign(new Event('select'), { inputSource })
+    expect(isHandSelectEvent(select(hand))).toBe(true)
+    expect(isHandSelectEvent(select({}))).toBe(false)
+    expect(isHandSelectEvent(select(undefined))).toBe(false)
+    expect(isHandSelectEvent(new Event('end'))).toBe(false)
+  })
+})

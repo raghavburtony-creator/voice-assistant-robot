@@ -555,6 +555,8 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   const reticle = page.locator('.otto-ar-overlay__reticle')
   await expect(reticle).toBeVisible()
   await expect(reticle).toHaveAttribute('data-hit', 'true')
+  // An ordinary phone session grants no hand tracking: touch is the whole interface and says so.
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Use the buttons to place Otto.')
   const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
   await expect(place).toBeEnabled()
   await place.click()
@@ -586,7 +588,7 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   expect(stats).toMatchObject({
     requests: 2,
     requiredFeatures: ['dom-overlay'],
-    optionalFeatures: ['local', 'hit-test', 'anchors'],
+    optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking'],
     hitTestRequests: 2,
     anchors: 3,
     anchorDeletes: 3,
@@ -651,9 +653,119 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
   await expect(page.locator('.otto-ar-overlay__placement')).toHaveCount(0)
   expect(await page.evaluate(() => (window as Window & { __placementFallbackStats: {
     optionalFeatures: string[]
-  } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors'])
+  } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors', 'hand-tracking'])
   await page.locator('.otto-ar-overlay__exit').click()
 })
+
+
+test('phone AR accepts a hand pinch only when hand tracking is granted, and touch keeps working', async ({ page }) => {
+  await page.addInitScript(() => {
+    const stats = { ended: 0, listenersLeft: 0 }
+    Object.defineProperty(window, '__handStats', { value: stats, configurable: true })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
+    })
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    const hit = { getPose: () => ({ transform: { matrix } }) }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => [hit],
+      getPose: () => ({ transform: { matrix } }),
+    }
+    const listeners = new Map<string, Set<(event: Event) => void>>()
+    const inputSources: { hand?: object }[] = []
+    const emit = (type: string, extra: object = {}) => {
+      for (const listener of listeners.get(type) ?? []) listener(Object.assign(new Event(type), extra))
+    }
+    Object.defineProperty(window, '__emitXR', { value: emit, configurable: true })
+    Object.defineProperty(window, '__setHandSources', {
+      value: (present: boolean) => { inputSources.length = 0; if (present) inputSources.push({ hand: {} }); emit('inputsourceschange') },
+      configurable: true,
+    })
+    let frameId = 0
+    const timers = new Map<number, number>()
+    const session = {
+      enabledFeatures: new Set(['local', 'hit-test', 'hand-tracking']),
+      inputSources,
+      addEventListener: (type: string, listener: (event: Event) => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(listener)
+      },
+      removeEventListener: (type: string, listener: (event: Event) => void) => { listeners.get(type)?.delete(listener) },
+      updateRenderState: () => {},
+      requestReferenceSpace: async () => ({}),
+      requestHitTestSource: async () => ({ cancel: () => {} }),
+      requestAnimationFrame: (callback: (time: number, frame: typeof frame) => void) => {
+        const id = ++frameId
+        timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 40))
+        return id
+      },
+      cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+      end: async () => {
+        stats.ended += 1
+        emit('end')
+        stats.listenersLeft = [...listeners.values()].reduce((n, set) => n + set.size, 0)
+      },
+    }
+    class MockXRWebGLLayer {
+      framebuffer = null
+      constructor(_session: unknown, _context: unknown, _options: unknown) {}
+      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
+    }
+    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
+    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      const context = originalGetContext.call(this, type, ...args)
+      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
+        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
+      }
+      return context
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: { isSessionSupported: async (mode: string) => mode === 'immersive-ar', requestSession: async () => session },
+    })
+  })
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  const group = page.getByRole('group', { name: 'Choose where Otto should appear' })
+  const place = group.getByRole('button', { name: 'Place Otto here' })
+  await expect(place).toBeEnabled()
+
+  // Requested but not present: still touch-only, and a hand-less select (a phone tap) must not place Otto.
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Use the buttons to place Otto.')
+  await page.evaluate(() => (window as unknown as { __emitXR: (t: string, e?: object) => void }).__emitXR('select', { inputSource: {} }))
+  await expect(group).toBeVisible()
+
+  // A hand input source appears: the pinch is offered as a shortcut and confirms the same placement.
+  await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(true))
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is on: pinch confirms a placement.')
+  await page.evaluate(() => (window as unknown as { __emitXR: (t: string, e?: object) => void }).__emitXR('select', { inputSource: { hand: {} } }))
+  const placed = page.getByRole('group', { name: 'Otto placement controls' })
+  await expect(placed).toBeVisible()
+  await expect(placed).toBeFocused()
+  await expect(placed).toContainText('Otto stays at the selected pose')
+  // The live region is one persistent element, so the placed announcement is a text change, not a new node.
+  await expect(placed.getByRole('status')).toHaveCount(1)
+
+  // The hand drops out mid-session: touch still repositions and exits, and Exit releases every listener.
+  await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(false))
+  await expect(page.locator('.otto-ar-overlay__input')).toHaveCount(0)
+  await placed.getByRole('button', { name: 'Reposition Otto' }).click()
+  await expect(group).toBeFocused()
+  await group.getByRole('button', { name: 'Return to floating' }).click()
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeFocused()
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __handStats: { ended: number; listenersLeft: number } }).__handStats))
+    .toEqual({ ended: 1, listenersLeft: 0 })
+})
+
 
 test('the page reports a turn back to the server: playback start and finish, and an action it refused (D-38)', async ({ page }) => {
   await page.goto('/lab.html')
