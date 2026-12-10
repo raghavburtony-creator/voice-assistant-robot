@@ -53,6 +53,39 @@ export type FaceShape = {
   glyphL: EyeGlyph; glyphR: EyeGlyph; mouth: MouthShape
 }
 
+/**
+ * What Otto can wear, by slot. A slot holds one prop and the slots combine. The index in each list (+1; 0 is "nothing")
+ * is the id the shader reads (ClayControl propEyes / propHead / propNeck), so only append.
+ *   eyes  sits on the screen, over the eyes   head  on the crown   neck  at the base of the head
+ */
+export const PROP_SLOTS = ['eyes', 'head', 'neck'] as const
+export type PropSlot = (typeof PROP_SLOTS)[number]
+export const PROPS = {
+  eyes: ['roundGlasses', 'sunglasses', 'glasses3d', 'monocle', 'heartGlasses', 'skiGoggles', 'headsetMic'],
+  head: ['gradCap', 'spaceHelmet', 'partyHat', 'crown', 'topHat', 'beanie', 'chefHat', 'cowboyHat', 'halo', 'antennaBobble', 'flower'],
+  neck: ['bowTie', 'scarf'],
+} as const
+export type EyesProp = (typeof PROPS.eyes)[number]
+export type HeadProp = (typeof PROPS.head)[number]
+export type NeckProp = (typeof PROPS.neck)[number]
+export type PropName = EyesProp | HeadProp | NeckProp
+/** What he wears now: one prop (or none) per slot. */
+export type PropSet = { eyes: EyesProp | null; head: HeadProp | null; neck: NeckProp | null }
+/** A change to what he wears: a slot left out is untouched, a slot set to null is taken off. */
+export type PropOverlay = { [S in PropSlot]?: PropSet[S] }
+export const NO_PROPS: PropSet = { eyes: null, head: null, neck: null }
+export const isPropFor = (slot: unknown, value: unknown): boolean =>
+  typeof slot === 'string' && (PROP_SLOTS as readonly string[]).includes(slot) && typeof value === 'string' &&
+  (PROPS[slot as PropSlot] as readonly string[]).includes(value)
+/** The shader id of a prop: its index in the slot's list + 1, or 0 for none. */
+export const propId = (slot: PropSlot, name: PropName | null): number => (name === null ? 0 : (PROPS[slot] as readonly string[]).indexOf(name) + 1)
+/** `base` with `overlay` laid over it, slot by slot. */
+export const wearing = (base: PropSet, overlay: PropOverlay | null | undefined): PropSet => ({
+  eyes: overlay && overlay.eyes !== undefined ? overlay.eyes : base.eyes,
+  head: overlay && overlay.head !== undefined ? overlay.head : base.head,
+  neck: overlay && overlay.neck !== undefined ? overlay.neck : base.neck,
+})
+
 /** Where a face sits on the site's mood map: valence -1 (gloomy) .. 1 (happy), energy -1 (calm) .. 1 (wired). */
 export type FaceMood = { valence: number; energy: number }
 /** Faces about Otto's state rather than a feeling; the mood map lists them apart. */

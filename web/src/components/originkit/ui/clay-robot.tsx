@@ -288,6 +288,14 @@ export interface ClayControl {
      * loading dots, falling tears. The host stops it under reduced motion, which freezes them.
      */
     fxTime?: number
+    /**
+     * Otto: what he wears, as shader ids (PROPS in otto/robot/robot.ts; 0 = nothing) for the eyes, head and neck slots,
+     * and propPop 0..1 per slot, how much of it shows (the host pops it in and out, swapping the prop between).
+     */
+    propEyes: number
+    propHead: number
+    propNeck: number
+    propPop?: { eyes: number; head: number; neck: number }
     /** Eye glow, or null for the `advanced.eyeGlow` prop; eye colour (sRGB 0..1), or null for `colors.eyes`. */
     glow: number | null
     eyeColor: [number, number, number] | null

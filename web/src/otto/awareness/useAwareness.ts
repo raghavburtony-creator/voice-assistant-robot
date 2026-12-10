@@ -9,7 +9,9 @@ import { useOttoConfig } from '../useOttoConfig'
 import type { IdleState } from '../idle'
 import type { StageController } from '../movement/stage'
 import type { GestureChannel } from '../robot/gestures'
-import type { RobotExpression } from '../robot/robot'
+import type { PropOverlay, RobotExpression } from '../robot/robot'
+
+const NO_OVERLAY: PropOverlay = {}
 import type { OttoEvent, OttoEvents } from './events'
 import { watchLowBattery } from './battery'
 import { boredDelayMs, isAudiblePlayback, taskFace } from './ambient'
@@ -33,6 +35,8 @@ type Options = {
 export type AwarenessOutput = {
   /** A passing mood, or the look of a task running; null to leave the face to its owner. */
   face: RobotExpression | null
+  /** What the awareness has him put on or take off (an avatar `prop` event); a slot left out is the host's. */
+  worn: PropOverlay
   /** A long task: think hard (the thinking pose). */
   thinking: boolean
   /** Otto is asking the visitor's permission for something (held until it is answered): a face of its own. */
@@ -258,5 +262,5 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
 
   const awareness = useCallback(() => reactor.awareness(state(), performance.now()), [reactor, state])
   const ambient: RobotExpression | null = mediaPlaying && !talking && idle.state !== 'asleep' ? 'musical' : null
-  return { face: mood ?? taskLook.face ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
+  return { worn: NO_OVERLAY, face: mood ?? taskLook.face ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
 }

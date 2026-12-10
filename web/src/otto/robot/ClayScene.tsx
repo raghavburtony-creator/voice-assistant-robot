@@ -120,7 +120,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
       look: 1, yaw: 0, pitch: 0, roll: 0, lift: 0, squash: 0,
       armL: { raise: 0, swing: 0, ext: 0 }, armR: { raise: 0, swing: 0, ext: 0 }, baseL: 1, baseR: 1,
       eyeOpen: 1, joy: 0, eyeX: 0, eyeY: 0, eyeTilt: 0, eyeScaleL: 1, eyeScaleR: 1, blinkInterval: 1,
-      glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, mouthShape: 0, mouthFade: 1, fxTime: 0,
+      glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, mouthShape: 0, mouthFade: 1, fxTime: 0, propEyes: 0, propHead: 0, propNeck: 0,
       glow: face.glow, eyeColor, mouth: bars, mouthOn: 0, travel: 0, turn: 0, lean: 0, aim: null,
       update(dt) {
         const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, glow, eyes } = live.current
