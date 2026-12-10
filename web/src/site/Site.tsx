@@ -20,7 +20,7 @@ import Privacy from './Privacy'
 import Customize from './Customize'
 
 // What the walking Otto steps clear of, so he never stands over the words or the chat.
-const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.faces__row']
+const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede']
 
 export type ServerState = 'checking' | 'online' | 'offline'
 
