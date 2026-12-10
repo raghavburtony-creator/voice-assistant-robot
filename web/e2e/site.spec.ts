@@ -75,8 +75,9 @@ test('faces: mood map options, status chips, keyboard and caption', async ({ pag
   await expect(selected).toHaveAttribute('data-mood-face', keep!)
 
   const status = page.locator('.faces button[data-face="musical"]')
-  await status.scrollIntoViewIfNeeded()
-  await status.click()
+  // Keyboard, not the mouse: the walking Otto's canvas can stand over the chip and take the click.
+  await status.focus()
+  await page.keyboard.press('Enter')
   await expect(status).toHaveAttribute('aria-pressed', 'true')
   await expect(caption).toContainText('audio or video plays')
 })
