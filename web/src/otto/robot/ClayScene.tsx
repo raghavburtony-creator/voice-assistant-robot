@@ -18,7 +18,7 @@ import { MOUTH_BARS, type MouthSource } from '../mouth'
 import type { StageFrame } from '../movement/stage'
 import { createGestureController, type GestureChannel } from './gestures'
 import { useReducedMotion } from './environment'
-import { FACES, glyphId, mouthId, type EyeGlyph, type FaceShape, type RobotExpression, type RobotPose } from './robot'
+import { FACES, glyphId, mouthId, type EyeGlyph, type FaceShape, type PropSet, type RobotExpression, type RobotPose } from './robot'
 
 type Props = {
   pose: RobotPose
@@ -32,6 +32,8 @@ type Props = {
   locomotion?: StageFrame
   /** Dozing (idle.ts): slow breathing, head down, not following the cursor. */
   asleep?: boolean
+  /** What he wears (robot.ts PropSet); each slot pops out, swaps and pops back in when it changes. */
+  worn?: PropSet
   /** A local-only snapshot callback for optional spatial presentation. */
   onFrame?: (canvas: HTMLCanvasElement) => void
 }
@@ -74,7 +76,7 @@ function parseHex(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
 }
 
-export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, onFrame }: Props) {
+export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, worn, onFrame }: Props) {
   const calm = useReducedMotion()
   const config = useOttoConfig()
   const { colors, background } = config
