@@ -85,6 +85,15 @@ describe('layers', () => {
     expect(source).not.toMatch(/\b(sendText|sendCapture|sendFrame)\b/)
   })
 
+  it('phone AR hand input and touch controls stay local and add no camera fallback', () => {
+    for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
+      const source = stripComments(SRC[file])
+      expect(source, file).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/)
+      expect(source, file).not.toMatch(/\b(getUserMedia|getDisplayMedia|MediaPipe|HandLandmarker)\b/)
+      expect(source, file).not.toMatch(/\bsend[A-Z]\w*\(/)
+    }
+  })
+
   it('the kit never imports the host app', () => {
     const app = /^(App|main|lab)(\.tsx?)?$|^lab\//
     const wrong = Object.keys(SRC).filter(f => f.startsWith('otto/'))

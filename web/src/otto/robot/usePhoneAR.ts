@@ -18,16 +18,19 @@ type XRFrameLike = {
   getPose?: (space: XRReferenceSpaceLike, baseSpace: XRReferenceSpaceLike) => XRPoseLike | null
 }
 type XRFrameCallback = (time: number, frame: XRFrameLike) => void
+export type XRInputSourceLike = { hand?: unknown }
+export type XRInputSourceEventLike = Event & { inputSource?: XRInputSourceLike }
 
 export type XRSessionLike = {
   enabledFeatures?: ReadonlySet<string>
+  inputSources?: Iterable<XRInputSourceLike>
   requestReferenceSpace(type: 'viewer' | 'local'): Promise<XRReferenceSpaceLike>
   requestHitTestSource?: (options: { space: XRReferenceSpaceLike }) => Promise<XRHitTestSourceLike>
   updateRenderState(state: { baseLayer: XRWebGLLayerLike }): void
   requestAnimationFrame(callback: XRFrameCallback): number
   cancelAnimationFrame(handle: number): void
-  addEventListener(type: 'end', listener: (event: Event) => void): void
-  removeEventListener(type: 'end', listener: (event: Event) => void): void
+  addEventListener(type: 'end' | 'select' | 'inputsourceschange', listener: (event: Event) => void): void
+  removeEventListener(type: 'end' | 'select' | 'inputsourceschange', listener: (event: Event) => void): void
   end(): Promise<void>
 }
 export type XRSystemLike = {
@@ -52,6 +55,10 @@ type XRCompatibleContext = WebGL2RenderingContext & { makeXRCompatible?: () => P
 
 export type PhoneARPhase = 'idle' | 'starting' | 'active' | 'error'
 export type PhoneARPlacementMode = 'floating' | 'surface' | 'object'
+/** 'available' only while the runtime reports a hand input source; ordinary phones stay 'unavailable'. */
+export type PhoneARHandInput = 'unavailable' | 'available'
+export type PhoneARTouchActionId = 'place' | 'reposition' | 'floating' | 'exit'
+export type PhoneARTouchAction = { id: PhoneARTouchActionId; label: string; disabled: boolean }
 export type PhoneARControls = {
   supported: boolean | null
   phase: PhoneARPhase
@@ -61,6 +68,7 @@ export type PhoneARControls = {
   hasPlacementHit: boolean
   placed: boolean
   placementNotice: string | null
+  handInput: PhoneARHandInput
   canvasRef: RefObject<HTMLCanvasElement | null>
   overlayRootRef: RefObject<HTMLDivElement | null>
   captureRobotFrame: (source: HTMLCanvasElement) => void
@@ -104,6 +112,37 @@ export function supportsPhoneARHitTest(session: Pick<XRSessionLike, 'requestHitT
 
 export function supportsPhoneARAnchors(hit: Pick<XRHitTestResultLike, 'createAnchor'>): boolean {
   return typeof hit.createAnchor === 'function'
+}
+
+/**
+ * The in-session touch model. Touch is the complete interaction path: every action a hand gesture can trigger is also
+ * a large button here, and Exit is always present. Floating mode has nothing to place or move, so only Exit shows.
+ */
+export function phoneARTouchActions(
+  state: { mode: PhoneARPlacementMode; placed: boolean; hasHit: boolean },
+): PhoneARTouchAction[] {
+  const exit: PhoneARTouchAction = { id: 'exit', label: 'Exit AR', disabled: false }
+  if (state.mode === 'floating') return [exit]
+  const floating: PhoneARTouchAction = { id: 'floating', label: 'Return to floating', disabled: false }
+  if (state.placed) return [{ id: 'reposition', label: 'Reposition Otto', disabled: false }, floating, exit]
+  return [{ id: 'place', label: 'Place Otto here', disabled: !state.hasHit }, floating, exit]
+}
+
+/**
+ * Hand interaction is enabled only when the session actually granted `hand-tracking` and a hand input source is
+ * present. Asking for the feature is not enough: most phone browsers ignore it.
+ */
+export function phoneARHandInput(
+  session: Pick<XRSessionLike, 'enabledFeatures' | 'inputSources'> | null,
+): PhoneARHandInput {
+  if (!session?.enabledFeatures?.has('hand-tracking') || !session.inputSources) return 'unavailable'
+  for (const source of session.inputSources) if (source?.hand) return 'available'
+  return 'unavailable'
+}
+
+/** A phone tap also raises `select` (a transient pointer); only a hand source's pinch may confirm a placement. */
+export function isHandSelectEvent(event: Event): boolean {
+  return Boolean((event as XRInputSourceEventLike).inputSource?.hand)
 }
 
 export function isValidPhoneARPose(matrix: ArrayLike<number> | null | undefined): boolean {
@@ -311,6 +350,7 @@ export function usePhoneAR(): PhoneARControls {
   const [hasPlacementHit, setHasPlacementHit] = useState(false)
   const [placed, setPlaced] = useState(false)
   const [placementNotice, setPlacementNotice] = useState<string | null>(null)
+  const [handInput, setHandInput] = useState<PhoneARHandInput>('unavailable')
   const phaseRef = useRef<PhoneARPhase>('idle')
   const placementModeRef = useRef<PhoneARPlacementMode>('floating')
   const hasPlacementHitRef = useRef(false)
@@ -472,12 +512,18 @@ export function usePhoneAR(): PhoneARControls {
     let renderer: PhoneARRenderer | null = null
     let frameId: number | null = null
     let endedListener: ((event: Event) => void) | null = null
+    let handListener: ((event: Event) => void) | null = null
+    let inputListener: ((event: Event) => void) | null = null
     let localSpace: XRReferenceSpaceLike | null = null
     let cleaned = false
 
     const cleanup = (next: 'idle' | 'error', message?: string) => {
       if (cleaned) return
       cleaned = true
+      if (session && handListener) session.removeEventListener('select', handListener)
+      if (session && inputListener) session.removeEventListener('inputsourceschange', inputListener)
+      handListener = null
+      inputListener = null
       disposePhoneARResources(session, frameId, endedListener, () => {
         renderer?.dispose()
         renderer = null
@@ -494,6 +540,7 @@ export function usePhoneAR(): PhoneARControls {
       setPlaced(false)
       setPlacementHit(false)
       setPlacementNotice(null)
+      setHandInput('unavailable')
       if (snapshotRef.current && snapshotContextRef.current) {
         snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
       }
@@ -519,7 +566,7 @@ export function usePhoneAR(): PhoneARControls {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
         requiredFeatures: ['dom-overlay'],
-        ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors'] }),
+        ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking'] }),
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
@@ -597,6 +644,17 @@ export function usePhoneAR(): PhoneARControls {
           setPlacementMode('floating')
           setPlacementNotice('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
         }
+      }
+
+      if (placementModeRef.current !== 'floating') {
+        // Hand input is a capability-gated shortcut for the same confirm action the touch button performs.
+        const active = session
+        const refreshHandInput = () => { if (!cleaned) setHandInput(phoneARHandInput(active)) }
+        inputListener = refreshHandInput
+        handListener = event => { if (isHandSelectEvent(event)) confirmPlacement() }
+        active.addEventListener('inputsourceschange', inputListener)
+        active.addEventListener('select', handListener)
+        refreshHandInput()
       }
 
       renderer = createPhoneARRenderer(gl)
@@ -686,7 +744,7 @@ export function usePhoneAR(): PhoneARControls {
       cleanup('error', message)
       if (session) void session.end().catch(() => {})
     }
-  }, [ensureSnapshot, setPlacementHit, supported, updatePhase])
+  }, [confirmPlacement, ensureSnapshot, setPlacementHit, supported, updatePhase])
 
   useEffect(() => () => {
     const session = sessionRef.current
@@ -704,7 +762,7 @@ export function usePhoneAR(): PhoneARControls {
   }, [])
 
   return {
-    supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice,
+    supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice, handInput,
     canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
   }
 }
