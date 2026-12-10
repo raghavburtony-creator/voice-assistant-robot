@@ -123,13 +123,31 @@ def test_a_late_interrupted_does_not_close_the_typed_turn_that_replaced_the_repl
     telemetry.start_turn("voice")
     telemetry.first_audio()
     typed = telemetry.start_turn("text")  # the visitor typed while Otto spoke
+    telemetry.first_audio()               # a chunk of the old reply, still on its way: not the typed turn's audio
+    assert telemetry.output_turn() is None  # nor are the old reply's actions
     telemetry.interrupted()               # the model's interrupted for the old reply
-    assert telemetry.current().turn == typed
+    assert telemetry.current().turn == typed and telemetry.output_turn() == typed
     telemetry.first_audio()
     telemetry.interrupted()               # a real barge-in on the typed turn's reply
     telemetry.unbind(token)
     ends = [(e["turn"] == typed, e["outcome"]) for e in events(caplog) if e["event"] == "turn.end"]
     assert ends == [(False, "interrupted"), (True, "interrupted")]
+
+
+def test_the_replaced_reply_s_turn_complete_does_not_close_the_new_turn(caplog):
+    caplog.set_level(logging.INFO, "otto.events")
+    _, token = telemetry.bind()
+    telemetry.start_turn("voice")
+    telemetry.first_audio()
+    typed = telemetry.start_turn("text")
+    telemetry.turn_complete()   # the old reply finished on its way, with no interrupted
+    assert telemetry.current().turn == typed
+    telemetry.first_audio()
+    telemetry.turn_complete()   # the typed turn's own reply
+    telemetry.unbind(token)
+    got = [e for e in events(caplog) if e.get("turn") == typed]
+    assert [e["event"] for e in got] == ["turn.start", "turn.first_audio", "turn.end"]
+    assert got[-1]["outcome"] == "complete"
 
 
 def test_a_new_turn_ends_one_left_open_as_abandoned(caplog):
@@ -336,6 +354,32 @@ def test_refusals_are_counted_by_reason_before_any_session(monkeypatch, caplog):
     with TestClient(app).websocket_connect("/api/v1/voice/live") as ws:
         ws.receive_json()
     assert events(caplog) == [{"event": "session.refused", "reason": "not_configured"}]
+
+
+def test_an_extension_tool_name_keeps_its_label():
+    assert telemetry.FIELDS["tool"]("ext_inventory-docs_" + "s" * 40)
+    assert not telemetry.FIELDS["tool"]("ext inventory")
+
+
+def test_a_turn_span_is_a_root_even_inside_another_span(otel):
+    spans, tracer_provider, _ = otel
+    _, token = telemetry.bind()
+    with tracer_provider.get_tracer("gcp.vertex.agent").start_as_current_span("invoke_agent"):
+        telemetry.start_turn("voice")
+    telemetry.end_turn("complete")
+    telemetry.unbind(token)
+    assert spans.get_finished_spans()[0].parent is None
+
+
+def test_the_turn_limit_opens_no_turn(monkeypatch):
+    from tests.test_voice import run_bridge
+    monkeypatch.setattr(settings, "max_turns_per_session", 1)
+    state, token = telemetry.bind()
+    bridge, _ = run_bridge({"type": "text", "text": "one"}, {"type": "text", "text": "two"})
+    telemetry.unbind(token)
+    sent_turns = [p for kind, p in bridge.out._queue if kind == "json" and p.get("type") == "turn"]
+    assert len(sent_turns) == 1  # the refused second message opened no turn
+    assert bridge.end_reason == "turn_limit" and state.turns == 1
 
 
 def test_a_client_cannot_flood_reports_past_the_session_budget():

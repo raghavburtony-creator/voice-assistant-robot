@@ -38,7 +38,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from opentelemetry import metrics, trace
+from opentelemetry import context as otel_context, metrics, trace
 
 logger = logging.getLogger("otto.events")
 SCOPE = "otto"
@@ -55,6 +55,8 @@ CLIENT_EVENTS = frozenset(e.removeprefix("client.") for e in EVENTS if e.startsw
 
 _ID = re.compile(r"[0-9a-f]{8,32}")
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
+#: Extension tools are `ext_<id>_<spec>` (extensions.py): longer, and ids may hold "-".
+_TOOL = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 _TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Z]{2})?")
 
@@ -86,7 +88,7 @@ FIELDS: dict[str, Callable[[object], bool]] = {
     "risk": _one_of("low", "medium", "high", "invalid", "none"),
     "status": _one_of("returned", "failed", "denied", "awaiting_confirmation", "cancelled"),
     # Tool and action names come from the registry / the checked action payload, but a pattern still guards them.
-    "tool": _matches(_NAME),
+    "tool": _matches(_TOOL),
     "action": _matches(_NAME),
     "request": _matches(_ID),
     "language": _matches(_LANGUAGE),
@@ -107,6 +109,8 @@ class Trace:
     turns: int = 0
     turn_started: float = 0.0
     first_audio_seen: bool = False
+    #: A new turn replaced a reply still under way: its late audio, actions, interrupted or turn_complete belong to that reply.
+    replaced_reply: bool = False
     span: Any = None
     opened: float = field(default_factory=time.monotonic)
     #: Browser reports left for this session: a client cannot flood the metrics.
@@ -259,15 +263,19 @@ def start_turn(kind: str) -> str | None:
     if state is None:
         return None
     if state.turn is not None:
-        end_turn("interrupted" if state.first_audio_seen else "abandoned")  # cut off mid-reply, or never answered
+        had_audio = state.first_audio_seen
+        end_turn("interrupted" if had_audio else "abandoned")  # cut off mid-reply, or never answered
+        # The replaced reply keeps arriving until the model's interrupted or turn_complete for it.
+        state.replaced_reply = state.replaced_reply or had_audio
     state.turn = secrets.token_hex(8)
     state.turns += 1
     state.turn_input = kind if kind in ("voice", "text") else "voice"
     state.turn_started = time.monotonic()
     state.first_audio_seen = False
     try:
+        # A root span: ADK's own span may be current in the model pump, and it is never exported (D-38).
         state.span = _tracer().start_span(
-            "otto.turn", attributes={"otto.session": state.session, "otto.turn": state.turn, "otto.input": state.turn_input},
+            "otto.turn", context=otel_context.Context(), attributes={"otto.session": state.session, "otto.turn": state.turn, "otto.input": state.turn_input},
         )
     except Exception:  # noqa: BLE001
         state.span = None
@@ -278,18 +286,40 @@ def start_turn(kind: str) -> str | None:
 def first_audio() -> None:
     """Otto's first speech chunk of the current turn went out: the latency the visitor feels."""
     state = _current.get()
-    if state is None or state.turn is None or state.first_audio_seen:
+    if state is None or state.turn is None or state.first_audio_seen or state.replaced_reply:
         return
     state.first_audio_seen = True
     event("turn.first_audio", input=state.turn_input, latency_ms=round((time.monotonic() - state.turn_started) * 1000, 1))
 
 
 def interrupted() -> None:
-    """The model reports the visitor cut Otto off. That ends the current turn only once it has played audio: an
-    `interrupted` that arrives after a typed message already opened the next turn belongs to the reply it replaced."""
+    """The model reports the visitor cut Otto off. When a new turn already replaced the reply under way (the visitor typed
+    or spoke over it), this `interrupted` belongs to that reply and only closes it out. Otherwise it ends the current turn,
+    once that turn has played audio."""
     state = _current.get()
-    if state is not None and state.turn is not None and state.first_audio_seen:
+    if state is None:
+        return
+    if state.replaced_reply:
+        state.replaced_reply = False
+    elif state.turn is not None and state.first_audio_seen:
         end_turn("interrupted")
+
+
+def turn_complete() -> None:
+    """The model finished a reply: the current turn's, or (see `interrupted`) the one a new turn replaced."""
+    state = _current.get()
+    if state is None:
+        return
+    if state.replaced_reply:
+        state.replaced_reply = False
+    else:
+        end_turn("complete")
+
+
+def output_turn() -> str | None:
+    """The turn to tag outgoing actions with: none while a replaced reply is still arriving (its actions are not this turn's)."""
+    state = _current.get()
+    return None if state is None or state.replaced_reply else state.turn
 
 
 def end_turn(outcome: str) -> None:

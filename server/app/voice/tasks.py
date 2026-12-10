@@ -37,6 +37,7 @@ Pure asyncio: no FastAPI, no ADK. The only I/O is the store it is handed (`task_
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import math
@@ -692,7 +693,8 @@ class TaskEngine:
             self._adopt(row)
         self._pump()
         if self._sweeper is None:
-            self._sweeper = asyncio.get_running_loop().create_task(self._sweep_loop(), name="task-sweeper")
+            # An empty context: the sweeper outlives the session that first started it, so it must not carry its telemetry ids.
+            self._sweeper = asyncio.get_running_loop().create_task(self._sweep_loop(), name="task-sweeper", context=contextvars.Context())
 
     def _adopt(self, row: dict) -> None:
         if row["id"] in self._records:

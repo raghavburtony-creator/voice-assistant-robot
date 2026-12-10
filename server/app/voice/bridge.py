@@ -629,9 +629,9 @@ class Bridge:
             elif kind == "context":
                 await self.update_context(event)
             elif kind == "text" and isinstance(event.get("text"), str) and event["text"].strip():
-                self._open_turn("text")
                 if not self._count_turn():
                     return
+                self._open_turn("text")
                 visitor_text = event["text"][:MAX_TEXT_CHARS]
                 await self.live.send_text(visitor_text)
             elif kind == "capture" and (event.get("source") in CAPTURE_SOURCES or event.get("source") is None):
@@ -737,12 +737,12 @@ class Bridge:
         elif isinstance(event, Transcript):
             self.out.control({"type": "transcript", "role": event.role, "text": event.text})
         elif isinstance(event, TurnComplete):
-            telemetry.end_turn("complete")
+            telemetry.turn_complete()
             self.out.control({"type": "turn_complete"})
         elif isinstance(event, Action):
             telemetry.event("action.sent", action=event.payload.get("action"))
-            trace_state = telemetry.current()
-            turn = {"turn": trace_state.turn} if trace_state is not None and trace_state.turn else {}
+            turn_id = telemetry.output_turn()
+            turn = {"turn": turn_id} if turn_id else {}
             self.out.control({"type": "action", **event.payload, **turn})
 
     async def model_to_browser(self) -> None:
@@ -780,9 +780,9 @@ class Bridge:
                 # (Gemini sends input transcription per turn, with no separate end-of-user-turn event).
                 if isinstance(item, Transcript) and item.role == "user" and not self._user_turn_open:
                     self._user_turn_open = True
-                    self._open_turn("voice")
                     if not self._count_turn():
                         return
+                    self._open_turn("voice")
                 elif isinstance(item, (TurnComplete, Interrupted)):  # an interrupted turn ends with no turn_complete
                     self._user_turn_open = False
                 self._deliver(item)
