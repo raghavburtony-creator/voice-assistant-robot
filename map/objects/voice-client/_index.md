@@ -5,6 +5,6 @@
 - [Message schema](message-schema.md) - messageSchema and toAssistantAction: every server message is checked here (D-02) (verified)
 - [Page context and budget](page-context.md) - Runtime page info, 16 KB budget, runtimeId (D-23) (verified)
 - [Speech gate and mic policy](speech-gate.md) - Turn gate, barge-in gate, noise floor (D-05); micFramePolicy, micDiagnostic (verified)
-- [useVoiceAssistant](use-voice-assistant.md) - The WebSocket, mic upload, start/page/context messages (verified)
+- [useVoiceAssistant](use-voice-assistant.md) - The WebSocket, mic upload, lifecycle messages; its parts in otto/session/ (verified)
 - [Voice panel](voice-panel.md) - Panel UI, ui.tsx, voice.css, consent.ts (verified)
 - [Wake word](wake-word.md) - Off by default (D-08); useWakeWord (verified)

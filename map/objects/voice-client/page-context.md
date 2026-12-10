@@ -3,8 +3,8 @@ type: object
 cluster: voice-client
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: web/src/otto/context.ts
 description: Runtime page info, 16 KB budget, runtimeId (D-23)
 ---
@@ -22,7 +22,7 @@ A page publishes small JSON under a key; it is forwarded to the server and read 
 - `publishContext`, `useAssistantContext`, `currentContext`, `subscribeContext`: [`web/src/otto/context.ts:38`](../../../web/src/otto/context.ts), [`web/src/otto/context.ts:75`](../../../web/src/otto/context.ts), [`web/src/otto/context.ts:62`](../../../web/src/otto/context.ts), [`web/src/otto/context.ts:66`](../../../web/src/otto/context.ts).
 - Page-scoped keys and `clearPageContext`: [`web/src/otto/context.ts:45`](../../../web/src/otto/context.ts), [`web/src/otto/context.ts:48`](../../../web/src/otto/context.ts).
 - `findDestination` checks a destination is still reported before navigating: [`web/src/otto/context.ts:53`](../../../web/src/otto/context.ts).
-- 16 KB limit and `capList`: [`web/src/otto/contextBudget.ts:8`](../../../web/src/otto/contextBudget.ts), [`web/src/otto/contextBudget.ts:32`](../../../web/src/otto/contextBudget.ts); the server's number: [`server/app/voice/bridge.py:50`](../../../server/app/voice/bridge.py).
+- 16 KB limit and `capList`: [`web/src/otto/contextBudget.ts:8`](../../../web/src/otto/contextBudget.ts), [`web/src/otto/contextBudget.ts:32`](../../../web/src/otto/contextBudget.ts); the server's number: [`server/app/voice/session/limits.py:11`](../../../server/app/voice/session/limits.py).
 - Id rule 1 to 64 chars: [`web/src/otto/runtimeId.ts:6`](../../../web/src/otto/runtimeId.ts). Its comment names `tools.py` for the server twin; the server rule is in `runtime.py` ([`server/app/voice/runtime.py:7`](../../../server/app/voice/runtime.py)).
 
 ## Connected to

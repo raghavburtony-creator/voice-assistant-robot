@@ -3,8 +3,8 @@ type: object
 cluster: memory-privacy
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/forget.py
 description: Forgetting one owner across the memory and continuity stores (D-17, D-26)
 ---
@@ -19,11 +19,11 @@ Forgetting must be whole and must not be asked for by the model. It is a plain f
 
 ## Shape
 
-- `explicit=True` is required and checked before either store is touched: [`server/app/voice/forget.py:23`](../../../server/app/voice/forget.py), [`server/app/voice/forget.py:38`](../../../server/app/voice/forget.py).
-- Memory: records and never-relearn hashes go; the metadata audit rows stay: [`server/app/voice/forget.py:48`](../../../server/app/voice/forget.py), [`server/app/voice/memory_service.py:491`](../../../server/app/voice/memory_service.py).
-- Continuity is disabled, not only deleted, so a saved task cannot silently return until a host re-enables the identity: [`server/app/voice/forget.py:56`](../../../server/app/voice/forget.py), [`server/app/voice/continuity_store.py:110`](../../../server/app/voice/continuity_store.py).
-- Not atomic: each part is tried, and a failure raises `ForgetIncomplete` naming what is not done: [`server/app/voice/forget.py:13`](../../../server/app/voice/forget.py), [`server/app/voice/forget.py:61`](../../../server/app/voice/forget.py).
-- Only caller is the Bridge's panel handler; on success the Bridge drops the owner, clears memory state and ends the live session: [`server/app/voice/bridge.py:584`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:713`](../../../server/app/voice/bridge.py).
+- `explicit=True` is required and checked before either store is touched: [`server/app/voice/forget.py:26`](../../../server/app/voice/forget.py), [`server/app/voice/forget.py:43`](../../../server/app/voice/forget.py).
+- Memory: records and never-relearn hashes go; the metadata audit rows stay: [`server/app/voice/forget.py:53`](../../../server/app/voice/forget.py), [`server/app/voice/memory_service.py:491`](../../../server/app/voice/memory_service.py).
+- Continuity is disabled, not only deleted, so a saved task cannot silently return until a host re-enables the identity: [`server/app/voice/forget.py:61`](../../../server/app/voice/forget.py), [`server/app/voice/continuity_store.py:110`](../../../server/app/voice/continuity_store.py).
+- Not atomic: each part is tried, and a failure raises `ForgetIncomplete` naming what is not done: [`server/app/voice/forget.py:16`](../../../server/app/voice/forget.py), [`server/app/voice/forget.py:71`](../../../server/app/voice/forget.py).
+- Only caller is the Bridge's panel handler; on success the Bridge drops the owner, clears memory state and ends the live session: [`server/app/voice/session/memory_panel.py:191`](../../../server/app/voice/session/memory_panel.py), [`server/app/voice/bridge.py:681`](../../../server/app/voice/bridge.py).
 
 ## Connected to
 

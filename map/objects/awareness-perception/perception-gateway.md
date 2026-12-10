@@ -3,8 +3,8 @@ type: object
 cluster: awareness-perception
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/perception.py
 description: Provider-independent latest-observation boundary; web perception.ts
 ---
@@ -21,7 +21,7 @@ Camera, screen and page context all enter the model through one gateway that che
 
 - Limits: [`server/app/voice/perception.py:19`](../../../server/app/voice/perception.py), [`server/app/voice/perception.py:20`](../../../server/app/voice/perception.py), JPEG magic [`server/app/voice/perception.py:21`](../../../server/app/voice/perception.py).
 - `ingest_frame`, `ingest_context`, `latest`, `summary`, `drop_frame_data`: [`server/app/voice/perception.py:62`](../../../server/app/voice/perception.py), [`server/app/voice/perception.py:88`](../../../server/app/voice/perception.py), [`server/app/voice/perception.py:113`](../../../server/app/voice/perception.py), [`server/app/voice/perception.py:119`](../../../server/app/voice/perception.py), [`server/app/voice/perception.py:135`](../../../server/app/voice/perception.py).
-- `Bridge.send_frame` re-checks rate, size and JPEG, forwards, then drops the bytes: [`server/app/voice/bridge.py:622`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:645`](../../../server/app/voice/bridge.py).
+- `Bridge.send_frame` re-checks rate, size and JPEG, forwards, then drops the bytes: [`server/app/voice/session/capture.py:30`](../../../server/app/voice/session/capture.py), [`server/app/voice/session/capture.py:53`](../../../server/app/voice/session/capture.py).
 - The model reads metadata only through `get_perception_context`: [`server/app/voice/tools.py:92`](../../../server/app/voice/tools.py).
 - Browser envelope and the rule that a revoked consent cannot publish: [`web/src/otto/perception.ts:17`](../../../web/src/otto/perception.ts), [`web/src/otto/perception.ts:35`](../../../web/src/otto/perception.ts).
 - Flow diagram and privacy boundary: [`docs/perception.md`](../../../docs/perception.md).

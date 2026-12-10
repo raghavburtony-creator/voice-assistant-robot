@@ -33,7 +33,7 @@ The files are split into **core** (pure rules and data: no React, no packages, n
 
 | Area | Files |
 |---|---|
-| Voice session and wire protocol | `useVoiceAssistant.ts` (the WebSocket, mic upload, the start, page and context messages), `messages.ts` (**`messageSchema` and `toAssistantAction`: every server message is checked here, D-02**), `micDiagnostic.ts` (core: `MIC_REQUEST`, and what the lab's microphone check reports), `audio.ts` (16 kHz up, 24 kHz playback clock, barge-in), `speechGate.ts` |
+| Voice session and wire protocol | `useVoiceAssistant.ts` (the hook: its state, the WebSocket, mic upload and barge-in, teardown, connect, and the lifecycle messages `ready`, `transcript`, `interrupted`, `turn_complete`, `action`, `error`, `ended`), `session/` (shell, re-exported from `useVoiceAssistant.ts`: `panelMessages.ts` `applyPanelMessage` for the panel-only server messages, `panelState.ts` reducers, `outgoing.ts` the start, page, pending-answer and task-control messages, `wording.ts` error and ending text and `describeAction`, `connection.ts` socket URL, owner cookie, lazy audio module), `messages.ts` (**`messageSchema` and `toAssistantAction`: every server message is checked here, D-02**), `micDiagnostic.ts` (core: `MIC_REQUEST`, and what the lab's microphone check reports), `audio.ts` (16 kHz up, 24 kHz playback clock, barge-in), `speechGate.ts` |
 | Panel and consent | `VoiceAssistant.tsx`, `ui.tsx`, `consent.ts`, `wakeWord.ts` / `useWakeWord.ts` (off by default, D-08), `voice.css` |
 | The robot | `Otto.tsx`, `OttoStage.tsx`, `OttoDock.tsx`, `robot/` (`OttoRobot.tsx`, `ClayScene.tsx` (eases the face, fades glyph switches, freezes animated glyphs under reduced motion), `robot.ts` (core: the 34 faces, `EYE_GLYPHS`, `MOUTH_SHAPES`, `STATUS_FACES`, `FACE_MOOD`), `gestures.ts`), `mouth.ts` (lip-sync), `movement/` (`stage.ts`, `useStage.ts`), `idle.ts` |
 | Sound | `sound.ts`, `soundCues.ts`, `useGestureSounds.ts`. Synthesised with Web Audio, no files, nothing before a gesture (D-11) |
@@ -53,9 +53,9 @@ The files are split into **core** (pure rules and data: no React, no packages, n
 
 A message type lives in four places, and all of them change in one PR:
 
-- the `route.py` docstring and `bridge.py` (server);
+- the `route.py` docstring and `bridge.py` (server; the `browser_to_model` dispatch, plus the area module in `app/voice/session/` that handles it);
 - `messageSchema` in `messages.ts`;
-- the handler in `useVoiceAssistant.ts`;
+- the handler: `applyPanelMessage` in `session/panelMessages.ts` (with its `PANEL_MESSAGE_TYPES` entry) for a message that only updates the panel, or the switch in `useVoiceAssistant.ts` for a session lifecycle message (audio, timers, the socket); a message the page sends is built in `session/outgoing.ts`;
 - `lab/fakeServer.ts`.
 
 Binary frames stay 16 kHz mono PCM16 up and 24 kHz mono PCM16 down.

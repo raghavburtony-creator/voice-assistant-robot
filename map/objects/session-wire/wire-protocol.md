@@ -3,8 +3,8 @@ type: object
 cluster: session-wire
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/route.py
 description: Every message type, both directions; docstring in route.py, checked by messages.ts
 ---
@@ -19,10 +19,10 @@ The protocol has two ends and no schema file: the docstring is the server's stat
 
 ## Shape
 
-- Client to server list: [`server/app/voice/route.py:3-11`](../../../server/app/voice/route.py).
-- Server to client list and the `ended` and `error` codes: [`server/app/voice/route.py:14-34`](../../../server/app/voice/route.py).
-- Browser check of server messages (`messageSchema`, `parseServerMessage`): [`web/src/otto/messages.ts:12`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:88`](../../../web/src/otto/messages.ts).
-- Server reads client messages in `browser_to_model`; frames over 64 KB and text over 2000 chars are cut or dropped: [`server/app/voice/bridge.py:647`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:46`](../../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:47`](../../../server/app/voice/bridge.py).
+- Client to server list: [`server/app/voice/route.py:3-19`](../../../server/app/voice/route.py).
+- Server to client list and the `ended` and `error` codes: [`server/app/voice/route.py:20-46`](../../../server/app/voice/route.py).
+- Browser check of server messages (`messageSchema`, `parseServerMessage`): [`web/src/otto/messages.ts:12`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:188`](../../../web/src/otto/messages.ts).
+- Server reads client messages in `browser_to_model`; frames over 64 KB and text over 2000 chars are cut or dropped: [`server/app/voice/bridge.py:611`](../../../server/app/voice/bridge.py), [`server/app/voice/session/limits.py:7`](../../../server/app/voice/session/limits.py), [`server/app/voice/session/limits.py:8`](../../../server/app/voice/session/limits.py).
 - The lab's fake server speaks the same protocol: [`web/src/lab/fakeServer.ts`](../../../web/src/lab/fakeServer.ts).
 
 ## Connected to
