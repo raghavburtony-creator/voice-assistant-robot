@@ -202,24 +202,50 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
     const playing = new Set<EventTarget>()
     const isMedia = (t: EventTarget | null): t is HTMLMediaElement => typeof HTMLMediaElement !== 'undefined' && t instanceof HTMLMediaElement
     const audible = (m: HTMLMediaElement) => isAudiblePlayback({ paused: m.paused || m.ended, muted: m.muted, volume: m.volume, hasSrcObject: m.srcObject != null })
+    // An element removed from the page is paused by the browser, but its `pause` never reaches the document, so entries are
+    // also pruned here: detached or no longer audible ones go, and a slow sweep runs while anything is thought to be playing.
+    let sweep = 0
+    const refresh = () => {
+      for (const t of [...playing]) if (!isMedia(t) || !t.isConnected || !audible(t)) playing.delete(t)
+      setMediaPlaying(playing.size > 0)
+      if (playing.size > 0 && !sweep) sweep = window.setInterval(refresh, 2000)
+      else if (playing.size === 0 && sweep) { window.clearInterval(sweep); sweep = 0 }
+    }
     const update = (e: Event) => {
       if (!isMedia(e.target)) return
       if (audible(e.target)) playing.add(e.target); else playing.delete(e.target)
-      setMediaPlaying(playing.size > 0)
+      refresh()
     }
     const stops = ['play', 'playing', 'pause', 'ended', 'emptied', 'error', 'volumechange'] as const
     for (const t of stops) document.addEventListener(t, update, true)
     return () => {
       for (const t of stops) document.removeEventListener(t, update, true)
+      if (sweep) window.clearInterval(sweep)
+      playing.clear()
       setMediaPlaying(false)
     }
   }, [settings.enabled])
 
-  // A low battery: a moment of the lowBattery face, through the usual reaction path.
+  // A low battery: a moment of the lowBattery face, through the usual reaction path. If he is asleep or nobody is looking when
+  // it happens the reaction would be dropped (and the watcher only reports once), so the report is held and said when he is
+  // awake and the visitor is back. A recovery drops it.
+  const lowPending = useRef(false)
+  const flushLow = useCallback(() => {
+    if (!lowPending.current) return
+    const s = state()
+    if (!s.user.present || s.self.asleep) return
+    lowPending.current = false
+    handle({ type: 'express', importance: 'minor', topic: 'battery', message: 'Your battery is low', data: { expression: 'lowBattery', faceMs: 5000 } })
+  }, [handle, state])
   useEffect(() => {
     if (!settings.enabled) return
-    return watchLowBattery(() => handle({ type: 'express', importance: 'minor', topic: 'battery', message: 'Your battery is low', data: { expression: 'lowBattery', faceMs: 5000 } }))
-  }, [settings.enabled, handle])
+    const stop = watchLowBattery(() => { lowPending.current = true; flushLow() }, undefined, () => { lowPending.current = false })
+    const onVisible = () => { if (document.visibilityState === 'visible') flushLow() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { stop(); document.removeEventListener('visibilitychange', onVisible); lowPending.current = false }
+  }, [settings.enabled, flushLow])
+  const awakeNow = idle.state !== 'asleep'
+  useEffect(() => { if (awakeNow) flushLow() }, [awakeNow, flushLow])
 
   // A long quiet while awake (he has looked around and nobody has come back), before he falls asleep: bored.
   const idleState = idle.state

@@ -1164,9 +1164,9 @@ function buildProgram(gl: WebGL2RenderingContext, faces: boolean): ClayProgram |
     return { prog, uni }
 }
 
-/** Otto: whether the host's face needs the faces variant (any glyph, resting mouth or effect). */
+/** Otto: whether the host's face needs the faces variant (any glyph, resting mouth or effect, or a fade still running, so a plain face's pills fade with the glyph change). */
 function wantsFaces(ctl: ClayControl | null | undefined): boolean {
-    return !!ctl && (ctl.glyphL > 0 || ctl.glyphR > 0 || ctl.mouthShape > 0 || ctl.blush > 0 || ctl.sweat > 0 || ctl.tear > 0)
+    return !!ctl && (ctl.glyphL > 0 || ctl.glyphR > 0 || ctl.mouthShape > 0 || ctl.blush > 0 || ctl.sweat > 0 || ctl.tear > 0 || ctl.glyphFade < 1 || (ctl.mouthFade ?? 1) < 1)
 }
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
