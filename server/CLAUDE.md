@@ -18,12 +18,13 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | `main.py` | The FastAPI app, CORS middleware, `/api/v1/health`, mounting the voice router |
 | `config.py` | `settings`: the key (a `SecretStr`), `CORS_ORIGINS` (no wildcard, D-09), `max_session_seconds` / `max_sessions` (D-04), extensions, continuity, owner cookie (`OWNER_COOKIE_SECRET`, D-34) |
 | `voice/route.py` | The `/api/v1/voice/live` WebSocket. Its **docstring is the wire protocol** (both directions). Origin check, the busy check, the start timeout, `_active`, `_scrub` |
-| `voice/bridge.py` | `connect_adk` (the ADK `Runner.run_live` session, pinned compression/resumption config and agent) and `Bridge`: browser, model, outbox and output pumps; visitor-approved ID-only task/decision handoff seeding and save path; `close()` |
+| `voice/bridge.py` | The one entry point (D-22): the process-wide stores and hooks, `connect_adk` (the ADK `Runner.run_live` session, pinned compression/resumption config and agent) and `Bridge`: all per-session state, the `browser_to_model` dispatch, the model, outbox and output pumps, `avatar`, `_deliver`, `_start_task` (only the bridge reaches worker kinds), `close()`, and thin methods that delegate to `voice/session/` with the stores it owns |
+| `voice/session/` | The bridge's behaviour split by area, as functions over a `SessionHost` (`ports.py`): `limits.py` (size and rate caps, `context_bytes`, `task_specs`; re-exported from `bridge.py`), `page_context.py` (`set_page`, `update_context`), `capture.py` (`set_capture`, `send_frame`), `continuity_flow.py` (persist, resume, withdraw), `memory_panel.py` (memory consent, panel state, switch, forget), `inbox.py` (pending items, `answer_approval`, approval requests, outbox ack and delivery), `handoff_flow.py` (options, save, seed), `background.py` (task events and endings to the model, result cards, cancel/pause/resume, the durable-work switch). Only the bridge imports it; an area builds no store and imports no bridge, route, tools, worker or SDK (`test_architecture.py`) |
 | `voice/events.py`, `output.py` | Typed model events, and the one ordered writer to the browser (`interrupted` drops queued speech) |
 | `voice/tools.py` | Otto's checked tools and `TOOL_FUNCTIONS`. Every argument is checked against a `Literal` or an allow-list (D-02). The `PageId` and `Command` literals live here |
 | `voice/tool_registry.py` | Tool metadata, the policy gate, schemas, validation, the result envelope |
 | `voice/policy.py` | Risk, permission decisions, consent receipts, the bounded session audit (D-22); a high-risk tool asks `approvals` |
-| `voice/approvals.py` | `ApprovalCenter`: one row per request, bound to an argument hash, allow-once, 120 s; the durable policy audit (D-35). Only `Bridge` calls `decide` |
+| `voice/approvals.py` | `ApprovalCenter`: one row per request, bound to an argument hash, allow-once, 120 s; the durable policy audit (D-35). Only the bridge calls `decide` (`session/inbox.py` `answer_approval` for the visitor's answer, and the task-approval hook in `bridge.py`) |
 | `voice/sink.py` | Checked actions waiting for one browser session, kept out of the serialisable ADK state |
 | `voice/app_config.py` | **Edit per project:** pages, commands, languages, `system_instruction`. Must match `web/src/otto.config.ts` (D-03) |
 | `voice/runtime.py`, `context.py` | Checks for runtime page ids and labels, and page-scoped context rules (D-23) |
@@ -52,7 +53,7 @@ When you change this flow, keep every rule in "Session caps" and "Async in the s
 ## Recipes
 
 - **Add a tool:** follow README "Adding a tool". Implement and check it in `tools.py`, register it in `tool_registry.py`, add its policy in `policy.py`, mention it in `system_instruction` in `app_config.py`, add its action to `messageSchema` in `web/src/otto/messages.ts` and to `fakeServer.ts`, and test it in `tests/test_voice.py`.
-- **Add a message type:** update the `route.py` docstring and `bridge.py`, then the web end in the same PR (see web/CLAUDE.md).
+- **Add a message type:** update the `route.py` docstring and `bridge.py` (the `browser_to_model` dispatch, plus a thin `Bridge` method if needed), put its behaviour in the matching area module in `voice/session/`, then the web end in the same PR (see web/CLAUDE.md).
 - **Add a page or command:** change `app_config.py`, the literals in `tools.py` and `web/src/otto.config.ts` together. `test_voice.py` checks they match.
 
 ## Tests (`tests/`)
@@ -61,7 +62,7 @@ When you change this flow, keep every rule in "Session caps" and "Async in the s
 |---|---|
 | `test_voice.py` | The route end to end with a fake Gemini session, the tools, and config parity with the web app |
 | `test_voice_split.py` | Typed events, the one output writer, interruption |
-| `test_architecture.py`, `test_integration_chain.py`, `test_orchestration_contract.py` | The D-22 authority chain: dependency direction, tool → policy → host receipt → model |
+| `test_architecture.py`, `test_integration_chain.py`, `test_orchestration_contract.py` | The D-22 authority chain: dependency direction (including `voice/session/`: only the bridge imports it), tool → policy → host receipt → model |
 | `test_tool_registry.py`, `test_adk_state.py` | Registry envelopes; tools working on ADK's `State` |
 | `test_approvals.py` | Approval expiry, argument binding, allow-once, restart, audit retention, and that only the browser's answer approves |
 | `test_durable_tasks.py`, `test_outbox.py`, `test_handoff.py`, `test_context_steward.py` | Restart recovery, pause and resume, inputs, retention, consent, outbox delivery, handoff consumption/expiry and context thresholds |

@@ -102,10 +102,12 @@ browser (web/)                                 server (server/)                 
 server/          FastAPI + Google ADK: the Gemini Live session, the key, Otto's tools   (detail: server/CLAUDE.md)
   app/config.py        settings: key, CORS, session caps
   app/voice/           route (WebSocket), bridge (browser <-> ADK), tools, sink, app_config
+    session/           the bridge's behaviour by area (page context, capture, memory panel, inbox, handoff, tasks); only bridge.py imports it
   tests/               pytest: protocol, tools, config parity, docs
 web/             React 19 + TypeScript + Vite                                         (detail: web/CLAUDE.md)
   src/otto.config.ts   this app's pages, commands and Otto overrides
   src/otto/            the kit: voice panel and hook, audio, mouth, sound, idle, consent, wake word
+    session/           the hook's parts: panel-only server messages, panel reducers, outgoing messages, wording, connection
     robot/             scene, wrapper, faces, gestures
     movement/          the stage Otto walks on
     awareness/         app events -> reactions
@@ -217,8 +219,8 @@ Report only high-signal problems: bugs, security holes, broken contracts. For ea
 ### Contracts and data integrity (blocker)
 
 - **The wire protocol has two ends.** A message type or field added or renamed on one end needs the matching change on the other, in the same PR:
-  - server: the `route.py` docstring, `bridge.py`;
-  - browser: `messageSchema` in `web/src/otto/messages.ts`, `useVoiceAssistant.ts`;
+  - server: the `route.py` docstring, `bridge.py` (and the area module in `server/app/voice/session/` that handles it);
+  - browser: `messageSchema` in `web/src/otto/messages.ts`, `useVoiceAssistant.ts` (lifecycle messages) or `web/src/otto/session/panelMessages.ts` (panel-only messages);
   - the lab's fake server: `web/src/lab/fakeServer.ts`.
 
   Binary frames must stay 16 kHz mono PCM16 up and 24 kHz mono PCM16 down.

@@ -3,8 +3,8 @@ type: object
 cluster: tools-policy
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/extensions.py
 description: Opt-in read-only skills, plugins and MCP adapters
 ---
@@ -22,9 +22,9 @@ Extensions add capability without adding a second authority: nothing is on by de
 - Entry-point group and limits (8 extensions, 24 tools): [`server/app/voice/extensions.py:28`](../../../server/app/voice/extensions.py), [`server/app/voice/extensions.py:29`](../../../server/app/voice/extensions.py), [`server/app/voice/extensions.py:31`](../../../server/app/voice/extensions.py).
 - `ExtensionManager`: [`server/app/voice/extensions.py:462`](../../../server/app/voice/extensions.py); MCP adapter: [`server/app/voice/extensions.py:390`](../../../server/app/voice/extensions.py).
 - `SKILL.md` files are read from `server/skills/<id>/` as bounded text, never executed: [`server/app/voice/extensions.py:506`](../../../server/app/voice/extensions.py).
-- Enabled by `OTTO_ENABLED_EXTENSIONS` and `OTTO_MCP_SERVERS`: [`server/app/config.py:65`](../../../server/app/config.py).
-- Only the bridge starts the manager: [`server/app/voice/bridge.py:194`](../../../server/app/voice/bridge.py).
-- Write extensions are denied by policy: [`server/app/voice/policy.py:81`](../../../server/app/voice/policy.py).
+- Enabled by `OTTO_ENABLED_EXTENSIONS` and `OTTO_MCP_SERVERS`: [`server/app/config.py:73`](../../../server/app/config.py).
+- Only the bridge starts the manager: [`server/app/voice/bridge.py:303`](../../../server/app/voice/bridge.py).
+- Write extensions are denied by policy: [`server/app/voice/policy.py:85`](../../../server/app/voice/policy.py).
 
 ## Connected to
 

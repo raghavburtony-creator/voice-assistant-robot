@@ -3,15 +3,15 @@ type: object
 cluster: voice-client
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: web/src/otto/useVoiceAssistant.ts
-description: The WebSocket, mic upload, start/page/context messages
+description: The WebSocket, mic upload, lifecycle messages; its parts in otto/session/
 ---
 
 # useVoiceAssistant
 
-`useVoiceAssistant`: the hook that owns the WebSocket, the mic upload and the `start`, `page` and `context` messages, and turns server messages into UI state and checked actions.
+`useVoiceAssistant`: the hook that owns the WebSocket, the mic upload and the `start`, `page` and `context` messages, and turns server messages into UI state and checked actions. It handles the lifecycle messages itself (`ready`, `transcript`, `interrupted`, `turn_complete`, `action`, `error`, `ended`); its parts live in `web/src/otto/session/` (shell files, re-exported from `useVoiceAssistant.ts`): the panel-only messages, panel reducers, outgoing messages, wording and connection.
 
 ## Why this shape
 
@@ -19,13 +19,14 @@ One owner for the live session. Every server frame goes through `parseServerMess
 
 ## Shape
 
-- `startMessage` and `pageMessage` build the first messages: [`web/src/otto/useVoiceAssistant.ts:155`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:158`](../../../web/src/otto/useVoiceAssistant.ts); socket path: [`web/src/otto/useVoiceAssistant.ts:145`](../../../web/src/otto/useVoiceAssistant.ts).
-- Hook entry and options (`createSocket`, `onAction`, `onAvatar`, `onEnvironmental`): [`web/src/otto/useVoiceAssistant.ts:193`](../../../web/src/otto/useVoiceAssistant.ts).
-- Server frames: binary is speech, text is parsed: [`web/src/otto/useVoiceAssistant.ts:548`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:555`](../../../web/src/otto/useVoiceAssistant.ts).
-- Actions are checked against live registries: [`web/src/otto/useVoiceAssistant.ts:634`](../../../web/src/otto/useVoiceAssistant.ts).
-- Context from pages is forwarded, debounced 400 ms: [`web/src/otto/useVoiceAssistant.ts:143`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:307`](../../../web/src/otto/useVoiceAssistant.ts).
-- Client messages sent (`text`, `memory_consent`, `memory_settings`, `memory_list`, `memory_forget`, `capture`, `continuity_clear`, `cancel_task`, `frame`): [`web/src/otto/useVoiceAssistant.ts:789`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:802`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:810`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:819`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:827`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:836`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:847`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:854`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:861`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:871`](../../../web/src/otto/useVoiceAssistant.ts). The memory ones belong to the [Memory panel](../memory-privacy/memory-panel.md).
-- Error codes `not_configured` and `bad_start` are not retried: [`web/src/otto/useVoiceAssistant.ts:118`](../../../web/src/otto/useVoiceAssistant.ts).
+- `startMessage` and `pageMessage` build the first messages: [`web/src/otto/session/outgoing.ts:18`](../../../web/src/otto/session/outgoing.ts), [`web/src/otto/session/outgoing.ts:21`](../../../web/src/otto/session/outgoing.ts); socket path: [`web/src/otto/session/connection.ts:5`](../../../web/src/otto/session/connection.ts).
+- Hook entry and options (`createSocket`, `onAction`, `onAvatar`, `onEnvironmental`): [`web/src/otto/useVoiceAssistant.ts:89`](../../../web/src/otto/useVoiceAssistant.ts).
+- Server frames: binary is speech, text is parsed: [`web/src/otto/useVoiceAssistant.ts:461`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:468`](../../../web/src/otto/useVoiceAssistant.ts).
+- Panel-only server messages (avatar, environmental, memory, work, handoff, tasks, pending items, approvals, outbox) go to `applyPanelMessage`: [`web/src/otto/useVoiceAssistant.ts:471`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/session/panelMessages.ts:19`](../../../web/src/otto/session/panelMessages.ts), [`web/src/otto/session/panelMessages.ts:63`](../../../web/src/otto/session/panelMessages.ts).
+- Actions are checked against live registries: [`web/src/otto/useVoiceAssistant.ts:511`](../../../web/src/otto/useVoiceAssistant.ts).
+- Context from pages is forwarded, debounced 400 ms: [`web/src/otto/useVoiceAssistant.ts:78`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:212`](../../../web/src/otto/useVoiceAssistant.ts).
+- Client messages sent (`text`, `memory_consent`, `memory_settings`, `memory_list`, `memory_forget`, `capture`, `continuity_clear`, `cancel_task`, `frame`): [`web/src/otto/useVoiceAssistant.ts:668`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:681`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:689`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:698`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:706`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:715`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:726`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:733`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:740`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:800`](../../../web/src/otto/useVoiceAssistant.ts). The memory ones belong to the [Memory panel](../memory-privacy/memory-panel.md).
+- Error codes `not_configured` and `bad_start` are not retried: [`web/src/otto/session/wording.ts:54`](../../../web/src/otto/session/wording.ts).
 
 ## Connected to
 
@@ -49,5 +50,6 @@ One owner for the live session. Every server frame goes through `parseServerMess
 
 ## See
 
-- Source: [`web/src/otto/useVoiceAssistant.ts`](../../../web/src/otto/useVoiceAssistant.ts)
+- Source: [`web/src/otto/useVoiceAssistant.ts`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/session/`](../../../web/src/otto/session/panelMessages.ts)
+- [`web/src/otto/session/panelMessages.test.ts`](../../../web/src/otto/session/panelMessages.test.ts)
 - [`web/src/otto/useVoiceAssistant.test.ts`](../../../web/src/otto/useVoiceAssistant.test.ts)

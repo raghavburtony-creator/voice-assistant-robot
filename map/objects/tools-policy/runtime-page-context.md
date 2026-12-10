@@ -3,8 +3,8 @@ type: object
 cluster: tools-policy
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: server/app/voice/runtime.py
 description: Runtime page ids, labels and page-scoped context rules (D-23)
 ---
@@ -22,7 +22,7 @@ A host page can report ids the server has never seen. Checking id shape and clip
 - Id rule, 1 to 64 chars; kept in sync with the web `runtimeId.ts`: [`server/app/voice/runtime.py:7`](../../../server/app/voice/runtime.py), [`server/app/voice/runtime.py:12`](../../../server/app/voice/runtime.py).
 - `runtime_title` strips control characters and clips to 80: [`server/app/voice/runtime.py:16`](../../../server/app/voice/runtime.py).
 - Page-scoped keys and `clear_page_context`: [`server/app/voice/context.py:4`](../../../server/app/voice/context.py), [`server/app/voice/context.py:7`](../../../server/app/voice/context.py).
-- Used on `start` and on a `page` message: [`server/app/voice/route.py:212`](../../../server/app/voice/route.py), [`server/app/voice/bridge.py:268`](../../../server/app/voice/bridge.py).
+- Used on `start` and on a `page` message: [`server/app/voice/route.py:279`](../../../server/app/voice/route.py), [`server/app/voice/session/page_context.py:17`](../../../server/app/voice/session/page_context.py).
 
 ## Connected to
 

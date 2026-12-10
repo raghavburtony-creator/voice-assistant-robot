@@ -43,7 +43,7 @@ This is direct visitor input to one host callback for a host-owned id, not a mod
 | Core/shell dependency direction | `web/src/otto/` | D-13; `layers.test.ts` |
 | Public package surfaces | `web/package.json`, `web/src/otto/element/`, `react/`, `gemini/` | D-12, D-15; build:lib and dist check |
 | Robot, gestures and motion | `web/src/otto/robot/`, `movement/`, `mouth.ts`, `sound.ts` | D-06, D-07, D-10, D-11, D-12 |
-| Voice panel and messages | `web/src/otto/VoiceAssistant.tsx`, `messages.ts`, `useVoiceAssistant.ts` | D-02, D-18, D-23; web tests and A5 |
+| Voice panel and messages | `web/src/otto/VoiceAssistant.tsx`, `messages.ts`, `useVoiceAssistant.ts`, `session/` (panel-only messages, panel reducers, outgoing messages, wording, connection; shell) | D-02, D-18, D-23; web tests and A5 |
 | Hand control | `web/src/otto/gesture-control/` | D-31; web tests |
 
 Related implementation map: `map/objects/voice-client/`, `robot-presence/`, `packages-host/` and `awareness-perception/`.

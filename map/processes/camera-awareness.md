@@ -1,8 +1,8 @@
 ---
 type: process
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 description: Camera frame to checked proposal to a minor attention event (D-21, D-30)
 consumes: [../objects/awareness-perception/perception-gateway.md, ../objects/awareness-perception/environmental-awareness.md]
 produces: [../objects/awareness-perception/awareness-events.md]
@@ -22,22 +22,22 @@ A frame is a bystander's image, so consent is checked on both ends and only meta
 
 ## Steps
 
-1. The visitor starts a camera share. The hook numbers the share (a generation) and tells the server: [`web/src/otto/useScreenShare.ts:172`](../../web/src/otto/useScreenShare.ts), [`web/src/otto/useVoiceAssistant.ts:844`](../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:847`](../../web/src/otto/useVoiceAssistant.ts).
-2. The Bridge accepts only a newer generation, records the source and grants perception consent to that source alone: [`server/app/voice/bridge.py:673`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:680`](../../server/app/voice/bridge.py).
-3. The browser sends a JPEG about once a second: [`web/src/otto/useScreenShare.ts:161`](../../web/src/otto/useScreenShare.ts), [`web/src/otto/useVoiceAssistant.ts:871`](../../web/src/otto/useVoiceAssistant.ts).
-4. `send_frame` re-checks a share is on, the gap, base64, size and JPEG magic, then the gateway checks consent and rate: [`server/app/voice/bridge.py:622`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:626`](../../server/app/voice/bridge.py), [`server/app/voice/perception.py:62`](../../server/app/voice/perception.py).
-5. The frame goes to the model, and only its metadata stays: [`server/app/voice/bridge.py:643`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:645`](../../server/app/voice/bridge.py).
+1. The visitor starts a camera share. The hook numbers the share (a generation) and tells the server: [`web/src/otto/useScreenShare.ts:172`](../../web/src/otto/useScreenShare.ts), [`web/src/otto/useVoiceAssistant.ts:723`](../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:726`](../../web/src/otto/useVoiceAssistant.ts).
+2. The Bridge accepts only a newer generation, records the source and grants perception consent to that source alone: [`server/app/voice/session/capture.py:18`](../../server/app/voice/session/capture.py), [`server/app/voice/session/capture.py:25`](../../server/app/voice/session/capture.py).
+3. The browser sends a JPEG about once a second: [`web/src/otto/useScreenShare.ts:161`](../../web/src/otto/useScreenShare.ts), [`web/src/otto/useVoiceAssistant.ts:800`](../../web/src/otto/useVoiceAssistant.ts).
+4. `send_frame` re-checks a share is on, the gap, base64, size and JPEG magic, then the gateway checks consent and rate: [`server/app/voice/session/capture.py:30`](../../server/app/voice/session/capture.py), [`server/app/voice/session/capture.py:34`](../../server/app/voice/session/capture.py), [`server/app/voice/perception.py:62`](../../server/app/voice/perception.py).
+5. The frame goes to the model, and only its metadata stays: [`server/app/voice/session/capture.py:51`](../../server/app/voice/session/capture.py), [`server/app/voice/session/capture.py:53`](../../server/app/voice/session/capture.py).
 6. The model may call `notice_environmental_observation` with a topic, a short message and a confidence: [`server/app/voice/tools.py:347`](../../server/app/voice/tools.py).
 7. `accept_environmental_proposal` needs: a known topic and confidence `sufficient`; a camera (not screen) share; a granted camera frame at most 5 seconds old; 15 seconds since the last proposal; and no repeat of the same topic within 60 seconds. The message is cleaned, link-free and at most 120 characters: [`server/app/voice/environmental.py:57`](../../server/app/voice/environmental.py), [`server/app/voice/environmental.py:72`](../../server/app/voice/environmental.py), [`server/app/voice/environmental.py:87`](../../server/app/voice/environmental.py), [`server/app/voice/environmental.py:18`](../../server/app/voice/environmental.py), [`server/app/voice/environmental.py:19`](../../server/app/voice/environmental.py), [`server/app/voice/environmental.py:20`](../../server/app/voice/environmental.py).
 8. It is queued on the sink with the share's generation: [`server/app/voice/tools.py:368`](../../server/app/voice/tools.py).
-9. The Bridge sends an `environmental` message only if the camera share and generation still match: [`server/app/voice/bridge.py:897`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:901`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:904`](../../server/app/voice/bridge.py).
-10. The browser accepts it only for the current camera share and generation and turns it into `{ type: 'attention', importance: 'minor', topic, message }`: [`web/src/otto/useVoiceAssistant.ts:601`](../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/awareness/environmental.ts:25`](../../web/src/otto/awareness/environmental.ts), [`web/src/otto/awareness/environmental.ts:33`](../../web/src/otto/awareness/environmental.ts).
-11. `Otto` hands it to the awareness bus, where Otto's own judgement decides whether and how much to react: [`web/src/otto/Otto.tsx:128`](../../web/src/otto/Otto.tsx), [`web/src/otto/awareness/events.ts:90`](../../web/src/otto/awareness/events.ts).
+9. The Bridge sends an `environmental` message only if the camera share and generation still match: [`server/app/voice/bridge.py:749`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:753`](../../server/app/voice/bridge.py), [`server/app/voice/bridge.py:756`](../../server/app/voice/bridge.py).
+10. The browser accepts it only for the current camera share and generation and turns it into `{ type: 'attention', importance: 'minor', topic, message }`: [`web/src/otto/session/panelMessages.ts:76`](../../web/src/otto/session/panelMessages.ts), [`web/src/otto/awareness/environmental.ts:25`](../../web/src/otto/awareness/environmental.ts), [`web/src/otto/awareness/environmental.ts:33`](../../web/src/otto/awareness/environmental.ts).
+11. `Otto` hands it to the awareness bus, where Otto's own judgement decides whether and how much to react: [`web/src/otto/Otto.tsx:134`](../../web/src/otto/Otto.tsx), [`web/src/otto/awareness/events.ts:90`](../../web/src/otto/awareness/events.ts).
 
 ## Stops
 
 - Any failed check returns `accepted: False` to the model, or silently drops the message, and nothing reaches Otto: [`server/app/voice/tools.py:366`](../../server/app/voice/tools.py).
-- Stopping the share (generation advances) makes a late proposal stale on both ends: [`server/app/voice/bridge.py:681`](../../server/app/voice/bridge.py), [`web/src/otto/awareness/environmental.ts:31`](../../web/src/otto/awareness/environmental.ts).
+- Stopping the share (generation advances) makes a late proposal stale on both ends: [`server/app/voice/session/capture.py:26`](../../server/app/voice/session/capture.py), [`web/src/otto/awareness/environmental.ts:31`](../../web/src/otto/awareness/environmental.ts).
 
 ## If you change this
 

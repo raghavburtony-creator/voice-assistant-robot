@@ -3,8 +3,8 @@ type: object
 cluster: memory-privacy
 universe: live
 status: verified
-verified: 2026-12-08
-commit: 8bb3488
+verified: 2026-12-10
+commit: eb39f98
 entity: web/src/otto/VoiceAssistant.tsx
 description: Web memory panel: proposal cards, the Use-memory switch, the list and Forget; state in useVoiceAssistant
 ---
@@ -19,13 +19,13 @@ Memory is off until the visitor turns it on, and every change is the visitor's o
 
 ## Shape
 
-- Proposal card: title, Save or Not now, and status text per state; the copy for add, update and forget lives in `messages.ts` so a forget never reads as a save: [`web/src/otto/VoiceAssistant.tsx:63`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:49`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/messages.ts:67`](../../../web/src/otto/messages.ts).
-- Memory section: the "Use memory" switch (disabled when no owner), Refresh, per-record Forget, and Forget all behind a confirm step: [`web/src/otto/VoiceAssistant.tsx:273`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:277`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:300`](../../../web/src/otto/VoiceAssistant.tsx).
-- It says memory is unavailable when the browser has no owner, and that memory is cleared after a successful Forget all: [`web/src/otto/VoiceAssistant.tsx:287`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:285`](../../../web/src/otto/VoiceAssistant.tsx).
-- Hook state `memoryProposals`, `memoryAvailable`, `memoryEnabled`, `memoryItems`, `memoryManageResult`, reset on teardown: [`web/src/otto/useVoiceAssistant.ts:203`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:400`](../../../web/src/otto/useVoiceAssistant.ts).
-- Incoming `memory_proposal`, `memory_result`, `memory_state`, `memory_items`, `memory_manage_result`; after a successful Forget all the hook asks the server to clear the owner cookie: [`web/src/otto/useVoiceAssistant.ts:608`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:625`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:629`](../../../web/src/otto/useVoiceAssistant.ts).
-- Outgoing `memory_consent`, `memory_settings`, `memory_list` and `memory_forget` (a record id, or `all`): [`web/src/otto/useVoiceAssistant.ts:802`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:810`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:565`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:827`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:836`](../../../web/src/otto/useVoiceAssistant.ts).
-- The server messages are checked by zod before use: [`web/src/otto/messages.ts:21`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:38`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:50`](../../../web/src/otto/messages.ts).
+- Proposal card: title, Save or Not now, and status text per state; the copy for add, update and forget lives in `messages.ts` so a forget never reads as a save: [`web/src/otto/VoiceAssistant.tsx:104`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:90`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/messages.ts:167`](../../../web/src/otto/messages.ts).
+- Memory section: the "Use memory" switch (disabled when no owner), Refresh, per-record Forget, and Forget all behind a confirm step: [`web/src/otto/VoiceAssistant.tsx:449`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:453`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:476`](../../../web/src/otto/VoiceAssistant.tsx).
+- It says memory is unavailable when the browser has no owner, and that memory is cleared after a successful Forget all: [`web/src/otto/VoiceAssistant.tsx:463`](../../../web/src/otto/VoiceAssistant.tsx), [`web/src/otto/VoiceAssistant.tsx:461`](../../../web/src/otto/VoiceAssistant.tsx).
+- Hook state `memoryProposals`, `memoryAvailable`, `memoryEnabled`, `memoryItems`, `memoryManageResult`, reset on teardown: [`web/src/otto/useVoiceAssistant.ts:99`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:308`](../../../web/src/otto/useVoiceAssistant.ts).
+- Incoming `memory_proposal`, `memory_result`, `memory_state`, `memory_items`, `memory_manage_result`; after a successful Forget all the hook asks the server to clear the owner cookie: [`web/src/otto/session/panelMessages.ts:83`](../../../web/src/otto/session/panelMessages.ts), [`web/src/otto/session/panelMessages.ts:100`](../../../web/src/otto/session/panelMessages.ts), [`web/src/otto/session/connection.ts:31`](../../../web/src/otto/session/connection.ts).
+- Outgoing `memory_consent`, `memory_settings`, `memory_list` and `memory_forget` (a record id, or `all`): [`web/src/otto/useVoiceAssistant.ts:681`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:689`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:485`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:706`](../../../web/src/otto/useVoiceAssistant.ts), [`web/src/otto/useVoiceAssistant.ts:715`](../../../web/src/otto/useVoiceAssistant.ts).
+- The server messages are checked by zod before use: [`web/src/otto/messages.ts:21`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:81`](../../../web/src/otto/messages.ts), [`web/src/otto/messages.ts:93`](../../../web/src/otto/messages.ts).
 
 ## Connected to
 
