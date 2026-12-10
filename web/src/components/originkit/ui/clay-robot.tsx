@@ -281,6 +281,13 @@ export interface ClayControl {
     tear: number
     /** Otto: the resting mouth id when not speaking (MOUTH_SHAPES in otto/robot/robot.ts, 0 = none). */
     mouthShape: number
+    /** Otto: 0..1, how much of the resting mouth shows (the host fades it out, swaps the shape, fades it back in). */
+    mouthFade?: number
+    /**
+     * Otto: the effect clock (seconds) for animated glyphs and tears: spiral spin, battery blink, scramble flicker,
+     * loading dots, falling tears. The host stops it under reduced motion, which freezes them.
+     */
+    fxTime?: number
     /** Eye glow, or null for the `advanced.eyeGlow` prop; eye colour (sRGB 0..1), or null for `colors.eyes`. */
     glow: number | null
     eyeColor: [number, number, number] | null
@@ -429,6 +436,12 @@ uniform float uMouthOn;
 uniform float uClear;
 // Otto: eye shape per face -- tilt (rad, mirrored: + drops the outer corners), height of the left and right eye.
 uniform vec3 uEyeShape;
+// Otto: eye glyph id of the left and right eye (EYE_GLYPHS in otto/robot/robot.ts) and how much of the eyes shows.
+uniform vec3 uGlyph;
+// Otto: resting mouth id (MOUTH_SHAPES in otto/robot/robot.ts) and how much of it shows.
+uniform vec2 uRest;
+// Otto: blush, sweat and tear amounts (0..1) and the effect clock (s), which stops under reduced motion.
+uniform vec4 uFx;
 
 out vec4 fragColor;
 
@@ -671,13 +684,149 @@ float skyVis(vec3 p, vec3 n) {
     return 1.0 - uAO * 0.5 * occ / 3.0;
 }
 
+// Otto: 2-D shapes for the eye glyphs, the resting mouths and the screen effects (head units, screen space).
+float sdSeg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+float glyphHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// Otto: iq's heart, tip at the origin, about 1.1 tall.
+float sdHeart(vec2 p) {
+    p.x = abs(p.x);
+    if (p.y + p.x > 1.0) return length(p - vec2(0.25, 0.75)) - 0.35355;
+    vec2 a = p - vec2(0.0, 1.0), b = p - 0.5 * max(p.x + p.y, 0.0);
+    return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+// Otto: iq's five-point star, outer radius r, inner ratio rf.
+float sdStar5(vec2 p, float r, float rf) {
+    const vec2 k1 = vec2(0.809016994375, -0.587785252292);
+    const vec2 k2 = vec2(-k1.x, k1.y);
+    p.x = abs(p.x);
+    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+    p.x = abs(p.x);
+    p.y -= r;
+    vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+    float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+    return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+// Otto: a drop: round bottom r1 at the origin, point r2 at height h.
+float sdDrop(vec2 p, float r1, float r2, float h) {
+    p.x = abs(p.x);
+    float b = (r1 - r2) / h;
+    float a = sqrt(1.0 - b * b);
+    float k = dot(p, vec2(-b, a));
+    if (k < 0.0) return length(p) - r1;
+    if (k > a * h) return length(p - vec2(0.0, h)) - r2;
+    return dot(p, vec2(a, b)) - r1;
+}
+// Otto: a battery outline (half size b) with its nub on the viewer's right, n cell slots: the first cell lit, the
+// second blinking on the effect clock (low charge).
+float batterySD(vec2 p, vec2 b, float n) {
+    float d = abs(sdRR(p, b, 0.06)) - 0.035;
+    d = min(d, sdRR(p - vec2(b.x + 0.06, 0.0), vec2(0.04, b.y * 0.45), 0.02));
+    float inner = b.x - 0.08;
+    float cw = 2.0 * inner / n;
+    for (int i = 0; i < 2; i++) {
+        float cx = -inner + cw * (float(i) + 0.5);
+        float c = sdRR(p - vec2(cx, 0.0), vec2(cw * 0.5 - 0.035, b.y - 0.085), 0.02);
+        if (i == 1 && fract(uFx.w * 1.1) > 0.55) c = 1e3;
+        d = min(d, c);
+    }
+    return d;
+}
+
+/* Otto: one eye glyph (ids are the indices of EYE_GLYPHS in otto/robot/robot.ts; 0, the robot's own pill, is drawn
+   by eyeSD). g is eye-local space as the viewer's left eye sees it, mirrored for the right eye (+x toward the middle
+   of the face), so chevron and slant point inward; r is the eye's own unmirrored space, for glyphs that must read the
+   same way in both eyes (question, note, battery, hook, sparkle's glint, loading dots). seed: 0 left eye, 1 right. */
+float glyphSD(vec2 g, vec2 r, int id, float seed) {
+    float t = uFx.w;
+    if (id == 1) return sdHeart(g / 0.72 + vec2(0.0, 0.56)) * 0.72; // heart
+    if (id == 2) return sdStar5(g + vec2(0.0, 0.03), 0.47, 0.47) - 0.025; // star
+    if (id == 3) { vec2 a = vec2(g.x, abs(g.y)); return sdSeg(a, vec2(-0.2, 0.3), vec2(0.2, 0.0)) - 0.085; } // chevron >
+    if (id == 4) return abs(length(g) - 0.27) - 0.08; // ring
+    if (id == 5) { // spiral, turning on the effect clock
+        float rr = length(g);
+        float k = 0.12 / 6.2831853;
+        float a = mod(atan(g.y, g.x) + t * 3.0, 6.2831853);
+        float n = floor((rr / k - a) / 6.2831853 + 0.5);
+        float d = abs(rr - k * (a + 6.2831853 * n)) - 0.035;
+        return max(d, rr - 0.42);
+    }
+    if (id == 6) return length(g) - 0.14; // dot
+    if (id == 7) return sdRR(g, vec2(0.33, 0.075), 0.075); // dash
+    if (id == 8) return min(sdRR(g - vec2(0.0, 0.27), vec2(0.36, 0.075), 0.06), sdRR(g - vec2(0.0, -0.06), vec2(0.075, 0.3), 0.06)); // tee
+    if (id == 9) { // hook: a half-lidded eye (lid cut flat across the top), its dark pupil to the viewer's right in both
+        vec2 c = r - vec2(0.0, -0.1);
+        float shell = max(sdRR(c, vec2(0.39, 0.3), 0.2), c.y - 0.14);
+        return max(shell, -(length(c - vec2(0.2, -0.04)) - 0.12));
+    }
+    if (id == 10) return batterySD(r, vec2(0.3, 0.2), 3.0); // battery (one per eye)
+    if (id == 11) { // question mark
+        float arc = sdArc(rot2(0.5236) * (r - vec2(0.0, 0.14)), vec2(0.819, -0.574), 0.17, 0.06);
+        float stem = sdSeg(r, vec2(0.065, -0.02), vec2(0.0, -0.15)) - 0.06;
+        return min(min(arc, stem), length(r - vec2(0.0, -0.33)) - 0.075);
+    }
+    if (id == 12) { // eighth note
+        float head = sdEll2(rot2(0.45) * (r - vec2(-0.1, -0.24)), vec2(0.14, 0.1));
+        float stem = sdSeg(r, vec2(0.03, -0.22), vec2(0.03, 0.32)) - 0.035;
+        float flag = sdSeg(r, vec2(0.03, 0.32), vec2(0.2, 0.12)) - 0.04;
+        return min(head, min(stem, flag));
+    }
+    if (id == 13) { // scramble: bars jumping about, flickering on the effect clock
+        float d = 1e3;
+        float f = floor(t * 14.0);
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i) + seed * 5.0;
+            if (glyphHash(vec2(fi + 13.0, f)) > 0.85) continue;
+            vec2 c = r - vec2((glyphHash(vec2(fi, f)) - 0.5) * 0.24, 0.27 - float(i) * 0.18);
+            d = min(d, sdRR(c, vec2(0.13 + 0.16 * glyphHash(vec2(fi + 7.0, f)), 0.05), 0.03));
+        }
+        return d;
+    }
+    if (id == 14) { // loading dots, pulsing left to right across both eyes
+        float d = 1e3;
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i) + seed * 3.0;
+            float pulse = 0.5 + 0.5 * sin(t * 5.0 - fi * 0.9);
+            d = min(d, length(r - vec2((float(i) - 1.0) * 0.27, 0.0)) - (0.075 + 0.05 * pulse));
+        }
+        return d;
+    }
+    if (id == 15) return sdSeg(g, vec2(-0.3, 0.2), vec2(0.3, -0.1)) - 0.11; // slant: a backslash left, a slash right
+    if (id == 16) return sdArc(vec2(g.x, 0.1 - g.y), vec2(0.906, 0.423), 0.3, 0.075); // arcDown: a U
+    if (id == 17) { // sparkle: a big eye with glints cut in its upper left
+        float d = sdRR(r, vec2(0.39, 0.44), 0.16);
+        d = max(d, -(length(r - vec2(-0.14, 0.2)) - 0.1));
+        return max(d, -(length(r - vec2(0.04, 0.05)) - 0.045));
+    }
+    return 1e3;
+}
+
 float eyeSD(vec2 p) {
     vec2 q = p - vec2(uEye.x, -0.5 + uEye.y);
-    float side = q.x < 0.0 ? uEyeShape.y : uEyeShape.z; // Otto: each eye's own height
+    // Otto: both eyes a battery: one wide battery across the middle of the screen.
+    if (abs(uGlyph.x - 10.0) < 0.5 && abs(uGlyph.y - 10.0) < 0.5) {
+        float sb = clamp(uEye.z, 0.06, 1.2);
+        return batterySD(vec2(q.x, q.y / sb), vec2(0.85, 0.3), 4.0) * min(sb, 1.0);
+    }
+    bool left = q.x < 0.0; // Otto
+    float side = left ? uEyeShape.y : uEyeShape.z; // Otto: each eye's own height
     q.x = abs(q.x) - 0.5;
     // Otto: tilt each eye about its centre; in the mirrored half-space one angle tilts both eyes symmetrically.
     float ct = cos(uEyeShape.x), st = sin(uEyeShape.x);
     q = vec2(ct * q.x - st * q.y, st * q.x + ct * q.y);
+    // Otto: any glyph but the pill: scaled by the eye's size, squashed by how open it is (and so by blinks).
+    float id = left ? uGlyph.x : uGlyph.y;
+    if (id > 0.5) {
+        float sy = max(uEye.z, 0.06);
+        vec2 s = q / side;
+        s.y /= sy;
+        return glyphSD(vec2(-s.x, s.y), vec2(left ? -s.x : s.x, s.y), int(id + 0.5), left ? 0.0 : 1.0) * side * min(sy, 1.0);
+    }
     float hy = max(0.4 * uEye.z * side, 0.03);
     float rect = sdRR(q, vec2(0.39, hy), min(0.13, hy));
     float arc = sdArc(q + vec2(0.0, 0.15), vec2(0.906, 0.423), 0.28, 0.07);
@@ -693,6 +842,44 @@ float mouthSD(vec2 p) {
         vec2 q = c - vec2(float(i - 2) * 0.2, 0.0);
         float hy = (0.045 + 0.34 * uMouth[i]) * uMouthOn;
         d = min(d, sdRR(q, vec2(0.055 * uMouthOn, hy), 0.045 * uMouthOn));
+    }
+    return d;
+}
+
+// Otto: the resting mouth (MOUTH_SHAPES ids), thinning away as the talking bars come in.
+float restMouthSD(vec2 p) {
+    if (uRest.x < 0.5 || uRest.y < 0.01 || uMouthOn > 0.99) return 1e3;
+    vec2 c = p - vec2(uEye.x * 0.6, -1.22 + uEye.y * 0.6);
+    int id = int(uRest.x + 0.5);
+    float d = 1e3;
+    if (id == 1 || id == 3) d = sdArc(vec2(c.x, 0.1 - c.y), vec2(0.866, 0.5), 0.22, 0.04); // smile
+    if (id == 3) d = min(d, max(length(c - vec2(0.07, -0.17)) - 0.1, c.y + 0.14)); // + tongue, hanging below the lip
+    if (id == 2) d = sdRR(c, vec2(0.17, 0.035), 0.035); // flat
+    if (id == 4) { // wobble: the wave flattens away from the line, so its glow below stays smooth
+        float w = 0.035 * sin(c.x * 30.0) * (1.0 - smoothstep(0.05, 0.16, abs(c.y)));
+        d = max(abs(c.y - w) * 0.75 - 0.03, abs(c.x) - 0.22);
+    }
+    if (id == 5) d = abs(length(c) - 0.09) - 0.035; // o
+    return d + 0.08 * uMouthOn;
+}
+
+/* Otto: the screen effects: x blush stripes under the eyes, y a sweat drop at the upper right, z tear streaks from
+   under each eye with a drop falling on the effect clock. */
+vec3 effectsSD(vec2 p) {
+    vec3 d = vec3(1e3);
+    if (uFx.x > 0.001) {
+        vec2 w = p - vec2(uEye.x, uEye.y) * 0.6 - vec2(0.0, -1.0);
+        vec2 b = vec2(abs(w.x) - 1.2, w.y);
+        float u = (w.x - w.y) * 0.7071;
+        d.x = max(sdEll2(b, vec2(0.3, 0.16)), abs(fract(u / 0.11) - 0.5) * 0.11 - 0.022);
+    }
+    if (uFx.y > 0.001) d.y = sdDrop(p - vec2(1.36, 0.42), 0.11, 0.02, 0.22);
+    if (uFx.z > 0.001) {
+        vec2 tq = p - vec2(uEye.x, uEye.y);
+        tq.x = abs(tq.x) - 0.78;
+        float streak = sdSeg(tq, vec2(0.0, -0.82), vec2(0.0, -1.6)) - 0.028;
+        float dy = -0.82 - fract(uFx.w * 0.6) * 0.72;
+        d.z = min(streak, sdDrop(tq - vec2(0.0, dy), 0.065, 0.015, 0.14));
     }
     return d;
 }
@@ -828,11 +1015,30 @@ void main() {
                     // Eyes: a 2-D shape on the screen, anti-aliased over
                     // the pixel's footprint in head units.
                     vec3 ph = toHead(toBody(uW2S * p));
-                    float eD = min(eyeSD(ph.xy), mouthSD(ph.xy)); // Otto: + mouth
+                    // Otto: eyes (faded by uGlyph.z while a glyph is swapped), talking bars and resting mouth (faded
+                    // by uRest.y), each its own layer; with both fades at 1 this is the robot's min(eye, mouth).
+                    float eD = eyeSD(ph.xy);
+                    float mD = mouthSD(ph.xy);
+                    float rD = restMouthSD(ph.xy);
                     float eW = 0.75 * pxk * t / (uScale * kq);
-                    float eye = 1.0 - smoothstep(-eW, eW, eD);
+                    float eye = max((1.0 - smoothstep(-eW, eW, eD)) * uGlyph.z,
+                                    max(1.0 - smoothstep(-eW, eW, mD), (1.0 - smoothstep(-eW, eW, rD)) * uRest.y));
                     float front = smoothstep(0.3, 0.5, ph.z);
-                    float halo = uGlow * exp(-max(eD, 0.0) * 7.0) * (1.0 - eye);
+                    // Otto: blush (pink) and sweat or tears (light blue), glowing like the eyes, under them.
+                    if (uFx.x + uFx.y + uFx.z > 0.002) {
+                        vec3 fD = effectsSD(ph.xy);
+                        float aB = (1.0 - smoothstep(-eW, eW, fD.x)) * uFx.x;
+                        float aW = max((1.0 - smoothstep(-eW, eW, fD.y)) * uFx.y, (1.0 - smoothstep(-eW, eW, fD.z)) * uFx.z);
+                        float hB = uGlow * exp(-max(fD.x, 0.0) * 7.0) * uFx.x * (1.0 - aB);
+                        float hW = uGlow * exp(-max(min(fD.y, fD.z), 0.0) * 7.0) * max(uFx.y, uFx.z) * (1.0 - aW);
+                        const vec3 BLUSH = vec3(1.0, 0.478, 0.659);
+                        const vec3 DROP = vec3(0.561, 0.816, 1.0);
+                        col += (BLUSH * hB + DROP * hW) * 0.35 * front;
+                        col = mix(col, BLUSH, aB * front);
+                        col = mix(col, DROP, aW * front);
+                    }
+                    float halo = uGlow * max(exp(-max(eD, 0.0) * 7.0) * uGlyph.z,
+                                             max(exp(-max(mD, 0.0) * 7.0), exp(-max(rD, 0.0) * 7.0) * uRest.y)) * (1.0 - eye);
                     col += uEyeCol * halo * 0.35 * front;
                     col = mix(col, uEyeCol, eye * front);
                 }
@@ -1173,6 +1379,7 @@ export default function ClayRobot({
                 "uSkyUp", "uSkySide", "uSkyAway", "uSoft", "uAO", "uBgTop", "uBgBot", "uCurve", "uShadowCol", "uShDepth", "uClay",
                 "uVisor", "uEyeCol", "uGlow", "uSamples", "uWalkX", "uFeet", "uArms", "uArmExt", "uBodyBox",
                 "uMouth", "uMouthOn", "uClear", "uEyeShape", // Otto
+                "uGlyph", "uRest", "uFx", // Otto: eye glyphs, resting mouth, screen effects
             ]
             for (const n of names) uni[n] = gl.getUniformLocation(prog, n)
             timerExt = gl.getExtension("EXT_disjoint_timer_query_webgl2") as typeof timerExt
@@ -1454,6 +1661,10 @@ export default function ClayRobot({
             g.uniform1f(uni.uMouthOn, ctl ? ctl.mouthOn : 0)
             g.uniform1f(uni.uClear, p.transparent ? 1 : 0)
             g.uniform3f(uni.uEyeShape, ctl ? ctl.eyeTilt : 0, ctl ? ctl.eyeScaleL : 1, ctl ? ctl.eyeScaleR : 1)
+            // Otto: eye glyphs and their fade, the resting mouth, blush / sweat / tears and the effect clock.
+            g.uniform3f(uni.uGlyph, ctl ? ctl.glyphL : 0, ctl ? ctl.glyphR : 0, ctl ? ctl.glyphFade : 1)
+            g.uniform2f(uni.uRest, ctl ? ctl.mouthShape : 0, ctl?.mouthFade ?? 1)
+            g.uniform4f(uni.uFx, ctl ? ctl.blush : 0, ctl ? ctl.sweat : 0, ctl ? ctl.tear : 0, ctl?.fxTime ?? 0)
             g.uniform1f(uni.uWalkX, walkX)
             g.uniform2f(uni.uFeet, liftL, liftR)
             g.uniform4f(uni.uArms, armL, swingL, armR, swingR)
