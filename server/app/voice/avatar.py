@@ -15,7 +15,7 @@ from typing import Any
 #: The kinds, in the order the issue lists them. Keep equal to AVATAR_KINDS in web/src/otto/awareness/avatar.ts.
 AVATAR_KINDS = (
     "thinking", "listening", "speaking", "working", "waiting", "permission", "success", "failure", "interruption",
-    "emotion", "gesture", "movement",
+    "emotion", "gesture", "movement", "prop",
 )
 PERMISSION_STATES = ("asking", "granted", "denied")
 #: Otto's faces and gestures (web/src/otto/robot/robot.ts, gestures.ts). A test keeps them equal to the browser's.
@@ -55,6 +55,13 @@ EXPRESSIONS = (
     "musical",
     "giggle",
 )
+#: What Otto can wear, by slot (PROP_SLOTS and PROPS in web/src/otto/robot/robot.ts; a test keeps them equal, in order).
+PROP_SLOTS = ("eyes", "head", "neck")
+PROPS = {
+    "eyes": ("roundGlasses", "sunglasses", "glasses3d", "monocle", "heartGlasses", "skiGoggles", "headsetMic"),
+    "head": ("gradCap", "spaceHelmet", "partyHat", "crown", "topHat", "beanie", "chefHat", "cowboyHat", "halo", "antennaBobble", "flower"),
+    "neck": ("bowTie", "scarf"),
+}
 GESTURES = ("welcomeWave", "celebrate", "nod", "headShake", "thinkingHand", "goodbyeWave", "lookAround", "stretch", "pointLeft", "pointRight")
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
@@ -111,4 +118,11 @@ def clean_avatar_event(event: Any) -> dict | None:
         return {**out, "gesture": event["gesture"]}
     if kind == "movement":
         return {**out, "to": "visitor"} if event.get("to") == "visitor" else None
+    if kind == "prop":
+        slot, prop = event.get("slot"), event.get("prop")
+        if not isinstance(slot, str) or slot not in PROPS:
+            return None
+        if prop is None and "prop" in event:  # an explicit null takes that slot's prop off
+            return {**out, "slot": slot, "prop": None}
+        return {**out, "slot": slot, "prop": prop} if isinstance(prop, str) and prop in PROPS[slot] else None
     return None
