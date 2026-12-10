@@ -15,6 +15,7 @@ vi.mock('./robot', async importOriginal => {
     starry: { ...real.FACES.happy, glyphL: 'star', glyphR: 'star', mouth: 'smile' },
     dizzy: { ...real.FACES.happy, glyphL: 'spiral', glyphR: 'spiral', mouth: 'wobble' },
     crying: { ...real.FACES.happy, glyphL: 'tee', glyphR: 'tee', tear: 1, blush: 0.5, sweat: 0.25 },
+    curious: { ...real.FACES.happy, roll: 0.12, pitch: 0.1 },
   }
   return { ...real, FACES: faces }
 })
@@ -81,6 +82,18 @@ describe('ClayScene eye glyphs', () => {
     const b = run(still, 1)
     expect(still.fxTime).toBe(0)
     expect(b.keepsDrawing).toBe(false)
+  })
+
+  it('snaps the head roll and pitch to the face under reduced motion, and eases them otherwise (D-07)', async () => {
+    const still = await mount('curious', true)
+    still.update(1 / 60)
+    expect(still.roll).toBeCloseTo(-0.12, 6) // ClayScene's roll is the face's, negated for Clay's convention
+    expect(still.pitch).toBeCloseTo(-0.1, 6)
+
+    const moving = await mount('curious')
+    moving.update(1 / 60)
+    expect(Math.abs(moving.roll)).toBeLessThan(0.02)
+    expect(Math.abs(moving.pitch)).toBeLessThan(0.02)
   })
 
   it('eases blush, sweat and tears in from the face, and tears run the effect clock', async () => {

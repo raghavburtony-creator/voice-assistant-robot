@@ -130,7 +130,12 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         let moved = 0
 
         // The face, eased value by value so a change of mood never snaps (the robot's blinks multiply on top).
-        for (const k of FACE_KEYS) { const was = face[k]; face[k] = damp(was, target[k], FACE_SPEED[k], dt); moved += Math.abs(face[k] - was) }
+        // Reduced motion (D-07): the head's roll and pitch snap to the new face instead of easing; the eyes still ease.
+        for (const k of FACE_KEYS) {
+          const was = face[k]
+          face[k] = still && (k === 'roll' || k === 'pitch') ? target[k] : damp(was, target[k], FACE_SPEED[k], dt)
+          moved += Math.abs(face[k] - was)
+        }
         const rgb = target.color ? hexToRGB(target.color) : defaultEyes
         for (let i = 0; i < 3; i++) { const was = eyeColor[i]; eyeColor[i] = damp(was, rgb[i], 6, dt); moved += Math.abs(eyeColor[i] - was) }
         const lean = damp(base.lean, p === 'listening' ? 0.08 : 0, 6, dt)

@@ -91,8 +91,8 @@ export const FACES: Record<RobotExpression, FaceShape> = {
   crying: { ...NEUTRAL, open: 0.8, joy: 0, lookX: 0, lookY: -0.12, glow: 0.45, color: '#a9c8ff', glyphL: 'tee', glyphR: 'tee', tear: 1, pitch: 0.12, mouth: 'wobble', blink: 1.6 },
   // Chevron grins, full glow.
   thrilled: { ...NEUTRAL, open: 1, joy: 0, lookX: 0, lookY: 0.05, glow: 1, color: null, glyphL: 'chevron', glyphR: 'chevron', mouth: 'smile', blink: 0.7 },
-  // Mismatched sizes, eyes drifting down, slow blinks, small round mouth.
-  dazed: { ...NEUTRAL, open: 0.8, joy: 0, lookX: 0, lookY: -0.15, glow: 0.4, color: null, scaleL: 0.6, scaleR: 1.1, mouth: 'o', blink: 2.4 },
+  // Mismatched sizes, half-lidded, head lolling, eyes drifting down, slow blinks, small round mouth.
+  dazed: { ...NEUTRAL, open: 0.55, joy: 0, lookX: 0, lookY: -0.15, glow: 0.4, color: null, scaleL: 0.6, scaleR: 1.1, roll: -0.12, mouth: 'o', blink: 2.4 },
   // Sparkle eyes stretched wide, mouth a round O.
   stunned: { ...NEUTRAL, open: 1.2, joy: 0, lookX: 0, lookY: 0.05, glow: 0.9, color: null, glyphL: 'sparkle', glyphR: 'sparkle', mouth: 'o', blink: 2.5 },
   // Small rings, a sweat drop, a shaky mouth.
@@ -101,24 +101,24 @@ export const FACES: Record<RobotExpression, FaceShape> = {
   dizzy: { ...NEUTRAL, open: 1, joy: 0, lookX: 0, lookY: 0, glow: 0.6, color: null, glyphL: 'spiral', glyphR: 'spiral', roll: 0.1, mouth: 'wobble' },
   // Lazy half-moon eyes, chin up, head tipped.
   smug: { ...NEUTRAL, open: 0.9, joy: 0, lookX: 0.05, lookY: 0, glow: 0.6, color: null, glyphL: 'arcDown', glyphR: 'arcDown', roll: 0.08, pitch: -0.06, mouth: 'smile', blink: 1.3 },
-  // Dim flat dashes, eyes low, slow blinks.
-  bored: { ...NEUTRAL, open: 0.7, joy: 0, lookX: 0, lookY: -0.18, glow: 0.3, color: null, glyphL: 'dash', glyphR: 'dash', mouth: 'flat', blink: 2.6 },
+  // Heavy lids: low pill slits, eyes sunk, head drooped to one side, slow blinks.
+  bored: { ...NEUTRAL, open: 0.35, joy: 0, lookX: 0, lookY: -0.3, glow: 0.3, color: null, roll: 0.1, mouth: 'flat', blink: 2.6 },
   // Plain dots, low glow, nothing on the mouth.
   deadpan: { ...NEUTRAL, open: 1, joy: 0, lookX: 0, lookY: 0, glow: 0.5, color: null, glyphL: 'dot', glyphR: 'dot', mouth: 'flat', blink: 2 },
-  // Happy arcs, blushing, eyes down and aside.
-  shy: { ...NEUTRAL, open: 0.9, joy: 0.9, lookX: -0.18, lookY: -0.14, glow: 0.6, color: null, blush: 1, mouth: 'smile', pitch: 0.06 },
+  // A downcast glance: lids low, eyes down and aside, blushing.
+  shy: { ...NEUTRAL, open: 0.55, joy: 0, lookX: -0.3, lookY: -0.25, glow: 0.6, color: null, blush: 1, mouth: 'smile', pitch: 0.06 },
   // One chevron grin, one plain eye, tongue out.
   playful: { ...NEUTRAL, open: 1, joy: 0, lookX: 0.05, lookY: 0.05, glow: 0.8, color: null, glyphL: 'chevron', glyphR: 'pill', mouth: 'tongue', roll: -0.06 },
   // Red battery eyes, dim; the battery draws wide across both.
   lowBattery: { ...NEUTRAL, open: 1, joy: 0, lookX: 0, lookY: 0, glow: 0.4, color: '#ff5a4f', glyphL: 'battery', glyphR: 'battery', mouth: 'none', blink: 3 },
-  // Wide eyes darting aside, a sweat drop, a shaky mouth.
-  nervous: { ...NEUTRAL, open: 0.8, joy: 0, lookX: -0.25, lookY: 0.05, glow: 0.6, color: null, sweat: 1, mouth: 'wobble', blink: 0.6 },
+  // Small eyes darting hard aside, a sweat drop, a shaky mouth.
+  nervous: { ...NEUTRAL, open: 0.8, joy: 0, lookX: -0.35, lookY: 0.05, glow: 0.6, color: null, scaleL: 0.75, scaleR: 0.75, sweat: 1, mouth: 'wobble', blink: 0.6 },
   // A question mark on one side, a head tilt.
   confused: { ...NEUTRAL, open: 1, joy: 0, lookX: 0.08, lookY: 0.08, glow: 0.6, color: null, glyphL: 'pill', glyphR: 'question', scaleL: 0.85, roll: 0.15, mouth: 'flat', blink: 1.3 },
-  // Happy arcs, chin up, bright.
-  proud: { ...NEUTRAL, open: 1, joy: 1, lookX: 0, lookY: 0.06, glow: 0.9, color: null, pitch: -0.1, mouth: 'smile', blink: 1.2 },
-  // Narrowed, determined brows, steady bright glow.
-  focused: { ...NEUTRAL, open: 0.45, joy: 0, lookX: 0, lookY: 0, glow: 0.9, color: null, tilt: -0.15, mouth: 'flat', blink: 2.2 },
+  // Small happy arcs, chin clearly up, bright.
+  proud: { ...NEUTRAL, open: 1, joy: 1, lookX: 0, lookY: 0.06, glow: 0.9, color: null, scaleL: 0.75, scaleR: 0.75, pitch: -0.2, mouth: 'smile', blink: 1.2 },
+  // Flat, narrowed eyes looking down at the work, steady bright glow.
+  focused: { ...NEUTRAL, open: 0.45, joy: 0, lookX: 0, lookY: -0.1, glow: 0.9, color: null, tilt: 0, mouth: 'flat', blink: 2.2 },
   // Scrambled green eyes, like a corrupted screen.
   glitch: { ...NEUTRAL, open: 1, joy: 0, lookX: 0, lookY: 0, glow: 0.8, color: '#7dffb0', glyphL: 'scramble', glyphR: 'scramble', mouth: 'flat', blink: 0.8 },
   // Three loading dots, pale blue.
