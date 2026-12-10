@@ -1,7 +1,8 @@
 // Carries out Otto's reactions (reactions.ts) through his own systems: the face (a passing mood), gestures, the stage
 // (looking, turning, walking there and back) and words (the bubble, and a live region for screen readers). It also notices
 // a few things by itself: the visitor leaving the tab and coming back, coming over Otto, clicking him; and shows a long
-// task on his face while it runs (searching, then thinking hard).
+// task on his face while it runs (searching, then focused and thinking hard), and shows a few honest signals of the
+// device: media playing on the page (musical), a low battery, and a long quiet while awake (bored).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useOttoConfig } from '../useOttoConfig'
@@ -10,6 +11,7 @@ import type { StageController } from '../movement/stage'
 import type { GestureChannel } from '../robot/gestures'
 import type { RobotExpression } from '../robot/robot'
 import type { OttoEvent, OttoEvents } from './events'
+import { watchLowBattery } from './battery'
 import { attentionAnnouncement, createReactor, type Awareness, type Reaction } from './reactions'
 
 export type ReactionListener = (event: OttoEvent, reaction: Reaction) => void
@@ -43,7 +45,9 @@ export type AwarenessOutput = {
 }
 
 export function useAwareness({ events, stage, gestures, robot, idle, talking, mayMove, onReaction }: Options): AwarenessOutput {
-  const settings = useOttoConfig().awareness
+  const config = useOttoConfig()
+  const settings = config.awareness
+  const idleTimes = config.idle
   const reactor = useMemo(() => createReactor(settings), []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { reactor.setSettings(settings) }, [reactor, settings])
 
@@ -133,7 +137,8 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
       if (!t) { setTaskLook(was => was.asking ? { face: null, thinking: false, asking: false, question: '' } : was); return }
       if (looked !== t.id && t.where !== undefined && !live.current.talking) { looked = t.id; stage.lookAt(t.where, 1.5) }
       const thinking = t.ms >= live.current.settings.thinkingAfterMs
-      setTaskLook(was => (was.face === 'searching' && was.thinking === thinking && !was.asking ? was : { face: 'searching', thinking, asking: false, question: '' }))
+      const face = thinking ? 'focused' : 'searching'
+      setTaskLook(was => (was.face === face && was.thinking === thinking && !was.asking ? was : { face, thinking, asking: false, question: '' }))
     }
     taskTimer.current = window.setInterval(check, 200)
   }, [reactor, state, stage])
@@ -188,6 +193,41 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
     }
   }, [robot, settings.enabled, handle])
 
+  // Media playing on the page: he listens along, musical, for as long as anything plays. Otto's own voice is Web Audio, not a
+  // media element, so it never counts. Captured at the document because media events do not bubble.
+  const [mediaPlaying, setMediaPlaying] = useState(false)
+  useEffect(() => {
+    if (!settings.enabled || typeof document === 'undefined') return
+    const playing = new Set<EventTarget>()
+    const isMedia = (t: EventTarget | null): t is HTMLMediaElement => typeof HTMLMediaElement !== 'undefined' && t instanceof HTMLMediaElement
+    const onPlay = (e: Event) => { if (isMedia(e.target)) { playing.add(e.target); setMediaPlaying(true) } }
+    const onStop = (e: Event) => { if (e.target && playing.delete(e.target)) setMediaPlaying(playing.size > 0) }
+    const stops = ['pause', 'ended', 'emptied', 'error'] as const
+    document.addEventListener('play', onPlay, true)
+    for (const t of stops) document.addEventListener(t, onStop, true)
+    return () => {
+      document.removeEventListener('play', onPlay, true)
+      for (const t of stops) document.removeEventListener(t, onStop, true)
+      setMediaPlaying(false)
+    }
+  }, [settings.enabled])
+
+  // A low battery: a moment of the lowBattery face, through the usual reaction path.
+  useEffect(() => {
+    if (!settings.enabled) return
+    return watchLowBattery(() => handle({ type: 'express', importance: 'minor', topic: 'battery', data: { expression: 'lowBattery', faceMs: 5000 } }))
+  }, [settings.enabled, handle])
+
+  // A long quiet while awake (he has looked around and nobody has come back), before he falls asleep: bored.
+  const idleState = idle.state
+  useEffect(() => {
+    if (!settings.enabled || idleState !== 'idle') return
+    const wait = Math.max(1000, (idleTimes.sleepTimeoutMs - idleTimes.idleLookAroundMs) / 2)
+    const id = window.setTimeout(() => handle({ type: 'express', importance: 'minor', topic: 'bored', data: { expression: 'bored', faceMs: 4000 } }), wait)
+    return () => window.clearTimeout(id)
+  }, [settings.enabled, idleTimes.sleepTimeoutMs, idleTimes.idleLookAroundMs, idleState, handle])
+
   const awareness = useCallback(() => reactor.awareness(state(), performance.now()), [reactor, state])
-  return { face: mood ?? taskLook.face, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
+  const ambient: RobotExpression | null = mediaPlaying && !talking && idle.state !== 'asleep' ? 'musical' : null
+  return { face: mood ?? taskLook.face ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
 }

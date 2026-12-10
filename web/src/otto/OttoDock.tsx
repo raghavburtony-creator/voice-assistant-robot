@@ -41,7 +41,7 @@ export const poseFor = (status: AssistantStatus): RobotPose =>
   status === 'speaking' ? 'talking' : status === 'listening' ? 'listening' : status === 'connecting' ? 'thinking' : 'idle'
 
 export const expressionFor = (status: AssistantStatus): RobotExpression =>
-  status === 'error' ? 'alert' : status === 'connecting' ? 'searching' : status === 'speaking' ? 'excited' : 'happy'
+  status === 'error' ? 'glitch' : status === 'connecting' ? 'searching' : status === 'speaking' ? 'excited' : 'happy'
 
 /** The voice panel, which Otto steps aside for. */
 const PANEL: readonly string[] = ['.voice-assistant']

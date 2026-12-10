@@ -25,7 +25,7 @@ describe('reaction size follows importance', () => {
     const r = make()
     expect(r.decide({ type: 'failure', where: '#form' }, AWAKE, 0)).toMatchObject({ size: 'gesture', gesture: 'headShake', look: '#form', turn: true })
     expect(r.decide({ type: 'failure', importance: 'major', message: 'Upload failed', topic: 'x' }, AWAKE, SPACED))
-      .toMatchObject({ size: 'big', face: 'alert', say: 'Upload failed' })
+      .toMatchObject({ size: 'big', face: 'glitch', say: 'Upload failed' })
   })
 
   it('some events never get big: a section is a curious look, leaving gets nothing', () => {
@@ -154,5 +154,43 @@ describe('accessible attention announcements', () => {
     expect(cleaned).toBe('A parcel is here. See now.')
     expect(attentionAnnouncement({ type: 'attention', message: 'x'.repeat(500) }, { size: 'glance' }))
       .toHaveLength(120)
+  })
+})
+
+
+describe('faces for real signals', () => {
+  it('a small failure is sad, a major one glitches', () => {
+    const r = make()
+    expect(r.decide({ type: 'failure', topic: 'a' }, AWAKE, 0).face).toBe('sad')
+    expect(r.decide({ type: 'failure', topic: 'b', importance: 'major' }, AWAKE, SPACED).face).toBe('glitch')
+  })
+
+  it('the third failure within a minute makes him cry, even when repeats would have silenced it', () => {
+    const r = make()
+    const e: OttoEvent = { type: 'failure', topic: 'sync' }
+    expect(r.decide(e, AWAKE, 0).face).toBe('sad')
+    expect(r.decide(e, AWAKE, 10_000).face).not.toBe('crying')
+    const third = r.decide(e, AWAKE, 20_000)
+    expect(third.face).toBe('crying')
+    expect(third.size).not.toBe('none')
+  })
+
+  it('failures more than a minute apart do not make him cry', () => {
+    const r = make()
+    for (const at of [0, 70_000, 140_000]) expect(r.decide({ type: 'failure', topic: 'x' }, AWAKE, at).face).not.toBe('crying')
+  })
+
+  it('crying does not wake or show to nobody', () => {
+    const r = make()
+    const away = { ...AWAKE, user: { present: false, idle: false } }
+    for (const at of [0, 1000, 2000]) expect(r.decide({ type: 'failure', topic: 'x' }, away, at).size).toBe('none')
+  })
+
+  it('express can hold a face longer, bounded: battery and boredom', () => {
+    const r = make()
+    expect(r.decide({ type: 'express', importance: 'minor', topic: 'battery', data: { expression: 'lowBattery', faceMs: 5000 } }, AWAKE, 0))
+      .toMatchObject({ face: 'lowBattery', faceMs: 5000 })
+    expect(r.decide({ type: 'express', topic: 'bored', data: { expression: 'bored', faceMs: 1e9 } }, AWAKE, SPACED)).toMatchObject({ face: 'bored', faceMs: 8000 })
+    expect(r.decide({ type: 'express', topic: 'x', data: { expression: 'bored', faceMs: 'long' } }, AWAKE, 2 * SPACED).faceMs).toBe(1800)
   })
 })
