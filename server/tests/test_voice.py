@@ -381,7 +381,10 @@ def test_action_kinds_match_on_both_ends():
     browser variant no tool sends, means one of the two checks (D-02) is missing for it."""
     sent = set(re.findall(r'_send\(tool_context, \{"action": "([a-z_]+)"', Path(tools.__file__).read_text(encoding="utf-8")))
     # The bridge also sends one server-origin action: the continuity resume (D-26). The browser checks it like any other.
-    sent |= set(re.findall(r'"type": "action", "action": "([a-z_]+)"', Path(bridge_module.__file__).read_text(encoding="utf-8")))
+    # The bridge's areas live beside it in app/voice/session/, so they are read as part of it.
+    bridge_files = [Path(bridge_module.__file__), *sorted((Path(bridge_module.__file__).parent / "session").glob("*.py"))]
+    for path in bridge_files:
+        sent |= set(re.findall(r'"type": "action", "action": "([a-z_]+)"', path.read_text(encoding="utf-8")))
     text = (WEB_CONFIG.parent / "otto" / "messages.ts").read_text(encoding="utf-8")
     union = re.search(r"export type AssistantAction = (.*?)\n\n", text, flags=re.S)
     assert union
@@ -689,7 +692,7 @@ def test_the_full_second_is_enforced_before_a_frame_is_decoded(monkeypatch):
     assert FRAME_GAP_SECONDS >= 1.0
     decoded = []
     real = base64.b64decode
-    monkeypatch.setattr("app.voice.bridge.base64.b64decode", lambda *a, **k: decoded.append(1) or real(*a, **k))
+    monkeypatch.setattr("app.voice.session.capture.base64.b64decode", lambda *a, **k: decoded.append(1) or real(*a, **k))
     run_bridge(SHARE, frame(), frame(), frame())
     assert len(decoded) == 1
 

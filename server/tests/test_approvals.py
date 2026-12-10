@@ -342,6 +342,13 @@ def test_decide_is_called_from_the_bridge_only():
     for path in sorted(Path(approvals_module.__file__).parent.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "decide":
-                callers.append(path.stem)
-    assert set(callers) <= {"bridge", "approvals"} and "bridge" in callers
-    assert callers.count("approvals") == 0  # the center defines decide; it never calls it
+                callers.append(path.relative_to(Path(approvals_module.__file__).parent).as_posix())
+    # The bridge decides a task's approval row (bridge.py); the visitor's own answer is the bridge's inbox area
+    # (session/inbox.py), which only `Bridge.answer_approval` calls. Nothing else may decide.
+    assert set(callers) == {"bridge.py", "session/inbox.py"}, callers
+    voice = Path(approvals_module.__file__).parent
+    reachers = sorted(
+        p.relative_to(voice).as_posix() for p in voice.rglob("*.py")
+        if "inbox.answer_approval(" in p.read_text(encoding="utf-8")
+    )
+    assert reachers == ["bridge.py"], reachers
