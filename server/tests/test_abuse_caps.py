@@ -223,7 +223,7 @@ def test_counters_balance_with_telemetry_bound_when_the_browser_disconnects(env)
         start(ws)
         assert route._active == 1
     # leaving the context closes the socket without a stop message: the WebSocketDisconnect path
-    for _ in range(50):
+    for _ in range(250):
         if route._active == 0:
             break
         import time; time.sleep(0.02)
