@@ -77,6 +77,7 @@ function parseHex(hex: string): [number, number, number] {
 }
 
 export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, worn, onFrame }: Props) {
+  void worn // contract stub: unit G reads it
   const calm = useReducedMotion()
   const config = useOttoConfig()
   const { colors, background } = config
