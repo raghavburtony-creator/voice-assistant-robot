@@ -9,7 +9,8 @@ import { playSite } from './siteSound'
 import './faces.css'
 
 // Triggers: OttoDock expressionFor/poseFor (voice status), OttoStage (asleep), awareness/reactions.ts, guidance/guide.ts.
-const WHEN: Record<RobotExpression, string> = {
+// CONTRACT STUB: Partial until unit E writes a line for every new face.
+const WHEN: Partial<Record<RobotExpression, string>> = {
   happy: 'Otto looks happy when he is ready and waiting for you.',
   searching: 'Otto looks like he is searching while he connects and gets ready to listen.',
   excited: 'Otto looks excited while he is speaking an answer out loud.',

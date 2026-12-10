@@ -19,7 +19,42 @@ AVATAR_KINDS = (
 )
 PERMISSION_STATES = ("asking", "granted", "denied")
 #: Otto's faces and gestures (web/src/otto/robot/robot.ts, gestures.ts). A test keeps them equal to the browser's.
-EXPRESSIONS = ("happy", "searching", "excited", "alert", "resting", "sad", "curious")
+EXPRESSIONS = (
+    "happy",
+    "searching",
+    "excited",
+    "alert",
+    "resting",
+    "sad",
+    "curious",
+    "starry",
+    "love",
+    "wink",
+    "sideEye",
+    "skeptical",
+    "frown",
+    "angry",
+    "crying",
+    "thrilled",
+    "dazed",
+    "stunned",
+    "scared",
+    "dizzy",
+    "smug",
+    "bored",
+    "deadpan",
+    "shy",
+    "playful",
+    "lowBattery",
+    "nervous",
+    "confused",
+    "proud",
+    "focused",
+    "glitch",
+    "loading",
+    "musical",
+    "giggle",
+)
 GESTURES = ("welcomeWave", "celebrate", "nod", "headShake", "thinkingHand", "goodbyeWave", "lookAround", "stretch", "pointLeft", "pointRight")
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")

@@ -48,8 +48,9 @@ const SLEEP_BOW = 0.16
 /** Frame-rate independent easing: `speed` is the rate (1/s) of an exponential approach. */
 const damp = (current: number, target: number, speed: number, dt: number) => current + (target - current) * (1 - Math.exp(-speed * dt))
 /** How fast each face value eases toward a new face (1/s). Shape is quick, colour and glow slower, head pose slowest. */
-const FACE_SPEED: { [K in Exclude<keyof FaceShape, 'color'>]: number } = {
+const FACE_SPEED: { [K in Exclude<keyof FaceShape, 'color' | 'glyphL' | 'glyphR' | 'mouth'>]: number } = {
   open: 12, joy: 10, lookX: 8, lookY: 8, glow: 6, tilt: 9, scaleL: 9, scaleR: 9, roll: 5, pitch: 5, blink: 4,
+  blush: 6, sweat: 6, tear: 6,
 }
 type FaceKey = keyof typeof FACE_SPEED
 const FACE_KEYS = Object.keys(FACE_SPEED) as FaceKey[]
@@ -112,6 +113,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
       look: 1, yaw: 0, pitch: 0, roll: 0, lift: 0, squash: 0,
       armL: { raise: 0, swing: 0, ext: 0 }, armR: { raise: 0, swing: 0, ext: 0 }, baseL: 1, baseR: 1,
       eyeOpen: 1, joy: 0, eyeX: 0, eyeY: 0, eyeTilt: 0, eyeScaleL: 1, eyeScaleR: 1, blinkInterval: 1,
+      glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, mouthShape: 0,
       glow: face.glow, eyeColor, mouth: bars, mouthOn: 0, travel: 0, turn: 0, lean: 0, aim: null,
       update(dt) {
         const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, glow, eyes } = live.current

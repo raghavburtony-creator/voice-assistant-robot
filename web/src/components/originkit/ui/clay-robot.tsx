@@ -268,6 +268,19 @@ export interface ClayControl {
     eyeScaleR: number
     /** Multiplies the time between blinks (1 = the robot's own rhythm). */
     blinkInterval: number
+    /**
+     * Otto: the glyph id for each eye (viewer's left, right; EYE_GLYPHS in otto/robot/robot.ts, 0 = the robot's own eye),
+     * and glyphFade 0..1, how much of the eyes shows (the host fades out, swaps the glyph, fades back in).
+     */
+    glyphL: number
+    glyphR: number
+    glyphFade: number
+    /** Otto: 0..1 each: blush stripes under the eyes, a sweat drop, tear streaks. */
+    blush: number
+    sweat: number
+    tear: number
+    /** Otto: the resting mouth id when not speaking (MOUTH_SHAPES in otto/robot/robot.ts, 0 = none). */
+    mouthShape: number
     /** Eye glow, or null for the `advanced.eyeGlow` prop; eye colour (sRGB 0..1), or null for `colors.eyes`. */
     glow: number | null
     eyeColor: [number, number, number] | null
