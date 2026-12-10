@@ -87,9 +87,10 @@ FIELDS: dict[str, Callable[[object], bool]] = {
     "decision": _one_of("allow", "confirmation_required", "deny"),
     "risk": _one_of("low", "medium", "high", "invalid", "none"),
     "status": _one_of("returned", "failed", "denied", "awaiting_confirmation", "cancelled"),
-    # Tool and action names come from the registry / the checked action payload, but a pattern still guards them.
+    # Tool names come from the registry, but a pattern still guards them. Action names are the closed set the server emits
+    # (tools.py, session/continuity_flow.py) and the browser's messageSchema accepts; a browser report cannot choose another.
     "tool": _matches(_TOOL),
-    "action": _matches(_NAME),
+    "action": _one_of("navigate", "command", "guide", "task", "task_move", "task_resume", "card"),
     "request": _matches(_ID),
     "language": _matches(_LANGUAGE),
     "detail": _one_of("short", "detailed"),

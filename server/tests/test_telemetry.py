@@ -388,3 +388,55 @@ def test_a_client_cannot_flood_reports_past_the_session_budget():
     accepted = sum(telemetry.client_event({"event": "playback_started", "turn": turn}) for _ in range(600))
     telemetry.unbind(token)
     assert accepted == 500
+
+
+# ---- review fixes (W4a) ----
+
+def test_a_task_runner_pumped_by_another_session_does_not_carry_that_session_s_trace(monkeypatch):
+    """The engine is shared by all sessions: a runner started by session A's pump for B's queued task must not run in A's
+    context, or its events and its card's turn tag would name A's session and turn (D-38)."""
+    import contextvars
+    from app.voice import tasks
+
+    seen: dict = {}
+
+    async def worker(ctx):
+        seen["trace"] = telemetry.current()
+        seen["output_turn"] = telemetry.output_turn()
+        return "done"
+
+    async def go():
+        eng = tasks.TaskEngine(emit=lambda e: None)
+        ctx_a, ctx_b = contextvars.copy_context(), contextvars.copy_context()
+        a_trace, _ = ctx_a.run(telemetry.bind)
+        b_trace, _ = ctx_b.run(telemetry.bind)
+        a_turn = ctx_a.run(telemetry.start_turn, "voice")
+        assert a_turn
+        monkeypatch.setattr(tasks, "MAX_RUNNING", 0)  # B's task queues
+        assert ctx_b.run(eng.submit, "B's task", worker, owner="owner-b").ok
+        monkeypatch.undo()
+        monkeypatch.setattr(tasks, "MAX_RUNNING", 2)
+        ctx_a.run(eng._pump)  # A's session frees a slot / attaches: its pump starts B's task
+        for _ in range(10):
+            await asyncio.sleep(0)
+        return a_trace, b_trace, a_turn
+
+    a_trace, b_trace, a_turn = asyncio.run(go())
+    assert "trace" in seen, "the task never ran"
+    assert seen["trace"] is not a_trace
+    assert seen["output_turn"] != a_turn and seen["output_turn"] is None
+
+
+def test_a_client_report_cannot_choose_the_action_name(caplog):
+    caplog.set_level(logging.INFO, "otto.events")
+    _, token = telemetry.bind()
+    turn = telemetry.start_turn("voice")
+    assert telemetry.client_event({"event": "action_verified", "turn": turn, "action": "navigate"})
+    assert telemetry.client_event({"event": "action_verified", "turn": turn, "action": "SECRET-token-1"})
+    assert telemetry.client_event({"event": "action_verified", "turn": turn, "action": "free_form_text"})
+    dropped = telemetry.dropped_fields().get("action")
+    telemetry.unbind(token)
+    got = [e for e in events(caplog) if e["event"] == "client.action_verified"]
+    assert [e.get("action") for e in got] == ["navigate", None, None]
+    assert dropped == 2
+    assert "free_form_text" not in caplog.text
