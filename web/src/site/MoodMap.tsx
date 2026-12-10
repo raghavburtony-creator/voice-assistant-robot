@@ -1,6 +1,9 @@
 // A mood map of Otto's faces: x = feeling (gloomy..happy), y = energy (calm..wired). One dot per face, a reticle that
 // follows the pointer and snaps to the nearest face. Decorative for the eye, but fully a listbox for keyboard and
 // screen readers (D-06): every face is a real option with its name as text. No robot is rendered per face.
+// Keys: the arrows move on screen (the nearest face in a cone that way; at the edge they stay put); Home and End jump to
+// the ends of the feeling order. Names show only for the selected, hovered, focused, matched and a few anchor faces, so
+// the plane stays readable at 12 px; the accessible name is always there.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { FACE_MOOD, type RobotExpression } from '../otto/robot/robot'
 
@@ -12,9 +15,11 @@ const toPct = (v: number) => PAD + ((v + 1) / 2) * (100 - 2 * PAD)
 const POINTS_RAW: readonly Pt[] = (Object.entries(FACE_MOOD) as [RobotExpression, { valence: number; energy: number }][]).map(
   ([face, m]) => ({ face, x: toPct(m.valence), y: toPct(-m.energy), m }),
 )
-// Listed in order of feeling, so Up and Down walk a sensible reading order for screen readers.
+// Listed in order of feeling (DOM and Home/End), a sensible reading order for screen readers.
 const POINTS: readonly Pt[] = [...POINTS_RAW].sort((a, b) => a.x - b.x || a.y - b.y)
 const ORDER = POINTS
+// Always-named faces, one near each corner of the plane plus the two plainest feelings, so the map reads at a glance.
+const ANCHORS: ReadonlySet<RobotExpression> = new Set(['happy', 'sad', 'thrilled', 'angry', 'bored', 'shy'])
 const label = (f: string) => { const w = f.replace(/([A-Z])/g, ' $1').toLowerCase(); return w[0].toUpperCase() + w.slice(1) }
 
 function nearest(x: number, y: number, pool: readonly Pt[] = POINTS): Pt {
@@ -27,7 +32,7 @@ function nearest(x: number, y: number, pool: readonly Pt[] = POINTS): Pt {
 }
 
 /** The nearest face in a direction: inside a 45-degree cone first, scored by distance with a penalty off-axis. */
-function step(from: Pt, dir: 'left' | 'right' | 'up' | 'down'): Pt | null {
+function step(from: Pt, dir: Dir): Pt | null {
   const ux = dir === 'right' ? 1 : dir === 'left' ? -1 : 0
   const uy = dir === 'down' ? 1 : dir === 'up' ? -1 : 0
   let best: Pt | null = null, bs = Infinity
@@ -42,6 +47,24 @@ function step(from: Pt, dir: 'left' | 'right' | 'up' | 'down'): Pt | null {
   }
   return best
 }
+
+type Dir = 'left' | 'right' | 'up' | 'down'
+const KEY_DIR: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+
+/** The face a key moves to from `current` (the selected face, or null) or `tabbable`; null when the key is not ours.
+ *  The first arrow with nothing selected only selects the tabbable face. */
+export function nextFace(current: RobotExpression | null, tabbable: RobotExpression, key: string): RobotExpression | null {
+  const cur = current ? POINTS.find(p => p.face === current) ?? null : null
+  const base = cur ?? POINTS.find(p => p.face === tabbable) ?? ORDER[0]
+  const dir = KEY_DIR[key]
+  if (dir) return cur ? (step(base, dir) ?? base).face : base.face
+  if (key === 'Home') return ORDER[0].face
+  if (key === 'End') return ORDER[ORDER.length - 1].face
+  if (key === 'Enter' || key === ' ') return base.face
+  return null
+}
+export const MOOD_ORDER: readonly RobotExpression[] = ORDER.map(p => p.face)
+export const moodPoint = (f: RobotExpression) => { const p = POINTS.find(q => q.face === f); return p ? { x: p.x, y: p.y } : null }
 
 const place = (m: { valence: number; energy: number }) =>
   `${m.energy > 0.33 ? 'wired' : m.energy < -0.33 ? 'calm' : 'even energy'} and ${m.valence > 0.33 ? 'happy' : m.valence < -0.33 ? 'gloomy' : 'neutral'}`
@@ -90,20 +113,11 @@ export default function MoodMap({ face, onPick }: { face: RobotExpression; onPic
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
-    const base = current ?? POINTS.find(p => p.face === tabbable)!
-    const dir = ({ ArrowLeft: 'left', ArrowRight: 'right' } as const)[e.key as 'ArrowLeft']
-    const i = ORDER.indexOf(base)
-    let next: Pt | null = null
-    if (dir) next = current ? step(base, dir) ?? base : base
-    else if (e.key === 'ArrowUp') next = current ? ORDER[Math.max(0, i - 1)] : base
-    else if (e.key === 'ArrowDown') next = current ? ORDER[Math.min(ORDER.length - 1, i + 1)] : base
-    else if (e.key === 'Home') next = ORDER[0]
-    else if (e.key === 'End') next = ORDER[ORDER.length - 1]
-    else if (e.key === 'Enter' || e.key === ' ') next = base
-    else return
+    const next = nextFace(current?.face ?? null, tabbable, e.key)
+    if (!next) return
     e.preventDefault()
     leave()
-    choose(next, true)
+    choose(POINTS.find(p => p.face === next)!, true)
   }
 
   return (
@@ -138,6 +152,7 @@ export default function MoodMap({ face, onPick }: { face: RobotExpression; onPic
               <div
                 key={p.face} role="option" tabIndex={p.face === tabbable ? 0 : -1} aria-selected={p.face === face}
                 data-mood-face={p.face} data-hover={p.face === hover ? true : undefined} data-match={q ? matches.has(p.face) : undefined}
+                data-anchor={ANCHORS.has(p.face) ? true : undefined}
                 className="moodmap__dot" style={{ left: `${p.x}%`, top: `${p.y}%` }}
                 onClick={e => { e.stopPropagation(); choose(p, true) }} onFocus={() => setFocusFace(p.face)}
               >
