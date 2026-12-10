@@ -6,8 +6,6 @@ test.use({ reducedMotion: 'reduce' })
 const shot = { maxDiffPixelRatio: 0.02, animations: 'disabled' as const }
 
 test('site offline replay bubbles', async ({ page, errors }) => {
-  // DIAGNOSTIC (temporary): count WebGL draws so CI shows whether something renders continuously.
-  await page.addInitScript(() => { const w = window as unknown as { __d: number }; w.__d = 0; const o = WebGL2RenderingContext.prototype.drawArrays; WebGL2RenderingContext.prototype.drawArrays = function (...a: Parameters<typeof o>) { w.__d++; return o.apply(this, a) } })
   await page.route('**/api/v1/health', r => r.fulfill({ status: 502, body: 'bad gateway' }))
   await page.goto('/site.html')
   await expect.poll(() => errors.some(e => e.includes('502'))).toBe(true)
@@ -20,13 +18,6 @@ test('site offline replay bubbles', async ({ page, errors }) => {
   await expect(async () => { const y = await page.evaluate(() => scrollY); const rest = y === last; last = y; await page.waitForTimeout(700); expect(rest).toBe(true) }).toPass()
   // The walking Otto stands wherever the scroll left him; this snapshot is about the bubbles, so he is taken out of it.
   await page.addStyleTag({ content: '.otto-stage { visibility: hidden !important }' })
-  // DIAGNOSTIC (temporary): 3 s of rAF ticks, the chat's rect, scroll position and draws, printed into the CI log.
-  const diag = await page.evaluate(() => new Promise(res => {
-    const w = window as unknown as { __d: number }; const d0 = w.__d; const rects = new Set<string>(); const t0 = performance.now(); let raf = 0
-    const f = () => { raf++; const r = document.querySelector('#talk .site-chat[data-replay]')!.getBoundingClientRect(); rects.add([r.top, r.height, r.left, r.width].map(n => n.toFixed(1)).join(',')); if (performance.now() - t0 < 3000) requestAnimationFrame(f); else res({ raf, rects: [...rects], draws: w.__d - d0, y: scrollY, h: document.documentElement.scrollHeight }) }
-    requestAnimationFrame(f)
-  }))
-  console.log('DIAG ' + JSON.stringify(diag))
   await expect(chat).toHaveScreenshot('site-chat.png', shot)
 })
 

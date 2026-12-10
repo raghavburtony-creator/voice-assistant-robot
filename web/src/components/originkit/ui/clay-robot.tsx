@@ -684,6 +684,10 @@ float skyVis(vec3 p, vec3 n) {
     return 1.0 - uAO * 0.5 * occ / 3.0;
 }
 
+/* Otto: everything below that draws glyphs, resting mouths and screen effects is compiled only into the faces
+   variant of this shader (OTTO_FACES 1), built the first time a face needs it; the default variant is the robot's
+   own pill-eyed shader, so mounting costs no more to compile than before. */
+#if OTTO_FACES // Otto: faces variant only
 // Otto: 2-D shapes for the eye glyphs, the resting mouths and the screen effects (head units, screen space).
 float sdSeg(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
@@ -805,20 +809,24 @@ float glyphSD(vec2 g, vec2 r, int id, float seed) {
     }
     return 1e3;
 }
+#endif // Otto
 
 float eyeSD(vec2 p) {
     vec2 q = p - vec2(uEye.x, -0.5 + uEye.y);
+#if OTTO_FACES // Otto: faces variant only
     // Otto: both eyes a battery: one wide battery across the middle of the screen.
     if (abs(uGlyph.x - 10.0) < 0.5 && abs(uGlyph.y - 10.0) < 0.5) {
         float sb = clamp(uEye.z, 0.06, 1.2);
         return batterySD(vec2(q.x, q.y / sb), vec2(0.85, 0.3), 4.0) * min(sb, 1.0);
     }
+#endif // Otto
     bool left = q.x < 0.0; // Otto
     float side = left ? uEyeShape.y : uEyeShape.z; // Otto: each eye's own height
     q.x = abs(q.x) - 0.5;
     // Otto: tilt each eye about its centre; in the mirrored half-space one angle tilts both eyes symmetrically.
     float ct = cos(uEyeShape.x), st = sin(uEyeShape.x);
     q = vec2(ct * q.x - st * q.y, st * q.x + ct * q.y);
+#if OTTO_FACES // Otto: faces variant only
     // Otto: any glyph but the pill: scaled by the eye's size, squashed by how open it is (and so by blinks).
     float id = left ? uGlyph.x : uGlyph.y;
     if (id > 0.5) {
@@ -827,6 +835,7 @@ float eyeSD(vec2 p) {
         s.y /= sy;
         return glyphSD(vec2(-s.x, s.y), vec2(left ? -s.x : s.x, s.y), int(id + 0.5), left ? 0.0 : 1.0) * side * min(sy, 1.0);
     }
+#endif // Otto
     float hy = max(0.4 * uEye.z * side, 0.03);
     float rect = sdRR(q, vec2(0.39, hy), min(0.13, hy));
     float arc = sdArc(q + vec2(0.0, 0.15), vec2(0.906, 0.423), 0.28, 0.07);
@@ -846,6 +855,7 @@ float mouthSD(vec2 p) {
     return d;
 }
 
+#if OTTO_FACES // Otto: faces variant only
 // Otto: the resting mouth (MOUTH_SHAPES ids), thinning away as the talking bars come in.
 float restMouthSD(vec2 p) {
     if (uRest.x < 0.5 || uRest.y < 0.01 || uMouthOn > 0.99) return 1e3;
@@ -883,6 +893,7 @@ vec3 effectsSD(vec2 p) {
     }
     return d;
 }
+#endif // Otto
 
 float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -1015,6 +1026,7 @@ void main() {
                     // Eyes: a 2-D shape on the screen, anti-aliased over
                     // the pixel's footprint in head units.
                     vec3 ph = toHead(toBody(uW2S * p));
+#if OTTO_FACES // Otto: faces variant only
                     // Otto: eyes (faded by uGlyph.z while a glyph is swapped), talking bars and resting mouth (faded
                     // by uRest.y), each its own layer; with both fades at 1 this is the robot's min(eye, mouth).
                     float eD = eyeSD(ph.xy);
@@ -1039,6 +1051,13 @@ void main() {
                     }
                     float halo = uGlow * max(exp(-max(eD, 0.0) * 7.0) * uGlyph.z,
                                              max(exp(-max(mD, 0.0) * 7.0), exp(-max(rD, 0.0) * 7.0) * uRest.y)) * (1.0 - eye);
+#else // Otto: the default variant, as the robot draws its own eyes
+                    float eD = min(eyeSD(ph.xy), mouthSD(ph.xy)); // Otto: + mouth
+                    float eW = 0.75 * pxk * t / (uScale * kq);
+                    float eye = 1.0 - smoothstep(-eW, eW, eD);
+                    float front = smoothstep(0.3, 0.5, ph.z);
+                    float halo = uGlow * exp(-max(eD, 0.0) * 7.0) * (1.0 - eye);
+#endif // Otto
                     col += uEyeCol * halo * 0.35 * front;
                     col = mix(col, uEyeCol, eye * front);
                 }
@@ -1097,6 +1116,58 @@ void main() {
     fragColor = vec4(col, 1.0);
 }
 `
+
+/** Otto: the fragment shader with or without the glyph, resting-mouth and effect code (OTTO_FACES). */
+function fragSource(faces: boolean): string {
+    return FRAG.replace("#version 300 es\n", `#version 300 es\n#define OTTO_FACES ${faces ? 1 : 0}\n`)
+}
+
+/** Otto: the uniforms the robot sets every draw. */
+const UNIFORMS = [
+    "uRes", "uS", "uOff", "uRoll", "uD", "uW2S", "uScale", "uHop", "uSq",
+    "uBody", "uHead", "uEye", "uBoxMin", "uBoxMax", "uSun", "uSunCol", "uSky",
+    "uSkyUp", "uSkySide", "uSkyAway", "uSoft", "uAO", "uBgTop", "uBgBot", "uCurve", "uShadowCol", "uShDepth", "uClay",
+    "uVisor", "uEyeCol", "uGlow", "uSamples", "uWalkX", "uFeet", "uArms", "uArmExt", "uBodyBox",
+    "uMouth", "uMouthOn", "uClear", "uEyeShape",
+    "uGlyph", "uRest", "uFx", // eye glyphs, resting mouth, screen effects
+]
+
+/** Otto: a linked program and its uniform locations. */
+interface ClayProgram {
+    prog: WebGLProgram
+    uni: Record<string, WebGLUniformLocation | null>
+}
+
+/** Otto: compiles and links one variant of the robot's shader (null if the driver refuses it). */
+function buildProgram(gl: WebGL2RenderingContext, faces: boolean): ClayProgram | null {
+    const vs = compile(gl, gl.VERTEX_SHADER, VERT)
+    const fs = compile(gl, gl.FRAGMENT_SHADER, fragSource(faces))
+    if (!vs || !fs) {
+        if (vs) gl.deleteShader(vs)
+        if (fs) gl.deleteShader(fs)
+        return null
+    }
+    const prog = gl.createProgram()
+    if (!prog) return null
+    gl.attachShader(prog, vs)
+    gl.attachShader(prog, fs)
+    gl.bindAttribLocation(prog, 0, "aPos")
+    gl.linkProgram(prog)
+    gl.deleteShader(vs)
+    gl.deleteShader(fs)
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        gl.deleteProgram(prog)
+        return null
+    }
+    const uni: Record<string, WebGLUniformLocation | null> = {}
+    for (const n of UNIFORMS) uni[n] = gl.getUniformLocation(prog, n)
+    return { prog, uni }
+}
+
+/** Otto: whether the host's face needs the faces variant (any glyph, resting mouth or effect). */
+function wantsFaces(ctl: ClayControl | null | undefined): boolean {
+    return !!ctl && (ctl.glyphL > 0 || ctl.glyphR > 0 || ctl.mouthShape > 0 || ctl.blush > 0 || ctl.sweat > 0 || ctl.tear > 0)
+}
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
     const sh = gl.createShader(type)
@@ -1252,9 +1323,12 @@ export default function ClayRobot({
         let raf = 0
         let gl: WebGL2RenderingContext | null = null
         let program: WebGLProgram | null = null
+        // Otto: the default (pill-eyed) program, and the faces variant: null until first needed, false if it failed.
+        let basePack: ClayProgram | null = null
+        let facesPack: ClayProgram | null | false = null
         let buffer: WebGLBuffer | null = null
         let vao: WebGLVertexArrayObject | null = null
-        const uni: Record<string, WebGLUniformLocation | null> = {}
+        let uni: Record<string, WebGLUniformLocation | null> = {} // Otto: the current program's
         let timerExt: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null
         const queries: { q: WebGLQuery; level: number }[] = []
 
@@ -1352,20 +1426,14 @@ export default function ClayRobot({
             }) as WebGL2RenderingContext | null
             if (!ctx) return false
             gl = ctx
-            const vs = compile(gl, gl.VERTEX_SHADER, VERT)
-            const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG)
-            if (!vs || !fs) return false
-            const prog = gl.createProgram()
-            if (!prog) return false
-            gl.attachShader(prog, vs)
-            gl.attachShader(prog, fs)
-            gl.bindAttribLocation(prog, 0, "aPos")
-            gl.linkProgram(prog)
-            gl.deleteShader(vs)
-            gl.deleteShader(fs)
-            if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false
-            program = prog
-            gl.useProgram(prog)
+            // Otto: only the default variant at mount; the faces variant is built when a face first needs it.
+            const pack = buildProgram(gl, false)
+            if (!pack) return false
+            basePack = pack
+            facesPack = null
+            program = pack.prog
+            uni = pack.uni
+            gl.useProgram(program)
             vao = gl.createVertexArray()
             gl.bindVertexArray(vao)
             buffer = gl.createBuffer()
@@ -1373,15 +1441,6 @@ export default function ClayRobot({
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
             gl.enableVertexAttribArray(0)
             gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-            const names = [
-                "uRes", "uS", "uOff", "uRoll", "uD", "uW2S", "uScale", "uHop", "uSq",
-                "uBody", "uHead", "uEye", "uBoxMin", "uBoxMax", "uSun", "uSunCol", "uSky",
-                "uSkyUp", "uSkySide", "uSkyAway", "uSoft", "uAO", "uBgTop", "uBgBot", "uCurve", "uShadowCol", "uShDepth", "uClay",
-                "uVisor", "uEyeCol", "uGlow", "uSamples", "uWalkX", "uFeet", "uArms", "uArmExt", "uBodyBox",
-                "uMouth", "uMouthOn", "uClear", "uEyeShape", // Otto
-                "uGlyph", "uRest", "uFx", // Otto: eye glyphs, resting mouth, screen effects
-            ]
-            for (const n of names) uni[n] = gl.getUniformLocation(prog, n)
             timerExt = gl.getExtension("EXT_disjoint_timer_query_webgl2") as typeof timerExt
             queries.length = 0
             needResize = true
@@ -1621,6 +1680,10 @@ export default function ClayRobot({
             const sk = p.adv.skyStrength
 
             const g = gl
+            // Otto: draw with the faces variant while a face needs it (building it the first time), else the default.
+            if (wantsFaces(ctl) && facesPack === null) facesPack = buildProgram(g, true) ?? false
+            const pack = wantsFaces(ctl) && facesPack ? facesPack : basePack
+            if (pack) { program = pack.prog; uni = pack.uni }
             g.useProgram(program)
             g.uniform2f(uni.uRes, W, H)
             g.uniform1f(uni.uS, S)
@@ -2050,6 +2113,8 @@ export default function ClayRobot({
             cancelAnimationFrame(raf)
             gl = null
             program = null
+            basePack = null // Otto: both variants went with the context
+            facesPack = null
         }
         const onRestored = () => {
             if (disposed) return
@@ -2084,7 +2149,9 @@ export default function ClayRobot({
                 for (const q of queries) gl.deleteQuery(q.q)
                 if (buffer) gl.deleteBuffer(buffer)
                 if (vao) gl.deleteVertexArray(vao)
-                if (program) gl.deleteProgram(program)
+                // Otto: both shader variants.
+                if (basePack) gl.deleteProgram(basePack.prog)
+                if (facesPack) gl.deleteProgram(facesPack.prog)
                 // Otto: give the context back now rather than at garbage collection, so a page that mounts and
                 // unmounts the robot (SPA navigation) never runs into the browser's limit on live WebGL contexts.
                 // Only once the canvas has really left the page: React's StrictMode (and a quick re-run of this
