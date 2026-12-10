@@ -166,7 +166,7 @@ function shape(event: OttoEvent, size: ReactionSize): Omit<Reaction, 'why'> {
       // `faceMs` lets a caller (the battery, the idle clock) hold a face a little longer; bounded so it cannot pin the face.
       const hold = typeof d.faceMs === 'number' && Number.isFinite(d.faceMs) ? Math.min(8000, Math.max(500, d.faceMs)) : 1800
       return { size, face, faceMs: hold, gesture, gestureIntensity: gesture ? intensity : undefined,
-        look: d.look === 'user' ? 'user' : look, lookMs: 1500 }
+        look: d.look === 'user' ? 'user' : look, lookMs: 1500, say: event.message } // text counterpart for screen readers (D-06)
     }
     default:
       return { size: 'none' }

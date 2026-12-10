@@ -188,8 +188,8 @@ describe('faces for real signals', () => {
 
   it('express can hold a face longer, bounded: battery and boredom', () => {
     const r = make()
-    expect(r.decide({ type: 'express', importance: 'minor', topic: 'battery', data: { expression: 'lowBattery', faceMs: 5000 } }, AWAKE, 0))
-      .toMatchObject({ face: 'lowBattery', faceMs: 5000 })
+    expect(r.decide({ type: 'express', importance: 'minor', topic: 'battery', message: 'Your battery is low', data: { expression: 'lowBattery', faceMs: 5000 } }, AWAKE, 0))
+      .toMatchObject({ face: 'lowBattery', faceMs: 5000, say: 'Your battery is low' })
     expect(r.decide({ type: 'express', topic: 'bored', data: { expression: 'bored', faceMs: 1e9 } }, AWAKE, SPACED)).toMatchObject({ face: 'bored', faceMs: 8000 })
     expect(r.decide({ type: 'express', topic: 'x', data: { expression: 'bored', faceMs: 'long' } }, AWAKE, 2 * SPACED).faceMs).toBe(1800)
   })

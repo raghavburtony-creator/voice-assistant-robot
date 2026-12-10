@@ -12,6 +12,7 @@ import type { GestureChannel } from '../robot/gestures'
 import type { RobotExpression } from '../robot/robot'
 import type { OttoEvent, OttoEvents } from './events'
 import { watchLowBattery } from './battery'
+import { boredDelayMs, isAudiblePlayback, taskFace } from './ambient'
 import { attentionAnnouncement, createReactor, type Awareness, type Reaction } from './reactions'
 
 export type ReactionListener = (event: OttoEvent, reaction: Reaction) => void
@@ -137,7 +138,7 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
       if (!t) { setTaskLook(was => was.asking ? { face: null, thinking: false, asking: false, question: '' } : was); return }
       if (looked !== t.id && t.where !== undefined && !live.current.talking) { looked = t.id; stage.lookAt(t.where, 1.5) }
       const thinking = t.ms >= live.current.settings.thinkingAfterMs
-      const face = thinking ? 'focused' : 'searching'
+      const { face } = taskFace(t.ms, live.current.settings.thinkingAfterMs)
       setTaskLook(was => (was.face === face && was.thinking === thinking && !was.asking ? was : { face, thinking, asking: false, question: '' }))
     }
     taskTimer.current = window.setInterval(check, 200)
@@ -200,14 +201,16 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
     if (!settings.enabled || typeof document === 'undefined') return
     const playing = new Set<EventTarget>()
     const isMedia = (t: EventTarget | null): t is HTMLMediaElement => typeof HTMLMediaElement !== 'undefined' && t instanceof HTMLMediaElement
-    const onPlay = (e: Event) => { if (isMedia(e.target)) { playing.add(e.target); setMediaPlaying(true) } }
-    const onStop = (e: Event) => { if (e.target && playing.delete(e.target)) setMediaPlaying(playing.size > 0) }
-    const stops = ['pause', 'ended', 'emptied', 'error'] as const
-    document.addEventListener('play', onPlay, true)
-    for (const t of stops) document.addEventListener(t, onStop, true)
+    const audible = (m: HTMLMediaElement) => isAudiblePlayback({ paused: m.paused || m.ended, muted: m.muted, volume: m.volume, hasSrcObject: m.srcObject !== null })
+    const update = (e: Event) => {
+      if (!isMedia(e.target)) return
+      if (audible(e.target)) playing.add(e.target); else playing.delete(e.target)
+      setMediaPlaying(playing.size > 0)
+    }
+    const stops = ['play', 'playing', 'pause', 'ended', 'emptied', 'error', 'volumechange'] as const
+    for (const t of stops) document.addEventListener(t, update, true)
     return () => {
-      document.removeEventListener('play', onPlay, true)
-      for (const t of stops) document.removeEventListener(t, onStop, true)
+      for (const t of stops) document.removeEventListener(t, update, true)
       setMediaPlaying(false)
     }
   }, [settings.enabled])
@@ -215,14 +218,14 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
   // A low battery: a moment of the lowBattery face, through the usual reaction path.
   useEffect(() => {
     if (!settings.enabled) return
-    return watchLowBattery(() => handle({ type: 'express', importance: 'minor', topic: 'battery', data: { expression: 'lowBattery', faceMs: 5000 } }))
+    return watchLowBattery(() => handle({ type: 'express', importance: 'minor', topic: 'battery', message: 'Your battery is low', data: { expression: 'lowBattery', faceMs: 5000 } }))
   }, [settings.enabled, handle])
 
   // A long quiet while awake (he has looked around and nobody has come back), before he falls asleep: bored.
   const idleState = idle.state
   useEffect(() => {
     if (!settings.enabled || idleState !== 'idle') return
-    const wait = Math.max(1000, (idleTimes.sleepTimeoutMs - idleTimes.idleLookAroundMs) / 2)
+    const wait = boredDelayMs(idleTimes.idleLookAroundMs, idleTimes.sleepTimeoutMs)
     const id = window.setTimeout(() => handle({ type: 'express', importance: 'minor', topic: 'bored', data: { expression: 'bored', faceMs: 4000 } }), wait)
     return () => window.clearTimeout(id)
   }, [settings.enabled, idleTimes.sleepTimeoutMs, idleTimes.idleLookAroundMs, idleState, handle])
