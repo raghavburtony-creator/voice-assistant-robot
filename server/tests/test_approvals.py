@@ -347,8 +347,14 @@ def test_decide_is_called_from_the_bridge_only():
     # (session/inbox.py), which only `Bridge.answer_approval` calls. Nothing else may decide.
     assert set(callers) == {"bridge.py", "session/inbox.py"}, callers
     voice = Path(approvals_module.__file__).parent
-    reachers = sorted(
+    # Any reference to the name (a call, an attribute, an import, a definition) outside its definition and the bridge fails,
+    # so `from app.voice.session.inbox import answer_approval` elsewhere cannot get past this either.
+    reachers = sorted({
         p.relative_to(voice).as_posix() for p in voice.rglob("*.py")
-        if "inbox.answer_approval(" in p.read_text(encoding="utf-8")
-    )
-    assert reachers == ["bridge.py"], reachers
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
+        if (isinstance(node, ast.Name) and node.id == "answer_approval")
+        or (isinstance(node, ast.Attribute) and node.attr == "answer_approval")
+        or (isinstance(node, ast.alias) and node.name == "answer_approval")
+        or (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "answer_approval")
+    })
+    assert reachers == ["bridge.py", "session/inbox.py"], reachers
