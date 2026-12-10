@@ -16,8 +16,8 @@ const realNavigator = (): NavigatorLike | undefined => (typeof navigator === 'un
 export const isLowBattery = (b: Pick<BatteryLike, 'level' | 'charging'>): boolean =>
   Number.isFinite(b.level) && b.level < LOW_BATTERY_LEVEL && !b.charging
 
-/** Calls `onLow` when the battery becomes low (and again only after it has recovered). Returns a stop function. */
-export function watchLowBattery(onLow: () => void, nav: NavigatorLike | undefined = realNavigator()): () => void {
+/** Calls `onLow` when the battery becomes low (and again only after it has recovered), and `onRecover` when it stops being low. Returns a stop function. */
+export function watchLowBattery(onLow: () => void, nav: NavigatorLike | undefined = realNavigator(), onRecover?: () => void): () => void {
   if (!nav || typeof nav.getBattery !== 'function') return () => {}
   let stopped = false
   let release = () => {}
@@ -28,6 +28,7 @@ export function watchLowBattery(onLow: () => void, nav: NavigatorLike | undefine
       const check = () => {
         const low = isLowBattery(battery)
         if (low && !wasLow) onLow()
+        else if (!low && wasLow) onRecover?.()
         wasLow = low
       }
       battery.addEventListener('levelchange', check)

@@ -35,6 +35,17 @@ describe('watchLowBattery', () => {
     stop()
   })
 
+  it('calls onRecover when the battery stops being low', async () => {
+    const b = fakeBattery(0.1), onLow = vi.fn(), onRecover = vi.fn()
+    const stop = watchLowBattery(onLow, { getBattery: async () => b }, onRecover)
+    await flush()
+    expect(onLow).toHaveBeenCalledTimes(1)
+    expect(onRecover).not.toHaveBeenCalled()
+    b.charging = true; b.fire('chargingchange')
+    expect(onRecover).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   it('is silent while charging, and reports at start when already low', async () => {
     const charging = fakeBattery(0.05, true), onLow = vi.fn()
     watchLowBattery(onLow, { getBattery: async () => charging })

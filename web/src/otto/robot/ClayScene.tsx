@@ -215,9 +215,11 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         moved += Math.abs(shown.mouthFade - mouthFade)
         ctl.mouthShape = shown.mouth
         ctl.mouthFade = shown.mouthFade
-        ctl.blush = face.blush
-        ctl.sweat = face.sweat
-        ctl.tear = face.tear
+        // Snap the tail of the ease to zero, so a tiny leftover never keeps the faces program in use.
+        const snap = (v: number) => (v < 1e-3 ? 0 : v)
+        ctl.blush = snap(face.blush)
+        ctl.sweat = snap(face.sweat)
+        ctl.tear = snap(face.tear)
         // The effect clock only runs without reduced motion, so spinning, blinking and falling things freeze.
         const animated = !still && (ANIMATED_GLYPHS.has(shown.l) || ANIMATED_GLYPHS.has(shown.r) || face.tear > 0.01)
         if (animated) shown.fx = (shown.fx + dt) % 3600
