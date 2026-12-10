@@ -17,6 +17,7 @@ import { BargeInGate, OpenMicGate, type DiagnosticSink, type OpenMicStep } from 
 import { isMicTransmitting, micFrameRoute } from './micFramePolicy'
 import { findGuideTarget, findGuideTask } from './guidance/targets'
 import { isRuntimeId } from './runtimeId'
+import { TurnReporter, telemetryMessage, type TelemetryMessage } from './turnTelemetry'
 import type { AvatarEvent } from './awareness/avatar'
 import type { OttoEvent } from './awareness/events'
 import {
@@ -134,6 +135,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const lastFrameAt = useRef<number | null>(null)
   const recorder = useRef<Recorder | null>(null)
   const player = useRef<SpeechPlayer | null>(null)
+  /** The server's current turn, and what this page reports about it (D-38): ids and closed names only, never text. */
+  const turns = useRef(new TurnReporter())
   const openEntry = useRef<{ role: TranscriptEntry['role']; id: number } | null>(null)
   const nextId = useRef(0)
   const actionRef = useRef(onAction)
@@ -436,7 +439,16 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     // Everything that needs the click's user activation (speech player, microphone) happens before the first await.
     const speech = new audio.SpeechPlayer()
     player.current = speech
-    speech.onIdle = () => setStatus(current => current === 'speaking' ? 'listening' : current)
+    turns.current = new TurnReporter()
+    // Sent only on this conversation's open socket: telemetry never outlives the conversation (D-17, D-38).
+    const report = (message: TelemetryMessage | null) => {
+      const ws = socket.current
+      if (message && ws && ws === opened && ws.readyState === 1) ws.send(JSON.stringify(message))
+    }
+    speech.onIdle = () => {
+      setStatus(current => current === 'speaking' ? 'listening' : current)
+      report(turns.current.onIdle())
+    }
     void speech.resume()
     let opened: WebSocket | undefined
     if (withMic) startMic(audio, () => opened)
@@ -461,7 +473,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
       ws.onmessage = event => {
         if (event.data instanceof ArrayBuffer) {
           // The rest of a turn the visitor already cut off is dropped by the player; it must not show Otto as speaking again.
-          if (player.current?.play(event.data)) setStatus(current => current === 'listening' ? 'speaking' : current)
+          if (player.current?.play(event.data)) {
+            setStatus(current => current === 'listening' ? 'speaking' : current)
+            report(turns.current.onAudio())
+          }
           return
         }
         if (typeof event.data !== 'string') return
@@ -490,10 +505,14 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
               armQuiet()
             }
             break
+          case 'turn':
+            turns.current.onTurn(message.id)
+            break
           case 'transcript':
             addTranscript(message.role, message.text)
             break
           case 'interrupted':
+            turns.current.onInterrupted()
             // The server heard the visitor over Otto (its own voice detection). If Otto was still audible here, that is
             // a barge-in; if this page already cut him off (interrupt()), it is the server catching up.
             if (player.current?.playing) countInterruption()
@@ -504,12 +523,14 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
           case 'turn_complete':
             diagnosticRef.current?.({ type: 'turn_complete' })
             player.current?.endTurn()
+            report(turns.current.onTurnComplete(player.current?.playing ?? false))
             openEntry.current = null
             break
           case 'action':
             {
               const action = toAssistantAction(message, id => findGuideTarget(id) !== null, id => findGuideTask(id) !== null,
                 id => findDestination(id) !== null)
+              report(telemetryMessage(action ? 'action_verified' : 'action_rejected', message.turn, message.action))
               if (action) {
                 // Preserve the latest task progress before host navigation can unmount this interface.
                 if (action.action === 'navigate') flushContext.current()

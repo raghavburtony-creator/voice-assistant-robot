@@ -33,6 +33,7 @@ const CORE = [
   'runtimeId.ts',
   'soundCues.ts',
   'speechGate.ts',
+  'turnTelemetry.ts',
   'sign/sign.ts',
   'signRecognition.ts',
 ]

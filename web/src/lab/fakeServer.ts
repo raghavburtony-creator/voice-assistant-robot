@@ -258,7 +258,15 @@ export class FakeVoiceServer {
       type: string; text?: string; key?: string; data?: unknown; source?: unknown; generation?: unknown;
       proposal?: unknown; request_id?: unknown; accepted?: unknown; id?: unknown;
       enabled?: unknown; record_id?: unknown; all?: unknown; approved?: unknown; token?: unknown; answer?: unknown;
-      task_ids?: unknown; decision_ids?: unknown;
+      task_ids?: unknown; decision_ids?: unknown; event?: unknown; turn?: unknown; action?: unknown;
+    }
+    if (message.type === 'telemetry') {
+      // What the page reports about a turn (D-38). Kept for tests; only ids and closed names, as on the real server.
+      if (typeof message.event === 'string' && typeof message.turn === 'string') {
+        this.telemetry.push({ event: message.event, turn: message.turn, ...(typeof message.action === 'string' ? { action: message.action } : {}) })
+        this.log(`telemetry ${message.event}`)
+      }
+      return
     }
     if (message.type === 'outbox_ack') {
       if (typeof message.id === 'string') this.outbox = this.outbox.filter(item => item.id !== message.id)
@@ -444,6 +452,9 @@ export class FakeVoiceServer {
         this.stopStreaming()
         this.later(() => { this.send({ type: 'interrupted' }); this.log('interrupted (a new message ended the turn)') }, 250)
       }
+      // A typed message opens a turn (D-38), as on the real server, before anything else of it goes out.
+      this.turn = Array.from({ length: 16 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
+      this.send({ type: 'turn', id: this.turn })
       const text = (message.text ?? '').trim()
       const ask = /^(show me|where is) /i.exec(text)
       const remember = /^(?:please\s+)?remember(?:\s+that)?\s+(.{1,600})$/i.exec(text)
@@ -542,7 +553,7 @@ export class FakeVoiceServer {
   /** The model calls a tool that sends an action (as tools.py does), e.g. start_guided_task: { action: 'task', task }. */
   action(action: Record<string, unknown>) {
     if (!this.socket || !this.connected) return false
-    this.send({ type: 'action', ...action })
+    this.send({ type: 'action', ...action, ...(this.turn ? { turn: this.turn } : {}) })
     this.log(`action: ${JSON.stringify(action)}`)
     return true
   }
@@ -584,6 +595,10 @@ export class FakeVoiceServer {
   private persistMemoryProfile() {
     try { localStorage.setItem(FAKE_MEMORY_PROFILE_KEY, JSON.stringify(this.savedMemories)) } catch { /* lab persistence is best-effort */ }
   }
+  /** The current turn id (D-38), and what the page reported about turns. */
+  turn: string | null = null
+  readonly telemetry: { event: string; turn: string; action?: string }[] = []
+
   private send(message: object) { this.socket?.deliver(JSON.stringify(message)) }
   private stopStreaming() {
     window.clearInterval(this.streaming)

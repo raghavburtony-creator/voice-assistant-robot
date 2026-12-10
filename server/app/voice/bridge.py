@@ -22,6 +22,7 @@ from typing import Any, AsyncIterator, Protocol
 
 from fastapi import WebSocket
 
+from app import telemetry
 from app.config import settings
 from app.voice.events import Action, EventTranslator, Interrupted, Speech, Transcript, TurnComplete, VoiceEvent
 from app.voice.output import OutputChannel
@@ -628,6 +629,7 @@ class Bridge:
             elif kind == "context":
                 await self.update_context(event)
             elif kind == "text" and isinstance(event.get("text"), str) and event["text"].strip():
+                self._open_turn("text")
                 if not self._count_turn():
                     return
                 visitor_text = event["text"][:MAX_TEXT_CHARS]
@@ -681,8 +683,16 @@ class Bridge:
                 if result["operation"] == "forget_all" and result["status"] == "forgotten":
                     await self.out.flush()  # same reason as switch-off: the open model connection still holds the memory
                     return
+            elif kind == "telemetry":
+                telemetry.client_event(event)  # browser verification and playback, against a turn of this session (D-38)
             elif kind == "stop":
                 return
+
+    def _open_turn(self, kind: str) -> None:
+        """Starts a correlated turn (D-38) and tells the browser its id, so its own reports name the same turn."""
+        turn_id = telemetry.start_turn(kind)
+        if turn_id is not None:
+            self.out.control({"type": "turn", "id": turn_id})
 
     async def close(self) -> None:
         """Ends session work and drops the server-only memory owner binding."""
@@ -719,15 +729,21 @@ class Bridge:
     def _deliver(self, event: VoiceEvent) -> None:
         """Queues one event for the browser. Never waits on the socket."""
         if isinstance(event, Speech):
+            telemetry.first_audio()
             self.out.audio(event.pcm)
         elif isinstance(event, Interrupted):
+            telemetry.interrupted()
             self.out.interrupt()
         elif isinstance(event, Transcript):
             self.out.control({"type": "transcript", "role": event.role, "text": event.text})
         elif isinstance(event, TurnComplete):
+            telemetry.end_turn("complete")
             self.out.control({"type": "turn_complete"})
         elif isinstance(event, Action):
-            self.out.control({"type": "action", **event.payload})
+            telemetry.event("action.sent", action=event.payload.get("action"))
+            trace_state = telemetry.current()
+            turn = {"turn": trace_state.turn} if trace_state is not None and trace_state.turn else {}
+            self.out.control({"type": "action", **event.payload, **turn})
 
     async def model_to_browser(self) -> None:
         async for event in self.live.events():
@@ -764,6 +780,7 @@ class Bridge:
                 # (Gemini sends input transcription per turn, with no separate end-of-user-turn event).
                 if isinstance(item, Transcript) and item.role == "user" and not self._user_turn_open:
                     self._user_turn_open = True
+                    self._open_turn("voice")
                     if not self._count_turn():
                         return
                 elif isinstance(item, (TurnComplete, Interrupted)):  # an interrupted turn ends with no turn_complete
