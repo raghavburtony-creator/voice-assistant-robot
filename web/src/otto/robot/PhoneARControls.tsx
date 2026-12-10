@@ -68,7 +68,9 @@ export default function PhoneARControls({ ar }: Props) {
         data-hand={ar.handInput}>
         {!ar.placed && <span className="otto-ar-overlay__reticle" data-hit={ar.hasPlacementHit} aria-hidden="true" />}
         <p role="status">{phoneARPlacementStatus(ar)}</p>
-        <p className="otto-ar-overlay__input" data-hand={ar.handInput}>{phoneARPlacementDetail(ar)}</p>
+        {phoneARPlacementDetail(ar) !== '' && (
+          <p className="otto-ar-overlay__input" data-hand={ar.handInput}>{phoneARPlacementDetail(ar)}</p>
+        )}
         <div className="otto-ar-overlay__actions">
           {button(ar.placed ? 'reposition' : 'place')}
           {button('floating')}

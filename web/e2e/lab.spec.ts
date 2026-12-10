@@ -755,7 +755,7 @@ test('phone AR accepts a hand pinch only when hand tracking is granted, and touc
 
   // The hand drops out mid-session: touch still repositions and exits, and Exit releases every listener.
   await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(false))
-  await expect(page.locator('.otto-ar-overlay__input')).toHaveText('')
+  await expect(page.locator('.otto-ar-overlay__input')).toHaveCount(0)
   await placed.getByRole('button', { name: 'Reposition Otto' }).click()
   await expect(group).toBeFocused()
   await group.getByRole('button', { name: 'Return to floating' }).click()
