@@ -549,6 +549,78 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
 })
 
 
+test('phone AR tells the visitor in the overlay when a placement loses its hit, and when they return to floating (D-06)', async ({ page }) => {
+  await installFakeXRBasics(page)
+  await page.addInitScript(() => {
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    Object.defineProperty(window, '__hitAvailable', { value: { on: true }, configurable: true })
+    const hit = { getPose: () => ({ transform: { matrix } }), createAnchor: async () => ({ anchorSpace: {}, delete: () => {} }) }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => ((window as unknown as { __hitAvailable: { on: boolean } }).__hitAvailable.on ? [hit] : []),
+      getPose: () => ({ transform: { matrix } }),
+    }
+    const listeners = new Set<(event: Event) => void>()
+    const timers = new Map<number, number>()
+    let frameId = 0
+    const session = {
+      inputSources: [],
+      addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: (event: Event) => void) => listeners.delete(listener),
+      updateRenderState: () => {},
+      requestReferenceSpace: async () => ({}),
+      requestHitTestSource: async () => ({ cancel: () => {} }),
+      requestAnimationFrame: (callback: (time: number, next: typeof frame) => void) => {
+        const id = ++frameId
+        timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 30))
+        return id
+      },
+      cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+      end: async () => { for (const listener of listeners) listener(new Event('end')) },
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: { isSessionSupported: async (mode: string) => mode === 'immersive-ar', requestSession: async () => session },
+    })
+  })
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  const overlay = page.locator('.otto-ar-overlay')
+  await expect(page.locator('.otto-ar-overlay__reticle')).toHaveAttribute('data-hit', 'true')
+  // Press Place, and lose the hit before the next frame reads it: the same tick, so the frame sees no result.
+  await page.evaluate(() => {
+    const place = Array.from(document.querySelectorAll<HTMLButtonElement>('.otto-ar-overlay__actions button'))
+      .find(button => button.textContent === 'Place Otto here')
+    place?.click()
+    ;(window as unknown as { __hitAvailable: { on: boolean } }).__hitAvailable.on = false
+  })
+  await expect(overlay.getByRole('status')).toHaveText('No valid surface or target pose was detected. Aim again and retry.')
+  await expect(overlay.getByRole('status')).toHaveCount(1)
+
+  // Hit comes back and the visitor places: the stale notice is replaced, not left behind.
+  await page.evaluate(() => { (window as unknown as { __hitAvailable: { on: boolean } }).__hitAvailable.on = true })
+  const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
+  await expect(place).toBeEnabled()
+  // Once the hit is back, the "aim again" notice is gone before the visitor presses anything (it would contradict "Target found").
+  await expect(page.locator('.otto-ar-overlay__reticle')).toHaveAttribute('data-hit', 'true')
+  await expect(overlay.getByRole('status')).not.toContainText('No valid surface')
+  await place.click()
+  await expect(overlay.getByRole('status')).not.toContainText('No valid surface')
+  await expect(overlay.getByRole('status')).toHaveCount(1)
+
+  // Returning to floating removes the placement group; the notice moves to its own quiet status and Exit stays.
+  await page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Return to floating' }).click()
+  await expect(page.locator('.otto-ar-overlay__placement')).toHaveCount(0)
+  await expect(overlay.getByRole('status')).toHaveText('Otto is floating in front of you.')
+  await expect(overlay.getByRole('status')).toHaveCount(1)
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeFocused()
+  await page.locator('.otto-ar-overlay__exit').click()
+})
+
 test('phone AR falls back to viewer-relative floating when hit testing is unavailable', async ({ page }) => {
   await installFakeXRBasics(page)
   await page.addInitScript(() => {
@@ -586,6 +658,10 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
   await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
   await expect(panel).toContainText('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
   await expect(page.locator('.otto-ar-overlay__placement')).toHaveCount(0)
+  // The fallback is also spoken in the immersive overlay (D-06): the 2D panel is not visible during a session.
+  await expect(page.locator('.otto-ar-overlay').getByRole('status'))
+    .toHaveText('Surface placement is unavailable in this browser. Otto has opened in floating mode instead.')
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
   expect(await page.evaluate(() => (window as Window & { __placementFallbackStats: {
     optionalFeatures: string[]
   } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors', 'hand-tracking'])
