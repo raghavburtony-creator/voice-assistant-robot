@@ -24,7 +24,9 @@ test('<otto-mascot> mounts, fires otto:ready and draws in its shadow root', asyn
 })
 
 test('20 mount/unmount cycles leak no WebGL contexts and raise no errors', async ({ page }) => {
-  test.setTimeout(60_000)
+  // 40 WebGL mounts on software WebGL. Passing CI runs took 39 to 57 s against the old 60 s budget, so a busy runner
+  // tipped it over. The playground still reports every cycle as it goes, so a real hang shows as a stuck "cycle n of 20".
+  test.setTimeout(120_000)
   await ready(page)
   const webgl = await hasWebGL2(page)
   const baseline = await liveContexts(page)
@@ -32,7 +34,7 @@ test('20 mount/unmount cycles leak no WebGL contexts and raise no errors', async
 
   // The playground's own cycle test.
   await page.getByRole('button', { name: 'Mount and unmount 20 times' }).click()
-  await expect(page.locator('#cycle-out')).toHaveText('20 mount and unmount cycles done', { timeout: 30_000 })
+  await expect(page.locator('#cycle-out')).toHaveText('20 mount and unmount cycles done', { timeout: 50_000 })
   await expect.poll(() => liveContexts(page)).toBe(baseline)
 
   // Our own loop, checking the count after every cycle, not just at the end.
