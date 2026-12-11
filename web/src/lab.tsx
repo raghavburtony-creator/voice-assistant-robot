@@ -180,7 +180,6 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
   const signReader = useMemo(() => new FakeSignRecognizer(FAKE_SIGN_SCRIPTS[signScript]), [signScript])
   const server = useMemo(() => new FakeVoiceServer(addServer), [addServer])
   useEffect(() => () => server.dispose(), [server])
-
   // Movement controls.
   const [panel, setPanel] = useState(false)
   const [speed, setSpeed] = useState(260)
@@ -222,6 +221,13 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
   const eventPlace = () => place === 'target' ? '#lab-target' : place === 'left' ? '.lab-spot-left' : place === 'top' ? '.lab-spot-top' : undefined
   const send = (type: OttoEventType, extra: Partial<OttoEvent> = {}) =>
     events.notify({ type, importance: importance || undefined, where: eventPlace(), topic: extra.topic ?? `lab ${type}`, ...extra })
+  // A hook for the e2e tests: send the page an event of any shape (a prop, a bad prop) the way the server's avatar message
+  // or the host's own bus would. `avatar` goes through the fake server (the real Otto); `notify` goes onto the lab's bus.
+  useEffect(() => {
+    const w = window as unknown as { __ottoLab?: { avatar: (event: Record<string, unknown>) => boolean; notify: (event: OttoEvent) => void } }
+    w.__ottoLab = { avatar: event => server.avatar(event), notify: event => events.notify(event) }
+    return () => { delete w.__ottoLab }
+  }, [server, events])
   const taskCount = useRef(0)
   const runTask = (seconds: number, result: 'succeed' | 'fail') => {
     const job = events.task(`job${++taskCount.current}`, { topic: 'lab task', where: eventPlace() })

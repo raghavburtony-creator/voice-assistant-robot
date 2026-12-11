@@ -1103,3 +1103,76 @@ test('the page reports a turn back to the server: playback start and finish, and
   await page.getByRole('button', { name: 'Voice: start a task the page never offered' }).click()
   await expect(log).toContainText('telemetry action_rejected')
 })
+
+// What Otto wears reaches the robot from every source. The robot is an aria-hidden canvas, so the test reads the text hook
+// `data-worn` that OttoRobot puts on its root from the `worn` prop it hands the scene.
+test.describe('what Otto wears', () => {
+  type Lab = { __ottoLab: { avatar: (event: Record<string, unknown>) => boolean } }
+  const openFull = async (page: import('@playwright/test').Page) => {
+    await page.goto('/lab.html')
+    await page.getByLabel('Use the real Otto').check()
+    await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+    const panel = page.getByRole('region', { name: 'Voice guide' })
+    await panel.getByRole('button', { name: 'Start talking' }).click()
+    await panel.getByRole('button', { name: 'Use text only' }).click()
+    await expect(panel.getByRole('textbox', { name: 'Type a question instead' })).toBeEnabled()
+    return panel
+  }
+  const worn = (page: import('@playwright/test').Page) => page.locator('.otto-robot[data-worn]').first()
+  const send = (page: import('@playwright/test').Page, event: Record<string, unknown>) =>
+    page.evaluate(e => (window as unknown as Lab).__ottoLab.avatar(e), event)
+  const NONE = 'eyes:none head:none neck:none'
+
+  test('an avatar prop event puts a prop on, takes it off, and an invalid one changes nothing', async ({ page }) => {
+    await openFull(page)
+    await expect(worn(page)).toHaveAttribute('data-worn', NONE)
+    expect(await send(page, { kind: 'prop', slot: 'eyes', prop: 'sunglasses' })).toBe(true)
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:sunglasses head:none neck:none')
+    // A wrong slot for the prop, an unknown name, an unknown slot: nothing moves.
+    for (const bad of [{ slot: 'head', prop: 'sunglasses' }, { slot: 'eyes', prop: 'lasers' }, { slot: 'feet', prop: 'bowTie' }, { slot: 'neck', prop: 7 }]) {
+      await send(page, { kind: 'prop', ...bad })
+    }
+    // A valid event after the bad ones lands, so the bad ones were handled (not still in flight).
+    await send(page, { kind: 'prop', slot: 'neck', prop: 'bowTie' })
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:sunglasses head:none neck:bowTie')
+    await send(page, { kind: 'prop', slot: 'eyes', prop: null })
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:none head:none neck:bowTie')
+  })
+
+  test('the avatar overlay wins on the slot it sets and the host\'s other slots stay', async ({ page }) => {
+    await openFull(page)
+    const wears = page.locator('fieldset', { has: page.getByText('Wears', { exact: true }) })
+    await wears.locator('label', { hasText: /^eyes / }).locator('select').selectOption('roundGlasses')
+    await wears.locator('label', { hasText: /^head / }).locator('select').selectOption('crown')
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:roundGlasses head:crown neck:none')
+    await send(page, { kind: 'prop', slot: 'eyes', prop: 'monocle' })
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:monocle head:crown neck:none')
+    // The host changes another slot: the overlay still holds its own.
+    await wears.locator('label', { hasText: /^neck / }).locator('select').selectOption('scarf')
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:monocle head:crown neck:scarf')
+    // The overlay takes off a slot the host set.
+    await send(page, { kind: 'prop', slot: 'head', prop: null })
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:monocle head:none neck:scarf')
+  })
+
+  test('the event still lands while Otto is talking', async ({ page }) => {
+    const panel = await openFull(page)
+    await panel.getByRole('textbox', { name: 'Type a question instead' }).fill('What can you do?')
+    await panel.getByRole('button', { name: 'Send' }).click()
+    await expect(panel.getByRole('button', { name: 'Stop talking' })).toBeVisible() // speaking
+    await send(page, { kind: 'prop', slot: 'head', prop: 'partyHat' })
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:none head:partyHat neck:none')
+  })
+
+  // Asleep is only seen on the lab's own robot (the real Otto's status is not reported there), so this one goes onto the
+  // host's bus: the same express event the avatar message becomes (toOttoEvents), handled by the same useAwareness path.
+  test('the event still lands while Otto is asleep', async ({ page }) => {
+    await page.goto('/lab.html')
+    await page.getByRole('button', { name: 'Sleep now' }).click()
+    await expect(page.locator('strong[role="status"]')).toHaveText('asleep')
+    await page.evaluate(() => (window as unknown as { __ottoLab: { notify: (e: unknown) => void } }).__ottoLab
+      .notify({ type: 'express', importance: 'minor', topic: 'prop', data: { slot: 'neck', prop: 'scarf' } }))
+    await expect(page.locator('strong[role="status"]')).toHaveText('asleep') // still asleep: the prop did not wake him
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:none head:none neck:scarf')
+  })
+})
