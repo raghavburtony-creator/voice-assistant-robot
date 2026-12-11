@@ -960,7 +960,7 @@ test('phone AR remembers a placed spot only when asked, restores it after a relo
 
   await actions.getByRole('button', { name: 'Remember this spot' }).click()
   await expect(overlay).toContainText('Spot saved.')
-  await expect(actions.getByRole('button', { name: 'Forget this spot' })).toBeVisible()
+  await expect(actions.getByRole('button', { name: 'Forget this spot' })).toBeFocused()
   const handles = await runtimeHandles(page)
   expect(handles).toHaveLength(1)
   // Only the runtime's opaque handle, the mode and the time are kept: no pose, frame, depth, mesh or label.
@@ -985,6 +985,7 @@ test('phone AR remembers a placed spot only when asked, restores it after a relo
   expect(await savedSpot(page)).toBeNull()
   expect((await persistStats(page)).deletes).toEqual(handles)
   await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
 
   // With nothing saved, the next placement aims as usual.
@@ -1000,6 +1001,7 @@ test('phone AR remembers a placed spot only when asked, restores it after a relo
   await page.reload()
   panel = await openARPanel(page)
   await panel.getByRole('button', { name: 'Forget the saved AR spot' }).click()
+  await expect(panel.getByRole('status').filter({ hasText: 'The saved AR spot is forgotten.' })).toBeFocused()
   await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
   expect(JSON.parse((await savedSpot(page))!)).toMatchObject({ forget: true })
   await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
@@ -1048,17 +1050,26 @@ test('phone AR opens floating and says why when a saved spot cannot come back, a
     await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
     await expect(panel).toContainText(notice)
     await expect(overlay).toHaveCount(0)
-    expect(await savedSpot(page), runtime).toBeNull()
+    const left = await savedSpot(page)
+    if (runtime === 'unsupported') {
+      // This runtime can't delete the handle, so it is kept only as a mark for one that can, and never restored.
+      expect(JSON.parse(left!)).toMatchObject({ handle, forget: true })
+    } else {
+      expect(left, runtime).toBeNull()
+      expect(await runtimeHandles(page), runtime).toEqual([])
+    }
     await page.locator('.otto-ar-overlay__exit').click()
   }
 
-  // A malformed or expired record is never restored: it is dropped and the visitor aims as usual.
-  for (const bad of ['{"v":1,"handle":"kitchen","mode":"surface","savedAt":1}',
-    JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 })]) {
+  // A malformed record is dropped; an expired one is deleted from the runtime too. Neither is restored.
+  const expired = JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 })
+  for (const [bad, handlesLeft] of [['{"v":1,"handle":"kitchen","mode":"surface","savedAt":1}', [handle]], [expired, []]] as const) {
     panel = await seed('supported', [handle], bad)
+    await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
     await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
     await expect(page.locator('.otto-ar-overlay__reticle')).toBeVisible()
+    await expect.poll(() => runtimeHandles(page)).toEqual(handlesLeft)
     expect(await savedSpot(page)).toBeNull()
     expect((await persistStats(page)).restores).toBe(0)
     await page.locator('.otto-ar-overlay__exit').click()

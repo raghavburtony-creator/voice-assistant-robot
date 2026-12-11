@@ -144,6 +144,15 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
   const [draft, setDraft] = useState('')
   const [selectedHandoffTasks, setSelectedHandoffTasks] = useState<string[]>([])
   const [selectedHandoffDecisions, setSelectedHandoffDecisions] = useState<string[]>([])
+  // The pressed "Forget the saved AR spot" button goes away; its confirmation takes focus so it isn't dropped (#220).
+  const [arSpotForgotten, setArSpotForgotten] = useState(false)
+  const arForgottenRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (arSpotForgotten) arForgottenRef.current?.focus({ preventScroll: true })
+  }, [arSpotForgotten])
+  useEffect(() => {
+    if (phoneAR.phase === 'active') setArSpotForgotten(false)
+  }, [phoneAR.phase])
   // A card shows "Expired" once its time has passed, so the clock is read while there is a card (every 5 s is enough).
   const [now, setNow] = useState(() => Date.now() / 1000)
   const hasPending = pendingCards.length > 0
@@ -299,8 +308,14 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
       {phoneAR.savedPlacement && phoneAR.phase !== 'active' && phoneAR.phase !== 'starting' && (
         <div className="voice-assistant__ar-saved">
           <p className="voice-assistant__why">You saved a spot for Otto on this device. Only the browser's id for it is kept, for up to 30 days.</p>
-          <Button variant="tonal" onClick={phoneAR.forgetSavedPlacement}>Forget the saved AR spot</Button>
+          <Button variant="tonal" onClick={() => {
+            phoneAR.forgetSavedPlacement()
+            setArSpotForgotten(true)
+          }}>Forget the saved AR spot</Button>
         </div>
+      )}
+      {arSpotForgotten && !phoneAR.savedPlacement && phoneAR.phase !== 'active' && (
+        <p ref={arForgottenRef} tabIndex={-1} role="status" className="voice-assistant__why">The saved AR spot is forgotten.</p>
       )}
       {phoneAR.error && <p className="voice-assistant__ar-error" role="alert">{phoneAR.error}</p>}
     </section>

@@ -6,7 +6,7 @@ import {
   PHONE_AR_DEPTH_MAX_STALE_FRAMES, phoneARDepthBytesPerPixel, phoneARDepthFormat, phoneARDepthMeters,
   phoneARDepthMissingFrames, phoneARDepthOcclusion, phoneARDepthSample, phoneARDepthUv, phoneARDepthVisibility,
   type PhoneARDepthSample,
-  PHONE_AR_PLACEMENT_RETENTION_MS, canSavePhoneARPlacement, isPhoneARAnchorHandle, isPhoneARPlacementSaved,
+  PHONE_AR_PLACEMENT_FORGET_MS, PHONE_AR_PLACEMENT_RETENTION_MS, canSavePhoneARPlacement, isPhoneARAnchorHandle, isPhoneARPlacementSaved,
   parsePhoneARSavedPlacement, phoneARRestoreFailureNotice, phoneARRestorePlan, phoneARSavedPlacement,
   phoneARSaveFailureNotice, serializePhoneARSavedPlacement, supportsPhoneARPersistence,
 } from './phoneAR'
@@ -320,11 +320,16 @@ describe('phone AR saved placement (#220)', () => {
     expect(phoneARSavedPlacement(handle, 'object', Number.NaN)).toBeNull()
   })
 
-  it('reads back a saved spot, and treats anything malformed, expired or from the future as nothing saved', () => {
+  it('reads back a saved spot; an expired one only as a mark to delete, then as nothing; malformed or future ones as nothing', () => {
     const text = serializePhoneARSavedPlacement(phoneARSavedPlacement(handle, 'object', now)!)
     expect(parsePhoneARSavedPlacement(text, now + 1000)).toEqual({ v: 1, handle, mode: 'object', savedAt: now })
-    expect(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_RETENTION_MS)).not.toBeNull()
-    expect(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_RETENTION_MS + 1)).toBeNull()
+    expect(isPhoneARPlacementSaved(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_RETENTION_MS))).toBe(true)
+    // Past its retention the handle is still read, so a session that can deletes it from the runtime, but never restored.
+    const expired = parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_RETENTION_MS + 1)
+    expect(expired).toEqual({ v: 1, handle, mode: 'object', savedAt: now, forget: true })
+    expect(isPhoneARPlacementSaved(expired)).toBe(false)
+    expect(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_FORGET_MS)).not.toBeNull()
+    expect(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_FORGET_MS + 1)).toBeNull()
     expect(parsePhoneARSavedPlacement(text, now - 120_000)).toBeNull()
     for (const bad of [
       null, '', 'nope', '[]', 'null',

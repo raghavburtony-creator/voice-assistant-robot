@@ -8,9 +8,10 @@ type Props = { ar: PhoneARState }
  * hit-test flicker, so a screen reader is not interrupted as the phone moves.
  */
 export function phoneARPlacementStatus(
-  ar: Pick<PhoneARState, 'placementMode' | 'placed' | 'placementNotice'>,
+  ar: Pick<PhoneARState, 'placementMode' | 'placed' | 'placementNotice'> & Partial<Pick<PhoneARState, 'restoringPlacement'>>,
 ): string {
   if (ar.placed) return ar.placementNotice ?? 'Otto is placed at the pose you selected.'
+  if (ar.restoringPlacement) return 'Bringing Otto back to the spot you saved…'
   return ar.placementMode === 'surface'
     ? 'Move your phone slowly until a surface is detected, then place Otto.'
     : 'Aim at the real-world target you want Otto attached to, then place Otto.'
@@ -47,6 +48,8 @@ export default function PhoneARControls({ ar }: Props) {
   const actions = phoneARTouchActions({ mode: ar.placementMode, placed: ar.placed, hasHit: ar.hasPlacementHit })
   const groupRef = useRef<HTMLDivElement>(null)
   const exitRef = useRef<HTMLButtonElement>(null)
+  const forgetRef = useRef<HTMLButtonElement>(null)
+  const lastSave = useRef(ar.placementSave)
   const wasPlacing = useRef(false)
   const groupKey = placing ? (ar.placed ? 'placed' : 'choosing') : 'none'
 
@@ -58,6 +61,14 @@ export default function PhoneARControls({ ar }: Props) {
     else if (wasPlacing.current && active) exitRef.current?.focus({ preventScroll: true })
     wasPlacing.current = groupKey !== 'none'
   }, [groupKey, active])
+
+  // Saving swaps "Remember this spot" for "Forget this spot", and forgetting removes it: keep focus on the controls.
+  useEffect(() => {
+    const before = lastSave.current
+    lastSave.current = ar.placementSave
+    if (ar.placementSave === 'saved' && before === 'saving') forgetRef.current?.focus({ preventScroll: true })
+    else if (before === 'saved' && ar.placementSave !== 'saved') groupRef.current?.focus({ preventScroll: true })
+  }, [ar.placementSave])
 
   const run: Record<PhoneARTouchActionId, () => void> = {
     place: ar.confirmPlacement,
@@ -77,7 +88,8 @@ export default function PhoneARControls({ ar }: Props) {
       <div ref={groupRef} tabIndex={-1} role="group" className="otto-ar-overlay__placement"
         aria-label={ar.placed ? 'Otto placement controls' : 'Choose where Otto should appear'}
         data-hand={ar.handInput}>
-        {!ar.placed && <span className="otto-ar-overlay__reticle" data-hit={ar.hasPlacementHit} aria-hidden="true" />}
+        {!ar.placed && !ar.restoringPlacement &&
+          <span className="otto-ar-overlay__reticle" data-hit={ar.hasPlacementHit} aria-hidden="true" />}
         <p role="status">{phoneARPlacementStatus(ar)}</p>
         {phoneARPlacementDetail(ar) !== '' && (
           <p className="otto-ar-overlay__input" data-hand={ar.handInput}>{phoneARPlacementDetail(ar)}</p>
@@ -89,7 +101,7 @@ export default function PhoneARControls({ ar }: Props) {
           {button(ar.placed ? 'reposition' : 'place')}
           {button('floating')}
           {ar.placed && ar.placementSave === 'saved' && (
-            <button type="button" onClick={ar.forgetSavedPlacement}>Forget this spot</button>
+            <button ref={forgetRef} type="button" onClick={ar.forgetSavedPlacement}>Forget this spot</button>
           )}
           {ar.placed && (ar.placementSave === 'available' || ar.placementSave === 'saving') && (
             <button type="button" disabled={ar.placementSave === 'saving'} onClick={ar.savePlacement}>

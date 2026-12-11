@@ -372,8 +372,15 @@ export type PhoneARSavedPlacement = {
   forget?: true
 }
 
-/** A saved spot is kept for 30 days, then dropped without being restored. */
+/**
+ * A saved spot is restorable for 30 days. After that it reads as a `forget` mark for 30 more days, so a session that can
+ * delete the handle from the runtime does; then the record is dropped whatever happened.
+ */
 export const PHONE_AR_PLACEMENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const PHONE_AR_PLACEMENT_FORGET_MS = 2 * PHONE_AR_PLACEMENT_RETENTION_MS
+
+/** How long a saved spot may take to come back before Otto gives up and opens floating. */
+export const PHONE_AR_RESTORE_TIMEOUT_MS = 10_000
 
 /** RFC 9562 text form, which the Anchors Module requires of a persistent handle. Anything else is not stored. */
 const HANDLE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -408,7 +415,10 @@ export function serializePhoneARSavedPlacement(record: PhoneARSavedPlacement): s
   return JSON.stringify(forget ? { v, handle, mode, savedAt, forget } : { v, handle, mode, savedAt })
 }
 
-/** Reads a stored record. Anything malformed, from the future or past its retention reads as nothing saved. */
+/**
+ * Reads a stored record. Anything malformed or from the future reads as nothing saved. A record past its retention reads
+ * as a `forget` mark, so its handle is still deleted from the runtime, and as nothing once the mark has expired too.
+ */
 export function parsePhoneARSavedPlacement(text: string | null, now: number): PhoneARSavedPlacement | null {
   if (text === null) return null
   let value: unknown
@@ -419,12 +429,10 @@ export function parsePhoneARSavedPlacement(text: string | null, now: number): Ph
   if (record.mode !== 'surface' && record.mode !== 'object') return null
   const savedAt = record.savedAt
   if (typeof savedAt !== 'number' || !Number.isFinite(savedAt) || savedAt > now + 60_000) return null
-  if (now - savedAt > PHONE_AR_PLACEMENT_RETENTION_MS) return null
+  if (now - savedAt > PHONE_AR_PLACEMENT_FORGET_MS) return null
   if (record.forget !== undefined && record.forget !== true) return null
-  return {
-    v: 1, handle: record.handle, mode: record.mode, savedAt,
-    ...(record.forget === true ? { forget: true as const } : {}),
-  }
+  const forget = record.forget === true || now - savedAt > PHONE_AR_PLACEMENT_RETENTION_MS
+  return { v: 1, handle: record.handle, mode: record.mode, savedAt, ...(forget ? { forget: true as const } : {}) }
 }
 
 /** Whether a stored record is one the visitor still has saved (not one waiting to be deleted). */
