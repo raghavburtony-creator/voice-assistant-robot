@@ -237,9 +237,11 @@ test.describe('phone width', () => {
 })
 
 test.describe('faces: wardrobe', () => {
+  // On a busy CI runner the preloader and the tab's first activation can take most of the default 30 s (as in bubbles.spec.ts).
+  test.setTimeout(60_000)
   const openWardrobe = async (page: Page) => {
     await open(page)
-    await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 25_000 })
     const tab = page.locator('#faces-tab-wardrobe')
     await tab.scrollIntoViewIfNeeded()
     // Keyboard, not the mouse: the walking Otto's canvas can stand over the tab and take the click.
@@ -248,7 +250,7 @@ test.describe('faces: wardrobe', () => {
       await expect(tab).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(page.locator('.wardrobe')).toBeVisible({ timeout: 1500 })
-    }).toPass({ timeout: 15_000 })
+    }).toPass({ timeout: 25_000 })
     return {
       wearing: page.locator('[data-wearing]'),
       shelf: page.getByRole('listbox', { name: 'Eyes props' }),
