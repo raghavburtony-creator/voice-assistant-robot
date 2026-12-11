@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSnippet, cleanHotkey, type SnippetOptions } from './snippet'
+import { BUILD_CMD, buildSnippet, cleanHotkey, KIT_PATHS, setupLine, type SnippetOptions } from './snippet'
 
 const base: SnippetOptions = { theme: 'default', sound: true, placement: 'dock', hotkey: 'O' }
 
@@ -20,5 +20,16 @@ describe('buildSnippet', () => {
   })
   it('turns sound on explicitly where the theme defaults it off', () => {
     expect(buildSnippet({ ...base, theme: 'minimal', sound: true }, 'html')).toContain('sound-enabled="true"')
+  })
+})
+
+describe('install steps', () => {
+  it('loads the element as a module, or imports the React wrapper', () => {
+    expect(setupLine('html')).toBe('<script type="module" src="/otto-mascot.js"></script>')
+    expect(setupLine('react')).toBe("import { OttoMascot } from 'otto-mascot/react'")
+  })
+  it('names the three kit paths and the library build', () => {
+    expect(KIT_PATHS).toEqual(['web/src/otto/', 'web/src/otto.config.ts', 'web/public/otto/'])
+    expect(BUILD_CMD).toBe('cd web && npm run build:lib')
   })
 })

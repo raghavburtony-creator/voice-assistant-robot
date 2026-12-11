@@ -2,7 +2,7 @@
 // panel is the live chat. The site only tells his stage where to walk and reports its sections, so Otto can take a
 // visitor to one (runtime destinations, D-23) or point at it (show_target).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Otto, createGestureChannel, createOttoEvents, createOttoGuide, createOttoStage, defineOttoConfig, publishContext,
   DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD, type AssistantAction, type PanelControls, type ThemeName,
@@ -18,9 +18,12 @@ import Faces from './Faces'
 import Features from './Features'
 import Privacy from './Privacy'
 import Customize from './Customize'
+import HowItWorks from './HowItWorks'
+import Footer from './Footer'
 
 // What the walking Otto steps clear of, so he never stands over the words or the chat.
-const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.faces__row']
+const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.faces__row',
+  '.site-hero__facts', '.how-flow', '.site-end']
 
 export type ServerState = 'checking' | 'online' | 'offline'
 
@@ -41,14 +44,18 @@ export default function Site() {
   useEffect(() => { if (loaded && root.current) return startScroll(root.current) }, [loaded])
   useEffect(() => () => disposeSound(), [])
 
-  // Is the voice server there? If not, the Talk section plays a recorded session instead.
-  useEffect(() => {
+  // Is the voice server there? If not, the Talk section plays a recorded session instead. "Try again" reruns this.
+  const check = useRef<AbortController | null>(null)
+  const checkServer = useCallback(() => {
+    check.current?.abort()
     const ctrl = new AbortController()
+    check.current = ctrl
+    setServer('checking')
     fetch(`${apiBase()}/api/v1/health`, { signal: ctrl.signal })
-      .then(res => setServer(res.ok ? 'online' : 'offline'))
+      .then(res => { if (!ctrl.signal.aborted) setServer(res.ok ? 'online' : 'offline') })
       .catch(() => { if (!ctrl.signal.aborted) setServer('offline') })
-    return () => ctrl.abort()
   }, [])
+  useEffect(() => { checkServer(); return () => check.current?.abort() }, [checkServer])
 
   // The sections, as places Otto may take the visitor.
   useEffect(() => {
@@ -95,6 +102,27 @@ export default function Site() {
   const toggleSteps = () => { setFootsteps(!steps); setSteps(!steps) }
   // A visitor who turned sound on last time sees a hint; sound still needs their click (D-11).
   const [soundHint] = useState(savedSoundOn)
+  // Offline, the primary action shows the recorded session instead of opening a panel that can't connect.
+  const offline = server === 'offline'
+  const primary = offline ? () => scrollToSection('talk') : talk
+
+  // The narrow-screen menu: closes on Escape (focus back to its button), on a choice, and on a click outside.
+  const [menu, setMenu] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const menuPanel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMenu(false); menuButton.current?.focus() } }
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!menuPanel.current?.contains(target) && !menuButton.current?.contains(target)) setMenu(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown) }
+  }, [menu])
+  const go = (id: string) => (event: MouseEvent) => { event.preventDefault(); setMenu(false); scrollToSection(id) }
+  const links = SECTIONS.slice(1).map(({ id, label, nav }) => <a key={id} href={`#${id}`} onClick={go(id)}>{nav ?? label}</a>)
 
   return <>
     <Preloader onDone={() => setLoaded(true)} />
@@ -104,32 +132,31 @@ export default function Site() {
         <a className="site-nav__brand" href="#hero" onClick={event => { event.preventDefault(); scrollToSection('hero') }}>
           <span className="site-nav__mark" aria-hidden="true" />Otto
         </a>
-        <nav aria-label="Sections">
-          {SECTIONS.slice(1).map(({ id, label }) => (
-            <a key={id} href={`#${id}`} onClick={event => { event.preventDefault(); scrollToSection(id) }}>{label}</a>
-          ))}
-        </nav>
+        <nav aria-label="Sections" className="site-nav__links">{links}</nav>
         <div className="site-nav__actions">
           <button type="button" className="site-chip" aria-pressed={sound} onClick={toggleSound}
             title={soundHint && !sound ? 'You had sound on last time' : undefined}>
             Sound {sound ? 'on' : 'off'}
           </button>
-          {sound && <button type="button" className="site-chip" aria-pressed={steps} onClick={toggleSteps}>Footsteps</button>}
-          <button type="button" className="site-btn site-btn--primary" onClick={talk}>Talk to Otto</button>
+          {/* Always rendered so turning sound on doesn't shift the nav; hidden from everyone until then. */}
+          <button type="button" className="site-chip site-nav__steps" aria-pressed={steps} onClick={toggleSteps}
+            disabled={!sound} aria-hidden={!sound || undefined} data-off={!sound || undefined}>Footsteps</button>
+          <button type="button" className="site-btn site-btn--primary" onClick={primary}>{offline ? 'Watch the demo' : 'Talk to Otto'}</button>
+          <button ref={menuButton} type="button" className="site-chip site-nav__menu" aria-expanded={menu} aria-controls="site-menu"
+            onClick={() => setMenu(open => !open)}>Menu</button>
         </div>
+        <nav ref={menuPanel} id="site-menu" className="site-nav__panel" aria-label="Sections menu" hidden={!menu}>{links}</nav>
       </header>
       <main>
-        <Hero onTalk={talk} />
-        <Talk server={server} onTalk={talk} />
-        <Faces />
+        <Hero server={server} onTalk={talk} />
+        <Talk server={server} onTalk={talk} onRetry={checkServer} />
         <Features />
+        <HowItWorks />
+        <Faces />
         <Privacy />
         <Customize theme={theme} onTheme={setTheme} />
       </main>
-      <footer className="site-footer">
-        <p>Otto voice kit. Otto is a vendored Originkit Clay Robot, drawn with WebGL 2.</p>
-        <p><a href="https://github.com/raghavburtony-creator/voice-assistant-robot">Source on GitHub</a></p>
-      </footer>
+      <Footer onInstall={() => scrollToSection('make')} />
     </div>
     <Otto page="home" onAction={onAction} config={config} stage={stage} gestures={gestures} guide={guide} events={events}
       panelControls={panel} />

@@ -88,6 +88,15 @@ describe('layers', () => {
     expect(source).not.toMatch(/\b(sendText|sendCapture|sendFrame)\b/)
   })
 
+  it('phone AR depth buffers stay in the frame loop: never sent, never stored (#219)', () => {
+    for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/phoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
+      const source = stripComments(SRC[file])
+      expect(source, file).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource|postMessage)\b/)
+      expect(source, file).not.toMatch(/\b(localStorage|sessionStorage|indexedDB|caches|cookie)\b/)
+    }
+    expect(stripComments(SRC['otto/robot/usePhoneAR.ts'])).toContain('getDepthInformation')
+  })
+
   it('phone AR hand input and touch controls stay local and add no camera fallback', () => {
     for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/phoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
       const source = stripComments(SRC[file])
