@@ -144,11 +144,14 @@ test('faces: focusing the mood map stops the auto-cycle and keys act from the fo
   // An arrow acts from the focused option: it lands where a key from that face lands, not from a cycled face.
   // The focused face may sit at the right edge, where ArrowRight has nowhere to go: then step the other way.
   await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(300) // selection is set at once; focus follows on the next frame
   if ((await state()).selected === at.selected) await page.keyboard.press('ArrowLeft')
-  await expect.poll(async () => (await state()).selected).not.toBe(at.selected)
-  const after = await state()
-  expect(after.focused).toBe(after.selected)
-  expect(after.focused).not.toBe(at.focused)
+  // Focus follows the selection a frame later, so wait for both to settle on a new face.
+  await expect.poll(async () => {
+    const now = await state()
+    return now.selected !== at.selected && now.focused === now.selected
+  }).toBe(true)
+  expect((await state()).focused).not.toBe(at.focused)
 })
 
 test.describe('faces, reduced motion', () => {
