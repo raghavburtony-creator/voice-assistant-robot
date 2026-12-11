@@ -688,7 +688,7 @@ test('phone AR accepts a hand pinch only when hand tracking is granted, and touc
 test('phone AR hides a placed Otto behind nearer real surfaces only while usable depth arrives, and stops reading depth on exit (#219)', async ({ page }) => {
   // Three sessions and three half-second depth gaps: give busy CI runners room.
   test.setTimeout(60_000)
-  await installFakeXRBasics(page, { depthSensing: true })
+  await installFakeXRBasics(page, { depthSensing: true, observeDepthMode: true })
   await page.addInitScript(() => {
     type Depth = 'valid' | 'none' | 'malformed' | 'throws'
     const stats = {
@@ -769,6 +769,8 @@ test('phone AR hides a placed Otto behind nearer real surfaces only while usable
     depthReads: number; depth: string; ended: number; listenersLeft: number
   }
   const stats = () => page.evaluate(() => (window as unknown as { __depthStats: DepthStats }).__depthStats)
+  // The shader's occlusion switch, as last set on a draw: 0 off, 1 luminance-alpha occlusion.
+  const depthMode = () => page.evaluate(() => (window as Window & { __arDepthMode?: number }).__arDepthMode)
   const setDepth = (mode: string) => page.evaluate(value => {
     (window as unknown as { __depthStats: DepthStats }).__depthStats.depth = value
   }, mode)
@@ -783,6 +785,7 @@ test('phone AR hides a placed Otto behind nearer real surfaces only while usable
   await panel.getByRole('button', { name: 'View Otto in AR' }).click()
   await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
   expect((await stats()).optionalFeatures).not.toContain('depth-sensing')
+  await expect.poll(depthMode).toBe(0)
   await page.locator('.otto-ar-overlay__exit').click()
 
   // A placement mode asks for optional CPU depth because the browser exposes it.
@@ -794,11 +797,13 @@ test('phone AR hides a placed Otto behind nearer real surfaces only while usable
   // Depth is read while aiming but says nothing until Otto is placed.
   await expect.poll(async () => (await stats()).depthReads).toBeGreaterThan(0)
   await expect(depthLine).toHaveCount(0)
+  await expect.poll(depthMode).toBe(0)
   const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
   await expect(place).toBeEnabled()
   await place.click()
   await expect(depthLine).toHaveText('Depth is on: real objects in front of Otto can hide him.')
   await expect(depthLine).toHaveAttribute('data-depth', 'active')
+  await expect.poll(depthMode).toBe(1)
 
   // Depth stops arriving, arrives malformed, or the browser throws: after a short grace Otto is drawn in front again.
   for (const gap of ['none', 'malformed', 'throws']) {
@@ -806,13 +811,16 @@ test('phone AR hides a placed Otto behind nearer real surfaces only while usable
     await expect(depthLine).toHaveAttribute('data-depth', 'paused')
     await expect(depthLine).toHaveText('Depth is not ready, so Otto is drawn in front of everything.')
     await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+    await expect.poll(depthMode).toBe(0)
     await setDepth('valid')
     await expect(depthLine).toHaveAttribute('data-depth', 'active')
+    await expect.poll(depthMode).toBe(1)
   }
 
   // Returning to floating turns occlusion off and stops reading depth.
   await page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Return to floating' }).click()
   await expect(depthLine).toHaveCount(0)
+  await expect.poll(depthMode).toBe(0)
   const floatingReads = (await stats()).depthReads
   await page.waitForTimeout(300)
   expect((await stats()).depthReads).toBe(floatingReads)

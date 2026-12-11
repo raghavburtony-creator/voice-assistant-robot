@@ -15,12 +15,14 @@ export async function installAndroidUserAgent(page: Page): Promise<void> {
  * The shared fake-WebXR plumbing: the Android user agent, a mock `XRWebGLLayer`, and `makeXRCompatible` on the AR
  * render surface's WebGL2 context. The test still installs its own `navigator.xr` and session.
  * With `observeDraws`, each AR draw calls `window.__onARDraw?.()`.
+ * With `observeDepthMode`, the last value the AR shader's `uDepthMode` uniform was set to (0 off, 1 or 2 occluding)
+ * is kept in `window.__arDepthMode`.
  * `depthSensing` decides whether the page sees the WebXR depth-sensing interface (`XRCPUDepthInformation`). It is
  * hidden by default, so a test's requested features do not depend on what the desktop Chromium build exposes.
  */
 export async function installFakeXRBasics(
   page: Page,
-  options: { observeDraws?: boolean; depthSensing?: boolean } = {},
+  options: { observeDraws?: boolean; depthSensing?: boolean; observeDepthMode?: boolean } = {},
 ): Promise<void> {
   await installAndroidUserAgent(page)
   await page.addInitScript((depthSensing: boolean) => {
@@ -30,7 +32,7 @@ export async function installFakeXRBasics(
       writable: true,
     })
   }, options.depthSensing ?? false)
-  await page.addInitScript((observeDraws: boolean) => {
+  await page.addInitScript(({ observeDraws, observeDepthMode }: { observeDraws: boolean; observeDepthMode: boolean }) => {
     class MockXRWebGLLayer {
       framebuffer = null
       constructor(_session: unknown, _context: unknown, _options: unknown) {}
@@ -42,6 +44,27 @@ export async function installFakeXRBasics(
       const context = originalGetContext.call(this, type, ...args)
       if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
         Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
+        if (observeDepthMode) {
+          const gl = context as WebGL2RenderingContext
+          const depthModeLocations = new WeakSet<object>()
+          const getUniformLocation = gl.getUniformLocation.bind(gl)
+          const uniform1i = gl.uniform1i.bind(gl)
+          Object.defineProperty(gl, 'getUniformLocation', {
+            value: (program: WebGLProgram, name: string) => {
+              const location = getUniformLocation(program, name)
+              if (location && name === 'uDepthMode') depthModeLocations.add(location)
+              return location
+            },
+          })
+          Object.defineProperty(gl, 'uniform1i', {
+            value: (location: WebGLUniformLocation | null, value: number) => {
+              if (location && depthModeLocations.has(location)) {
+                (window as Window & { __arDepthMode?: number }).__arDepthMode = value
+              }
+              uniform1i(location, value)
+            },
+          })
+        }
         if (observeDraws) {
           const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
           Object.defineProperty(context, 'drawArrays', {
@@ -54,5 +77,5 @@ export async function installFakeXRBasics(
       }
       return context
     }
-  }, options.observeDraws ?? false)
+  }, { observeDraws: options.observeDraws ?? false, observeDepthMode: options.observeDepthMode ?? false })
 }
