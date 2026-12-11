@@ -201,3 +201,31 @@ def test_forged_forwarded_prefix_does_not_make_a_new_bucket(monkeypatch):
     for forged in ("1.1.1.1", "2.2.2.2", "3.3.3.3"):
         ws = SimpleNamespace(headers={"x-forwarded-for": f"{forged}, {real}"}, client=SimpleNamespace(host="10.0.0.2"))
         assert route._client_ip(ws) == real
+
+
+def test_counters_balance_with_telemetry_bound_on_the_upstream_error_path(env, caplog):
+    import logging
+    from app import telemetry
+    caplog.set_level(logging.INFO, "otto.events")
+    env.fail["on"] = True
+    with open_ws(TestClient(app)) as ws:
+        start(ws)
+        assert frames(ws)[-1]["code"] == "upstream"
+    assert route._ip_active == {} and route._active == 0
+    assert telemetry.current() is None  # the trace was unbound too
+    assert any("session.close" in r.getMessage() for r in caplog.records)
+
+
+def test_counters_balance_with_telemetry_bound_when_the_browser_disconnects(env):
+    from app import telemetry
+    client = TestClient(app)
+    with open_ws(client) as ws:
+        start(ws)
+        assert route._active == 1
+    # leaving the context closes the socket without a stop message: the WebSocketDisconnect path
+    for _ in range(250):
+        if route._active == 0:
+            break
+        import time; time.sleep(0.02)
+    assert route._ip_active == {} and route._active == 0
+    assert telemetry.current() is None
