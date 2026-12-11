@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Otto, createGestureChannel, createOttoEvents, createOttoGuide, createOttoStage, defineOttoConfig, publishContext,
-  DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD, type AssistantAction, type PanelControls, type ThemeName,
+  DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD, type AssistantAction, type OttoEvent, type PanelControls, type ThemeName,
 } from '../otto'
 import { NO_PROPS, type PropSet } from '../otto/robot/robot'
 import { apiBase, ASSISTANT_NAME, SHORTCUT_KEY } from '../otto.config'
@@ -17,13 +17,15 @@ import Hero from './Hero'
 import Talk from './Talk'
 import Faces from './Faces'
 import Features from './Features'
+import Play from './Play'
+import { PLAY_START, observe } from './play'
 import Privacy from './Privacy'
 import Customize from './Customize'
 import HowItWorks from './HowItWorks'
 import Footer from './Footer'
 
 // What the walking Otto steps clear of, so he never stands over the words or the chat.
-const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.wardrobe', '.faces__row',
+const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.wardrobe', '.faces__row', '.play__cards',
   '.site-hero__facts', '.how-flow', '.site-end']
 
 export type ServerState = 'checking' | 'online' | 'offline'
@@ -41,6 +43,9 @@ export default function Site() {
   const [sound, setSound] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [worn, setWorn] = useState<PropSet>(NO_PROPS) // what the wardrobe has put on Otto
+  const [play, setPlay] = useState(PLAY_START) // what he has felt, for the play chapter
+  // His own judgement of every event, touches included (the existing onReaction hook); the play chapter reads the touch ones.
+  const onReaction = useCallback((event: OttoEvent) => setPlay(state => observe(state, event)), [])
 
   // Smooth scroll and reveals start once the preloader has gone, so nothing animates behind it.
   useEffect(() => { if (loaded && root.current) return startScroll(root.current) }, [loaded])
@@ -155,12 +160,13 @@ export default function Site() {
         <Features />
         <HowItWorks />
         <Faces worn={worn} onWorn={setWorn} />
+        <Play state={play} />
         <Privacy />
         <Customize theme={theme} onTheme={setTheme} />
       </main>
       <Footer onInstall={() => scrollToSection('make')} />
     </div>
     <Otto page="home" onAction={onAction} config={config} stage={stage} gestures={gestures} guide={guide} events={events}
-      panelControls={panel} worn={worn} />
+      panelControls={panel} worn={worn} onReaction={onReaction} />
   </>
 }

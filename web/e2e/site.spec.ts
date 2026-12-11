@@ -417,3 +417,36 @@ test.describe('faces: wardrobe', () => {
     })
   })
 })
+
+test.describe('play chapter', () => {
+  test.setTimeout(60_000)
+
+  test('five quick clicks on Otto make him dizzy: the card ticks, the readout says so, and he comes back', async ({ page }) => {
+    await open(page)
+    await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 25_000 })
+    await page.locator('#play').scrollIntoViewIfNeeded()
+    const card = page.locator('.play__card[data-topic="dizzy"]')
+    const said = page.locator('[data-play-said]')
+    await expect(card).not.toHaveAttribute('data-done', /.*/)
+    await expect(said).toHaveText(/Touch him/)
+    const robot = page.locator('.otto-dock .otto-robot').first()
+    // Wait for him to stand still on the chapter's spot (state, not a sleep), then click his middle five times at once.
+    let last = ''
+    await expect.poll(async () => {
+      const box = await robot.boundingBox()
+      const now = box ? `${Math.round(box.x)},${Math.round(box.y)}` : ''
+      const still = now !== '' && now === last
+      last = now
+      return still
+    }, { timeout: 30_000, intervals: [300] }).toBe(true)
+    const box = (await robot.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    for (let i = 0; i < 5; i++) await page.mouse.click(x, y)
+    await expect(card).toHaveAttribute('data-done', 'true', { timeout: 10_000 })
+    await expect(card.locator('.play__sr')).toHaveText('done')
+    await expect(said).toHaveText('Dizzy for 3 seconds')
+    // After his three seconds the face, and so the readout, are back.
+    await expect.poll(() => said.textContent(), { timeout: 15_000 }).toMatch(/back to himself/)
+  })
+})
