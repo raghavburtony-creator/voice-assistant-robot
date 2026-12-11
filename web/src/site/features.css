@@ -1,31 +1,50 @@
-/* What Otto can do: a bento grid of feature cards. */
+/* What Otto can do: four clusters, each its own grid with one lead card. Layouts are per card count so no cell is empty. */
 .site-chapter.site-chapter--features { grid-template-columns: minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3rem); }
 .site-chapter.site-chapter--features .site-chapter__body { max-inline-size: none; }
 .site-chapter.site-chapter--features .site-chapter__body > p { max-inline-size: 32rem; }
 
-.f-grid { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: 1rem; }
+/* Each cluster's art takes a decorative tint so clusters read apart; text keeps the ink and muted tokens. */
+.f-cluster--talk { --f-tint: var(--site-clay); }
+.f-cluster--act { --f-tint: #7c8cff; }
+.f-cluster--guide { --f-tint: #34e0c4; }
+.f-cluster--extend { --f-tint: #c9cbe0; }
+
+.f-clusters { display: grid; gap: clamp(2rem, 4.5vw, 3.25rem); margin-block-start: 2rem; }
+.f-cluster__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem 1rem; margin-block-end: 0.9rem;
+  padding-block-end: 0.6rem; border-block-end: 1px solid var(--site-line); }
+.f-cluster__name { margin: 0; font: 400 clamp(1.5rem, 2.4vw, 1.9rem)/1 var(--site-display); color: var(--site-ink); }
+.f-cluster__name::before { content: ''; display: inline-block; inline-size: 0.45rem; block-size: 0.45rem; margin-inline-end: 0.55rem;
+  border-radius: 50%; background: var(--f-tint); vertical-align: 0.3em; }
+.f-cluster__summary { margin: 0; color: var(--site-muted); font-size: 0.95rem; }
+
+.f-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .f-item { min-inline-size: 0; display: flex; }
-.f-item--big { grid-column: span 2; }
-.f-item--wide { grid-column: 1 / -1; }
+/* Two cards: the lead takes two columns, the other one. Three: the lead is a 2x2 block, the others stack beside it. */
+.f-grid--n2 .f-item--lead { grid-column: span 2; }
+.f-grid--n3 .f-item--lead { grid-column: span 2; grid-row: span 2; }
 
 .f-card-box { position: relative; inline-size: 100%; display: flex; flex-direction: column; padding: 1.25rem 1.35rem 1.4rem; border: 1px solid var(--site-line);
   border-radius: 22px; background: linear-gradient(160deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02)); backdrop-filter: blur(10px);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06); transition: transform 0.5s var(--site-ease), box-shadow 0.5s var(--site-ease), border-color 0.3s; }
 .f-card-box:hover { transform: translateY(-4px); border-color: rgb(181 161 255 / 0.4);
   box-shadow: 0 22px 50px -24px var(--site-glow), 0 0 0 1px rgb(181 161 255 / 0.12); }
+.f-item--lead .f-card-box { padding: 1.6rem 1.7rem 1.8rem; }
 
-.f-art { color: var(--site-clay); margin-block-end: 1.1rem; }
+.f-art { color: var(--f-tint, var(--site-clay)); margin-block-end: 1.1rem; }
 .f-art svg rect.f-bar { fill: currentColor; }
 .f-art svg { display: block; inline-size: auto; max-inline-size: 100%; block-size: 48px; overflow: visible; }
+.f-item--lead .f-art { margin-block-end: auto; padding-block-end: 1.25rem; }
 
-.f-kind { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.5rem; font: 600 0.72rem/1.2 var(--site-text);
-  letter-spacing: 0.14em; text-transform: uppercase; color: var(--site-faint); color: #9a9eba; }
-.f-tag { flex: none; padding: 0.25rem 0.55rem; border-radius: 999px; border: 1px solid rgb(181 161 255 / 0.35); background: rgb(181 161 255 / 0.1);
-  color: var(--site-clay); font: 600 0.65rem/1 var(--site-text); letter-spacing: 0.1em; }
-.f-title { margin: 0 0 0.5rem; font: 400 clamp(1.5rem, 2.4vw, 2rem)/1.05 var(--site-display); color: var(--site-ink); }
-.f-item--big .f-title { font-size: clamp(1.8rem, 3vw, 2.6rem); }
+.f-kind { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin: 0 0 0.5rem;
+  font: 600 0.75rem/1.2 var(--site-text); letter-spacing: 0.14em; text-transform: uppercase; color: var(--site-faint); }
+.f-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+/* Tags are information, not action: muted outline, so solid clay stays for buttons. */
+.f-tag { flex: none; padding: 0.3rem 0.55rem; border-radius: 999px; border: 1px solid var(--site-line-2); background: rgb(255 255 255 / 0.04);
+  color: var(--site-ink); font: 600 0.75rem/1 var(--site-text); letter-spacing: 0.08em; }
+.f-title { margin: 0 0 0.5rem; font: 400 clamp(1.45rem, 2.2vw, 1.9rem)/1.05 var(--site-display); color: var(--site-ink); }
+.f-item--lead .f-title { font-size: clamp(1.8rem, 3vw, 2.6rem); }
 .f-copy { margin: 0; color: var(--site-muted); font-size: 0.95rem; line-height: 1.55; }
-.f-item--big .f-copy, .f-item--wide .f-copy { max-inline-size: 36rem; }
+.f-item--lead .f-copy { max-inline-size: 36rem; }
 
 /* Quiet looping accents, off for reduced motion. */
 .f-bar, .f-fill, .f-ping, .f-walk, .f-swipe, .f-hl, .f-spot { transform-box: fill-box; transform-origin: center; }
@@ -42,5 +61,19 @@
 }
 @media (prefers-reduced-motion: reduce) { .f-card-box, .f-card-box:hover { transition: none; transform: none; } }
 
-@media (max-width: 960px) { .f-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .f-item--wide { grid-column: 1 / -1; } }
-@media (max-width: 640px) { .f-grid { grid-template-columns: minmax(0, 1fr); } .f-item--big, .f-item--wide { grid-column: auto; } }
+/* Two columns: two cards sit side by side; with three, the lead takes the full row and the others share the next. */
+@media (max-width: 960px) {
+  .f-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .f-grid--n2 .f-item--lead { grid-column: auto; }
+  .f-grid--n3 .f-item--lead { grid-column: 1 / -1; grid-row: auto; }
+}
+/* Phones: one column of compact cards, so ten cards stay short. */
+@media (max-width: 640px) {
+  .f-grid { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .f-grid .f-item--lead { grid-column: auto; grid-row: auto; }
+  .f-card-box, .f-item--lead .f-card-box { padding: 1rem 1.1rem 1.15rem; border-radius: 18px; }
+  .f-art, .f-item--lead .f-art { margin-block-end: 0.75rem; padding-block-end: 0; }
+  .f-art svg { block-size: 32px; }
+  .f-title, .f-item--lead .f-title { font-size: 1.45rem; }
+  .f-copy { font-size: 0.9rem; line-height: 1.5; }
+}

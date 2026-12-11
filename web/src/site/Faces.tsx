@@ -1,5 +1,6 @@
-// The faces chapter: one big Otto, a chip per face, a caption with the real trigger for it, plus poses and gestures.
-import { useEffect, useMemo, useRef, useState } from 'react'
+// The faces chapter: one big Otto with the caption for his face under him, then a tablist: the mood map and status
+// chips (Faces, the default), poses and gestures. Only the active panel is rendered.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createGestureChannel, GESTURE_NAMES } from '../otto'
 import { ROBOT_EXPRESSIONS, STATUS_FACES, type RobotExpression, type RobotPose } from '../otto/robot/robot'
 import MoodMap from './MoodMap'
@@ -37,6 +38,18 @@ const GESTURE_LABEL: Record<(typeof GESTURE_NAMES)[number], string> = {
   welcomeWave: 'Wave hello', celebrate: 'Celebrate', nod: 'Nod', headShake: 'Shake head', thinkingHand: 'Think it over',
   goodbyeWave: 'Wave goodbye', lookAround: 'Look around', stretch: 'Stretch', pointLeft: 'Point left', pointRight: 'Point right',
 }
+const TABS = [{ id: 'faces', label: 'Faces' }, { id: 'poses', label: 'Poses' }, { id: 'gestures', label: 'Gestures' }] as const
+type Tab = (typeof TABS)[number]['id']
+
+/** The tab a key moves to from index `i` of `n` (Left/Right wrap, Home/End), or null when the key is not ours. */
+export function nextTab(i: number, key: string, n: number): number | null {
+  if (key === 'ArrowRight') return (i + 1) % n
+  if (key === 'ArrowLeft') return (i - 1 + n) % n
+  if (key === 'Home') return 0
+  if (key === 'End') return n - 1
+  return null
+}
+
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1).replace(/([A-Z])/g, c => ' ' + c.toLowerCase())
 
 export default function Faces() {
@@ -44,6 +57,8 @@ export default function Faces() {
   const [pose, setPose] = useState<RobotPose>('idle')
   const [touched, setTouched] = useState(false)
   const [visible, setVisible] = useState(false)
+  const [tab, setTab] = useState<Tab>('faces')
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const channel = useMemo(createGestureChannel, [])
   const box = useRef<HTMLDivElement>(null)
 
@@ -64,34 +79,53 @@ export default function Faces() {
   const pickFace = (f: RobotExpression) => { setTouched(true); setFace(f); playSite('faceChange') }
   const pickPose = (p: RobotPose) => { setPose(p); playSite('tick') }
   const play = (g: (typeof GESTURE_NAMES)[number]) => { channel.play(g); playSite('tick') }
+  const pickTab = (t: Tab) => { if (t !== tab) { setTab(t); playSite('tick') } }
+  // Automatic activation: arrows move focus and selection together.
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = nextTab(TABS.findIndex(t => t.id === tab), e.key, TABS.length)
+    if (i === null) return
+    e.preventDefault()
+    pickTab(TABS[i].id)
+    tabs.current[i]?.focus()
+  }
 
   const visual = (
     <div className="faces" ref={box}>
       <Showcase className="faces__stage" expression={face} pose={pose} gestures={channel} />
       <p className="faces__now">Face: <strong data-face-now>{cap(face)}</strong></p>
-      <MoodMap face={face} onPick={pickFace} />
-      <div className="faces__row faces__row--faces" role="group" aria-label="Otto's status faces">
-        <span className="faces__label">States, not feelings</span>
-        {STATUS_FACES.map(f => (
-          <button key={f} type="button" className="site-chip" data-face={f} aria-pressed={f === face} onClick={() => pickFace(f)}>{cap(f)}</button>
-        ))}
-      </div>
       <p className="faces__caption">{WHEN[face]}</p>
       {/* Announced only after the visitor picks, so the auto-cycle never talks over a screen reader every 2.4 s. */}
       <p className="moodmap__sr" aria-live="polite">{touched ? WHEN[face] : ''}</p>
-      <div className="faces__controls">
-        <div className="faces__row" role="group" aria-label="Otto's poses">
-          <span className="faces__label" aria-hidden="true">Pose</span>
-          {POSES.map(p => (
-            <button key={p} type="button" className="site-chip" data-pose={p} aria-pressed={p === pose} onClick={() => pickPose(p)}>{cap(p)}</button>
-          ))}
-        </div>
-        <div className="faces__row" role="group" aria-label="Otto's gestures">
-          <span className="faces__label" aria-hidden="true">Gesture</span>
-          {GESTURE_NAMES.map(g => (
-            <button key={g} type="button" className="site-chip" data-gesture={g} onClick={() => play(g)}>{GESTURE_LABEL[g]}</button>
-          ))}
-        </div>
+      <div className="faces__tabs" role="tablist" aria-label="Otto's controls" onKeyDown={onTabKey}>
+        {TABS.map((t, i) => (
+          <button key={t.id} ref={el => { tabs.current[i] = el }} type="button" role="tab" id={`faces-tab-${t.id}`} className="faces__tab"
+            aria-selected={t.id === tab} aria-controls="faces-panel" tabIndex={t.id === tab ? 0 : -1} onClick={() => pickTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
+      <div className="faces__panel" role="tabpanel" id="faces-panel" aria-labelledby={`faces-tab-${tab}`} tabIndex={0}>
+        {tab === 'faces' && <>
+          <MoodMap face={face} onPick={pickFace} />
+          <div className="faces__row faces__row--faces" role="group" aria-label="Otto's status faces">
+            <span className="faces__label">States, not feelings</span>
+            {STATUS_FACES.map(f => (
+              <button key={f} type="button" className="site-chip" data-face={f} aria-pressed={f === face} onClick={() => pickFace(f)}>{cap(f)}</button>
+            ))}
+          </div>
+        </>}
+        {tab === 'poses' && (
+          <div className="faces__row" role="group" aria-label="Otto's poses">
+            {POSES.map(p => (
+              <button key={p} type="button" className="site-chip" data-pose={p} aria-pressed={p === pose} onClick={() => pickPose(p)}>{cap(p)}</button>
+            ))}
+          </div>
+        )}
+        {tab === 'gestures' && (
+          <div className="faces__row" role="group" aria-label="Otto's gestures">
+            {GESTURE_NAMES.map(g => (
+              <button key={g} type="button" className="site-chip" data-gesture={g} onClick={() => play(g)}>{GESTURE_LABEL[g]}</button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

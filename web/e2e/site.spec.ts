@@ -34,6 +34,40 @@ test.describe('offline replay', () => {
     for (const l of await lines.all()) await expect(l).toBeVisible()
     await expect(chat.getByRole('button', { name: 'Try the live chat again' })).toBeVisible()
   })
+
+  test('the primary button watches the replay instead of opening a dead panel', async ({ page, errors }) => {
+    await open(page, 502)
+    await expect.poll(() => errors.some(e => e.includes('502'))).toBe(true)
+    errors.splice(0, errors.length, ...errors.filter(e => !e.includes('502 (Bad Gateway)')))
+    const nav = page.locator('.site-nav')
+    await expect(nav.getByRole('button', { name: 'Talk to Otto' })).toHaveCount(0)
+    await nav.getByRole('button', { name: 'Watch the demo' }).click()
+    await expect(page.locator('#talk')).toBeInViewport()
+    await expect(page.getByRole('region', { name: 'Voice guide' })).toHaveCount(0)
+  })
+})
+
+test('offline replay: Replay restarts and Show all reveals every line', async ({ page, errors }) => {
+  await open(page, 502)
+  await expect.poll(() => errors.some(e => e.includes('502'))).toBe(true)
+  errors.splice(0, errors.length, ...errors.filter(e => !e.includes('502 (Bad Gateway)')))
+  const chat = page.locator('#talk .site-chat[data-replay]')
+  await chat.scrollIntoViewIfNeeded()
+  const lines = chat.locator('li.voice-assistant__line:not(.site-typing)')
+  await chat.getByRole('button', { name: 'Show all' }).click()
+  await expect(lines).toHaveCount(6)
+  await chat.getByRole('button', { name: 'Replay' }).click()
+  await expect(lines).toHaveCount(1)
+})
+
+test('the page shows without waiting for the robot code', async ({ page }) => {
+  await health(page, 200)
+  // Hold the WebGL scene back for 6 s: the words must not wait for decoration (D-06).
+  await page.route('**/ClayScene*', async route => { await new Promise(r => setTimeout(r, 6000)); await route.continue() })
+  const t0 = Date.now()
+  await page.goto('/site.html')
+  await expect(page.locator('#hero-title')).toBeVisible({ timeout: 3000 })
+  expect(Date.now() - t0).toBeLessThan(4000)
 })
 
 test('online: nav "Talk to Otto" opens the voice panel without starting it', async ({ page }) => {
@@ -115,9 +149,29 @@ test('customise: theme, hotkey, tabs', async ({ page }) => {
 
 test('nav anchor scrolls to #privacy and focuses it', async ({ page }) => {
   await open(page)
-  await page.locator('nav[aria-label="Sections"]').getByRole('link', { name: 'Private by design' }).click()
+  await page.locator('nav[aria-label="Sections"]').getByRole('link', { name: 'Privacy', exact: true }).click()
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('privacy')
   await expect(page.locator('#privacy')).toBeInViewport()
+})
+
+test('the new How it works section and closing footer are there', async ({ page }) => {
+  await open(page)
+  await expect(page.locator('#how .how-flow li')).toHaveCount(5)
+  const end = page.locator('footer.site-end')
+  await expect(end.getByRole('link', { name: 'Source on GitHub' })).toBeVisible()
+  await end.getByRole('button', { name: 'Get the code' }).click()
+  await expect(page.locator('#make')).toBeInViewport()
+})
+
+test('customise: sound switch and a copy button per block', async ({ page }) => {
+  await open(page)
+  const sw = page.getByRole('switch', { name: 'Sound' })
+  await sw.scrollIntoViewIfNeeded()
+  const was = await sw.getAttribute('aria-checked')
+  await sw.click()
+  await expect(sw).not.toHaveAttribute('aria-checked', was!)
+  await expect(page.locator('#make').getByRole('button', { name: 'Copy the snippet' })).toBeVisible()
+  await expect(page.locator('#make').getByRole('button', { name: 'Copy the script tag' })).toBeVisible()
 })
 
 test('keyboard: the skip link is first in tab order', async ({ page }) => {
@@ -157,5 +211,27 @@ test.describe('phone width', () => {
   test('no horizontal scroll', async ({ page }) => {
     await open(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
+  test('the headline comes before the robot and is near the top', async ({ page }) => {
+    await open(page)
+    const title = (await page.locator('#hero-title').boundingBox())!
+    expect(title.y).toBeLessThan(300)
+  })
+
+  test('the menu opens, navigates and closes on Escape', async ({ page }) => {
+    await open(page)
+    const button = page.locator('.site-nav').getByRole('button', { name: 'Menu' })
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    const menu = page.getByRole('navigation', { name: 'Sections menu' })
+    await menu.getByRole('link', { name: 'Features' }).click()
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('features')
+    await button.click()
+    await page.keyboard.press('Escape')
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect(button).toBeFocused()
   })
 })
