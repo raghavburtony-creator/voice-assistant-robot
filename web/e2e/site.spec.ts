@@ -123,8 +123,7 @@ test('faces: focusing the mood map stops the auto-cycle and keys act from the fo
   await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 10_000 })
   await map.scrollIntoViewIfNeeded()
   // The scroll reveal fades the chapter in (autoAlpha, 0.9 s); focus given while it still runs is dropped by the browser.
-  await page.waitForTimeout(2000)
-  await expect(page.locator('#faces .site-chapter__visual')).toHaveCSS('opacity', '1')
+  await expect(page.locator('#faces .site-chapter__visual')).toHaveCSS('opacity', '1', { timeout: 5000 })
   // The cycle also visits status faces that are not on the map, so "selected" may be none; read it all in one step.
   const state = () => page.evaluate(() => ({
     selected: document.querySelector('[role="listbox"] [aria-selected="true"]')?.getAttribute('data-mood-face') ?? null,
@@ -141,7 +140,9 @@ test('faces: focusing the mood map stops the auto-cycle and keys act from the fo
   // Not announced: the live line stays empty until the visitor picks.
   await expect(page.locator('.faces > p.moodmap__sr[aria-live="polite"]')).toHaveText('')
   // An arrow acts from the focused option: it lands where a key from that face lands, not from a cycled face.
+  // The focused face may sit at the right edge, where ArrowRight has nowhere to go: then step the other way.
   await page.keyboard.press('ArrowRight')
+  if ((await state()).selected === at.selected) await page.keyboard.press('ArrowLeft')
   await expect.poll(async () => (await state()).selected).not.toBe(at.selected)
   const after = await state()
   expect(after.focused).toBe(after.selected)
