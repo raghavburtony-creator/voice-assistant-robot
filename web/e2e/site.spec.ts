@@ -283,6 +283,30 @@ test.describe('faces: wardrobe', () => {
     await expect(wearing).toHaveText('nothing')
   })
 
+  test('reaction face is described, buttons are 44px, Take it all off keeps focus, name is visible', async ({ page }) => {
+    const { wearing, shelf } = await openWardrobe(page)
+    const sun = shelf.locator('[data-prop="sunglasses"]')
+    await sun.focus()
+    await expect(page.locator('[data-prop-name]')).toHaveText('sunglasses')
+    await page.keyboard.press('Enter')
+    // Read all three at once: the reaction lasts only 2 s.
+    const seen = await page.evaluate(() => [document.querySelector('[data-face-now]')?.textContent, document.querySelector('.faces__caption')?.textContent,
+      document.querySelector('.faces .moodmap__sr')?.textContent])
+    expect(seen[0]).toBe('Smug')
+    expect(seen[1]).toContain('your app asks for it')
+    expect(seen[2]).toContain('your app asks for it')
+    for (const b of [page.locator('[data-surprise]'), page.getByRole('button', { name: 'Take it all off' })]) {
+      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    const off = page.getByRole('button', { name: 'Take it all off' })
+    await off.focus()
+    await page.keyboard.press('Enter')
+    await expect(wearing).toHaveText('nothing')
+    await expect(off).toBeFocused()
+    await expect(off).toHaveAttribute('aria-disabled', 'true')
+    expect(await off.evaluate((el: HTMLButtonElement) => el.disabled)).toBe(false)
+  })
+
   test('slot tabs move by arrow keys and the slots combine', async ({ page }) => {
     const { wearing, shelf } = await openWardrobe(page)
     await shelf.locator('[data-prop="monocle"]').focus()
@@ -346,6 +370,9 @@ test.describe('faces: wardrobe', () => {
       await expect(shelf).toBeVisible()
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(over).toBeLessThanOrEqual(0)
+      const pill = (await page.locator('.faces__tabs').boundingBox())!
+      expect(pill.x).toBeGreaterThanOrEqual(12)
+      expect(pill.x + pill.width).toBeLessThanOrEqual(378)
       // The shelf scrolls inside itself.
       const box = (await shelf.boundingBox())!
       expect(box.x + box.width).toBeLessThanOrEqual(390)

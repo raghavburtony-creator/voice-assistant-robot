@@ -91,6 +91,8 @@ export default function Faces({ worn, onWorn }: Props) {
   }
   useEffect(() => () => window.clearTimeout(reactionTimer.current), [])
 
+  const shown = reaction ?? face // what he shows now: the readout, caption and live region describe this one
+
   const pickFace = (f: RobotExpression) => { setTouched(true); setFace(f); playSite('faceChange') }
   const pickPose = (p: RobotPose) => { setPose(p); playSite('tick') }
   const play = (g: (typeof GESTURE_NAMES)[number]) => { channel.play(g); playSite('tick') }
@@ -106,11 +108,11 @@ export default function Faces({ worn, onWorn }: Props) {
 
   const visual = (
     <div className="faces" ref={box}>
-      <Showcase className="faces__stage" expression={reaction ?? face} pose={pose} gestures={channel} worn={worn} />
-      <p className="faces__now">Face: <strong data-face-now>{cap(face)}</strong></p>
-      <p className="faces__caption">{WHEN[face]}</p>
+      <Showcase className="faces__stage" expression={shown} pose={pose} gestures={channel} worn={worn} />
+      <p className="faces__now">Face: <strong data-face-now>{cap(shown)}</strong></p>
+      <p className="faces__caption">{WHEN[shown]}</p>
       {/* Announced only after the visitor picks, so the auto-cycle never talks over a screen reader every 2.4 s. */}
-      <p className="moodmap__sr" aria-live="polite">{touched ? WHEN[face] : ''}</p>
+      <p className="moodmap__sr" aria-live="polite">{touched || reaction ? WHEN[shown] : ''}</p>
       <div className="faces__tabs" role="tablist" aria-label="Otto's controls" onKeyDown={onTabKey}>
         {TABS.map((t, i) => (
           <button key={t.id} ref={el => { tabs.current[i] = el }} type="button" role="tab" id={`faces-tab-${t.id}`} className="faces__tab"

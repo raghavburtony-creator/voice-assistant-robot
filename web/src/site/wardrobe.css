@@ -13,7 +13,9 @@
 .wardrobe__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 0.75rem; }
 .wardrobe__now { margin: 0; flex-basis: 100%; text-align: center; color: var(--site-muted); font-size: 0.9rem; }
 .wardrobe__now strong { color: var(--site-ink); font-weight: 600; }
-.wardrobe__btn { min-block-size: 44px; padding-inline: 1rem; }
+.wardrobe .wardrobe__btn { min-block-size: 44px; padding-inline: 1rem; }
+.wardrobe .wardrobe__btn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.wardrobe__name { margin: 0; min-block-size: 1.2em; color: var(--site-ink); font-size: 0.9rem; font-weight: 600; }
 .wardrobe__hint { margin: 0; max-inline-size: 28rem; text-align: center; color: var(--site-muted); font-size: 0.8rem; }
 .wardrobe__ghost { position: fixed; z-index: 1000; inline-size: 56px; block-size: 56px; margin: -28px 0 0 -28px; padding: 8px; box-sizing: border-box; pointer-events: none;
   color: var(--site-ink); border-radius: 0.9rem; background: var(--site-bg-3); border: 1px solid var(--site-clay); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
