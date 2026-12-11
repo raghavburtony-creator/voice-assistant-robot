@@ -181,6 +181,8 @@ import 'otto-mascot'
       const out = $('#cycle-out')
       for (let i = 1; i <= 20; i++) {
         const el = document.createElement('otto-mascot')
+        // A glyph face (battery eyes) needs the second, "faces" shader program, so each cycle builds and releases both.
+        el.setAttribute('face', 'lowBattery')
         document.body.append(el)
         await new Promise(r => el.addEventListener('otto:ready', r, { once: true }))
         await new Promise(r => setTimeout(r, 150))

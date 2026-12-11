@@ -1,6 +1,6 @@
 # Otto system map
 
-A walkable catalog of what exists in this repo (objects), how it moves (processes) and what else moves when you change one thing (effects). The code and `docs/` stay the source of truth; the map points at them and never restates them. Status: 77 verified cards (objects and processes) and the effects index, checked against `main` on 2026-12-08.
+A walkable catalog of what exists in this repo (objects), how it moves (processes) and what else moves when you change one thing (effects). The code and `docs/` stay the source of truth; the map points at them and never restates them. Status: 78 verified cards (objects and processes) and the effects index, checked against `main` on 2026-12-08.
 
 ## Where things live
 
