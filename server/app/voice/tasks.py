@@ -881,7 +881,9 @@ class TaskEngine:
                 continue
             # Take the slot now, not when the task first runs, or two pumps in a row would start too many.
             self._transition(record, "running")
-            record.runner = asyncio.get_running_loop().create_task(self._run(record), name=record.id)
+            # An empty context, like the sweeper: whichever session called _pump must not lend its telemetry trace to a task that
+            # may belong to another owner and outlive it (D-38). Events delivered to a session are untagged here (output_turn() is None).
+            record.runner = asyncio.get_running_loop().create_task(self._run(record), name=record.id, context=contextvars.Context())
             self._runners.add(record.runner)
             record.runner.add_done_callback(self._runners.discard)
 
