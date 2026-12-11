@@ -106,7 +106,7 @@ export default function Faces({ worn, onWorn }: Props) {
 
   const visual = (
     <div className="faces" ref={box}>
-      <Showcase className="faces__stage" expression={reaction ?? face} pose={pose} gestures={channel} />
+      <Showcase className="faces__stage" expression={reaction ?? face} pose={pose} gestures={channel} worn={worn} />
       <p className="faces__now">Face: <strong data-face-now>{cap(face)}</strong></p>
       <p className="faces__caption">{WHEN[face]}</p>
       {/* Announced only after the visitor picks, so the auto-cycle never talks over a screen reader every 2.4 s. */}

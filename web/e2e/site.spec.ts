@@ -311,7 +311,7 @@ test.describe('faces: wardrobe', () => {
   test('dragging an icon onto Otto wears it, and dropping elsewhere does not', async ({ page }) => {
     const { wearing, shelf } = await openWardrobe(page)
     // The walking Otto's canvas can stand over the shelf and take the mouse; it is not what is under test here.
-    await page.addStyleTag({ content: '.otto-stage { pointer-events: none !important }' })
+    await page.addStyleTag({ content: '.otto-stage, .otto-stage * { pointer-events: none !important }' })
     const icon = shelf.locator('[data-prop="heartGlasses"]')
     await icon.scrollIntoViewIfNeeded()
     await page.waitForTimeout(800) // smooth scroll settles
