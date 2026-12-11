@@ -13,7 +13,7 @@
 //     </>
 //   }
 //
-// Props: state, face, theme, soundEnabled, movementEnabled, hotkey (null: none), placement (read once), config (memoize
+// Props: state, face, eyesProp, headProp, neckProp, theme, soundEnabled, movementEnabled, hotkey (null: none), placement (read once), config (memoize
 // it), className, style, and on<Event> callbacks receiving each event's detail. Undefined props are not rendered.
 
 export { OttoMascot, useOtto, type OttoMascotProps } from './OttoMascot'

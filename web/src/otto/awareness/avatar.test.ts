@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_OTTO_CONFIG } from '../config'
 import { GESTURE_NAMES } from '../robot/gestures'
 import { ROBOT_EXPRESSIONS } from '../robot/robot'
-import { AVATAR_KINDS, parseAvatarEvent, toOttoEvents, type AvatarEvent } from './avatar'
+import { applyPropEvent, AVATAR_KINDS, parseAvatarEvent, toOttoEvents, type AvatarEvent } from './avatar'
 import { createReactor } from './reactions'
 
 const SETTINGS = DEFAULT_OTTO_CONFIG.awareness
@@ -12,7 +12,7 @@ const SPACED = 60_000
 describe('parseAvatarEvent', () => {
   it('knows the twelve kinds of the issue', () => {
     expect([...AVATAR_KINDS]).toEqual(['thinking', 'listening', 'speaking', 'working', 'waiting', 'permission', 'success', 'failure',
-      'interruption', 'emotion', 'gesture', 'movement'])
+      'interruption', 'emotion', 'gesture', 'movement', 'prop'])
   })
 
   it('accepts each kind with its fields and drops the extras', () => {
@@ -150,5 +150,39 @@ describe('what the visitor sees', () => {
     expect(out.face).toBeUndefined()
     expect(out.gesture).toBeUndefined()
     expect(out.look).toBeUndefined()
+  })
+})
+
+describe('prop events', () => {
+  it('parses a prop in its own slot, or a take-off', () => {
+    expect(parseAvatarEvent({ kind: 'prop', slot: 'head', prop: 'crown', extra: 1 })).toEqual({ kind: 'prop', slot: 'head', prop: 'crown' })
+    expect(parseAvatarEvent({ kind: 'prop', slot: 'neck', prop: null })).toEqual({ kind: 'prop', slot: 'neck', prop: null })
+  })
+
+  it('drops an unknown slot, a prop in the wrong slot, a missing or non-string prop', () => {
+    for (const bad of [
+      { kind: 'prop', slot: 'feet', prop: 'crown' }, { kind: 'prop', slot: 'neck', prop: 'crown' }, { kind: 'prop', slot: 'head', prop: 5 },
+      { kind: 'prop', slot: 'head', prop: 'nope' }, { kind: 'prop', slot: 'head' }, { kind: 'prop', prop: 'crown' }, { kind: 'prop', slot: 7, prop: null },
+      { kind: 'prop', slot: 'head', prop: '<b>' },
+    ]) expect(parseAvatarEvent(bad), JSON.stringify(bad)).toBeNull()
+  })
+
+  it('maps to one express event on the existing path', () => {
+    expect(toOttoEvents({ kind: 'prop', slot: 'eyes', prop: 'monocle' }))
+      .toEqual([{ type: 'express', importance: 'minor', topic: 'prop', data: { slot: 'eyes', prop: 'monocle' } }])
+  })
+
+  it('applyPropEvent sets, replaces and takes off one slot, and ignores anything invalid', () => {
+    const ev = (slot: unknown, prop: unknown) => ({ type: 'express' as const, topic: 'prop', data: { slot, prop } })
+    let o = applyPropEvent({}, ev('head', 'crown'))
+    expect(o).toEqual({ head: 'crown' })
+    o = applyPropEvent(o, ev('eyes', 'sunglasses'))
+    expect(o).toEqual({ head: 'crown', eyes: 'sunglasses' })
+    o = applyPropEvent(o, ev('head', null))
+    expect(o).toEqual({ head: null, eyes: 'sunglasses' })
+    expect(applyPropEvent(o, ev('neck', 'crown'))).toBe(o)
+    expect(applyPropEvent(o, ev('toString', 'x'))).toBe(o)
+    expect(applyPropEvent(o, { type: 'express', topic: 'bored', data: { slot: 'head', prop: 'crown' } })).toBe(o)
+    expect(applyPropEvent(o, { type: 'express', topic: 'prop' })).toBe(o)
   })
 })

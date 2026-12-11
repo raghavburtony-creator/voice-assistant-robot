@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EYE_GLYPHS, FACES, FACE_MOOD, MOUTH_SHAPES, ROBOT_EXPRESSIONS, STATUS_FACES } from './robot'
+import { EYE_GLYPHS, FACES, FACE_MOOD, MOUTH_SHAPES, NO_PROPS, ROBOT_EXPRESSIONS, STATUS_FACES, wearing } from './robot'
 
 describe('FACES', () => {
   it('has an entry for every expression and no extras', () => {
@@ -55,5 +55,27 @@ describe('FACE_MOOD', () => {
   })
   it('lists only real expressions as status faces', () => {
     for (const s of STATUS_FACES) expect(ROBOT_EXPRESSIONS).toContain(s)
+  })
+})
+
+describe('wearing (the host\'s props with an overlay over them)', () => {
+  const host = { eyes: 'roundGlasses', head: 'crown', neck: null } as const
+  it('returns the base for no overlay', () => {
+    expect(wearing(host, null)).toEqual(host)
+    expect(wearing(host, undefined)).toEqual(host)
+    expect(wearing(host, {})).toEqual(host)
+  })
+  it('lets the overlay win on the slots it names and keeps the host\'s other slots', () => {
+    expect(wearing(host, { eyes: 'sunglasses' })).toEqual({ eyes: 'sunglasses', head: 'crown', neck: null })
+    expect(wearing(host, { neck: 'bowTie' })).toEqual({ eyes: 'roundGlasses', head: 'crown', neck: 'bowTie' })
+  })
+  it('takes a slot off with null, even one the host set, and leaves the rest', () => {
+    expect(wearing(host, { head: null })).toEqual({ eyes: 'roundGlasses', head: null, neck: null })
+  })
+  it('dresses a bare Otto from an overlay alone, and does not change its inputs', () => {
+    const overlay = { head: 'partyHat' } as const
+    expect(wearing(NO_PROPS, overlay)).toEqual({ eyes: null, head: 'partyHat', neck: null })
+    expect(NO_PROPS).toEqual({ eyes: null, head: null, neck: null })
+    expect(overlay).toEqual({ head: 'partyHat' })
   })
 })

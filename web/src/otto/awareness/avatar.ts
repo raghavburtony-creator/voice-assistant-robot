@@ -13,6 +13,7 @@
 //   permission granted / denied  complete (data.permission)          the hold ends; a small nod, or just a look when denied
 //   success / failure            success / failure (paired by id)    the same celebration or head shake as any app event
 //   emotion / gesture / movement express                             that face, gesture, or a look at the visitor
+//   prop                         express (topic 'prop', data slot+prop)  what Otto wears; useAwareness keeps it until a later event
 //   listening / speaking /       (none)                              the voice session's own status already drives these
 //   interruption                                                     (useGestureTriggers); mapping them again would double them
 //
@@ -20,12 +21,12 @@
 
 import type { Importance, OttoEvent } from './events'
 import { isGestureName, type GestureName } from '../robot/gestures'
-import { isRobotExpression, type RobotExpression } from '../robot/robot'
+import { isPropFor, isRobotExpression, PROP_SLOTS, type PropName, type PropOverlay, type PropSlot, type RobotExpression } from '../robot/robot'
 
 /** The kinds, in the order the issue lists them. server/app/voice/avatar.py keeps the same list (a test checks they match). */
 export const AVATAR_KINDS = [
   'thinking', 'listening', 'speaking', 'working', 'waiting', 'permission', 'success', 'failure', 'interruption',
-  'emotion', 'gesture', 'movement',
+  'emotion', 'gesture', 'movement', 'prop',
 ] as const
 export type AvatarKind = (typeof AVATAR_KINDS)[number]
 
@@ -44,6 +45,8 @@ export type AvatarEvent =
   | { kind: 'gesture'; gesture: GestureName; intensity?: number }
   /** Look at the visitor. (Walking somewhere is the page's decision, not a backend's: it needs a place on the page.) */
   | { kind: 'movement'; to: 'visitor' }
+  /** Put a prop on a slot, or take that slot's prop off (`prop: null`). Only the orchestrator sends it, never the model (D-16). */
+  | { kind: 'prop'; slot: PropSlot; prop: PropName | null }
 
 /** The longest `id`, `topic` and `message` a backend may send; longer ones are cut. */
 export const AVATAR_ID_CHARS = 64
@@ -101,6 +104,12 @@ export function parseAvatarEvent(value: unknown): AvatarEvent | null {
     }
     case 'movement':
       return v.to === 'visitor' ? { kind: 'movement', to: 'visitor' } : null
+    case 'prop': {
+      const slot = PROP_SLOTS.find(s => s === v.slot)
+      if (!slot) return null
+      if (v.prop === null) return { kind: 'prop', slot, prop: null }
+      return isPropFor(slot, v.prop) ? { kind: 'prop', slot, prop: v.prop as PropName } : null
+    }
   }
 }
 
@@ -130,5 +139,22 @@ export function toOttoEvents(event: AvatarEvent): OttoEvent[] {
       return [{ type: 'express', importance: 'normal', data: { gesture: event.gesture, gestureIntensity: event.intensity } }]
     case 'movement':
       return [{ type: 'express', importance: 'minor', data: { look: 'user' } }]
+    case 'prop':
+      return [{ type: 'express', importance: 'minor', topic: 'prop', data: { slot: event.slot, prop: event.prop } }]
   }
+}
+
+/** True for the express event `toOttoEvents` makes for a prop change. */
+export const isPropEvent = (event: Pick<OttoEvent, 'type' | 'topic'>): boolean => event.type === 'express' && event.topic === 'prop'
+
+/**
+ * The overlay after a prop event: that slot set (or taken off with null), the rest kept. Checked again here, so an event
+ * from anywhere (the host's own bus included) can only ever name a real prop in its own slot. Anything else changes nothing.
+ */
+export function applyPropEvent(overlay: PropOverlay, event: Pick<OttoEvent, 'type' | 'topic' | 'data'>): PropOverlay {
+  if (!isPropEvent(event)) return overlay
+  const { slot, prop } = event.data ?? {}
+  if (typeof slot !== 'string' || !(PROP_SLOTS as readonly string[]).includes(slot)) return overlay
+  if (prop === null) return { ...overlay, [slot]: null }
+  return isPropFor(slot, prop) ? { ...overlay, [slot]: prop } : overlay
 }

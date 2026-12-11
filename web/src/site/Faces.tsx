@@ -2,13 +2,16 @@
 // chips (Faces, the default), poses and gestures. Only the active panel is rendered.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createGestureChannel, GESTURE_NAMES } from '../otto'
-import { ROBOT_EXPRESSIONS, STATUS_FACES, type RobotExpression, type RobotPose } from '../otto/robot/robot'
+import { ROBOT_EXPRESSIONS, STATUS_FACES, type PropName, type PropSet, type RobotExpression, type RobotPose } from '../otto/robot/robot'
 import MoodMap from './MoodMap'
+import Wardrobe from './Wardrobe'
+import { REACTION_MS, reactionFor } from './outfit'
 import Chapter from './Chapter'
 import Showcase from './Showcase'
 import { reducedMotion } from './scroll'
 import { playSite } from './siteSound'
 import './faces.css'
+import './wardrobe.css'
 
 // Triggers: OttoDock expressionFor/poseFor (voice status), OttoStage (asleep), awareness/reactions.ts, guidance/guide.ts.
 const ASK = 'Otto shows this when your app asks for it (an express event or the face attribute).'
@@ -38,7 +41,7 @@ const GESTURE_LABEL: Record<(typeof GESTURE_NAMES)[number], string> = {
   welcomeWave: 'Wave hello', celebrate: 'Celebrate', nod: 'Nod', headShake: 'Shake head', thinkingHand: 'Think it over',
   goodbyeWave: 'Wave goodbye', lookAround: 'Look around', stretch: 'Stretch', pointLeft: 'Point left', pointRight: 'Point right',
 }
-const TABS = [{ id: 'faces', label: 'Faces' }, { id: 'poses', label: 'Poses' }, { id: 'gestures', label: 'Gestures' }] as const
+const TABS = [{ id: 'faces', label: 'Faces' }, { id: 'poses', label: 'Poses' }, { id: 'gestures', label: 'Gestures' }, { id: 'wardrobe', label: 'Wardrobe' }] as const
 type Tab = (typeof TABS)[number]['id']
 
 /** The tab a key moves to from index `i` of `n` (Left/Right wrap, Home/End), or null when the key is not ours. */
@@ -52,8 +55,12 @@ export function nextTab(i: number, key: string, n: number): number | null {
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1).replace(/([A-Z])/g, c => ' ' + c.toLowerCase())
 
-export default function Faces() {
+type Props = { worn: PropSet; onWorn: (next: PropSet) => void }
+
+export default function Faces({ worn, onWorn }: Props) {
   const [face, setFace] = useState<RobotExpression>('happy')
+  const [reaction, setReaction] = useState<RobotExpression | null>(null)
+  const reactionTimer = useRef(0)
   const [pose, setPose] = useState<RobotPose>('idle')
   const [touched, setTouched] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -76,6 +83,16 @@ export default function Faces() {
     return () => clearInterval(id)
   }, [visible, touched])
 
+  // A prop going on makes him pull a face for a moment; then the chapter's own face is back.
+  const react = (name: PropName) => {
+    window.clearTimeout(reactionTimer.current)
+    setReaction(reactionFor(name))
+    reactionTimer.current = window.setTimeout(() => setReaction(null), REACTION_MS)
+  }
+  useEffect(() => () => window.clearTimeout(reactionTimer.current), [])
+
+  const shown = reaction ?? face // what he shows now: the readout, caption and live region describe this one
+
   const pickFace = (f: RobotExpression) => { setTouched(true); setFace(f); playSite('faceChange') }
   const pickPose = (p: RobotPose) => { setPose(p); playSite('tick') }
   const play = (g: (typeof GESTURE_NAMES)[number]) => { channel.play(g); playSite('tick') }
@@ -91,11 +108,11 @@ export default function Faces() {
 
   const visual = (
     <div className="faces" ref={box}>
-      <Showcase className="faces__stage" expression={face} pose={pose} gestures={channel} />
-      <p className="faces__now">Face: <strong data-face-now>{cap(face)}</strong></p>
-      <p className="faces__caption">{WHEN[face]}</p>
+      <Showcase className="faces__stage" expression={shown} pose={pose} gestures={channel} worn={worn} />
+      <p className="faces__now">Face: <strong data-face-now>{cap(shown)}</strong></p>
+      <p className="faces__caption">{WHEN[shown]}</p>
       {/* Announced only after the visitor picks, so the auto-cycle never talks over a screen reader every 2.4 s. */}
-      <p className="moodmap__sr" aria-live="polite">{touched ? WHEN[face] : ''}</p>
+      <p className="moodmap__sr" aria-live="polite">{touched || reaction ? WHEN[shown] : ''}</p>
       <div className="faces__tabs" role="tablist" aria-label="Otto's controls" onKeyDown={onTabKey}>
         {TABS.map((t, i) => (
           <button key={t.id} ref={el => { tabs.current[i] = el }} type="button" role="tab" id={`faces-tab-${t.id}`} className="faces__tab"
@@ -119,6 +136,7 @@ export default function Faces() {
             ))}
           </div>
         )}
+        {tab === 'wardrobe' && <Wardrobe worn={worn} onChange={onWorn} onWear={react} reduced={reducedMotion()} />}
         {tab === 'gestures' && (
           <div className="faces__row" role="group" aria-label="Otto's gestures">
             {GESTURE_NAMES.map(g => (

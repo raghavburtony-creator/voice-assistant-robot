@@ -39,6 +39,9 @@
           <label>Theme <select id="theme"></select></label>
           <label>State <select id="state"><option>idle</option><option>listening</option><option>thinking</option><option>talking</option></select></label>
           <label>Face <select id="face"><option value="">(the state's own)</option></select></label>
+          <label>Eyes <select id="eyes-prop"><option value="">(none)</option></select></label>
+          <label>Head <select id="head-prop"><option value="">(none)</option></select></label>
+          <label>Neck <select id="neck-prop"><option value="">(none)</option></select></label>
           <label><input type="checkbox" id="sound" checked /> sound-enabled</label>
           <label><input type="checkbox" id="movement" checked /> movement-enabled</label>
         </div>
@@ -116,7 +119,7 @@ import 'otto-mascot'
   <otto-mascot id="otto" theme="default"></otto-mascot>
 
   <script type="module">
-    import { THEME_NAMES, GESTURE_NAMES, SOUND_CUES, OTTO_EVENT_TYPES } from '/src/otto/element/index.ts'
+    import { THEME_NAMES, GESTURE_NAMES, SOUND_CUES, OTTO_EVENT_TYPES, PROPS, PROP_SLOTS } from '/src/otto/element/index.ts'
     import { fakeSpeechPcm } from '/src/lab/fakeServer.ts'
 
     const $ = s => document.querySelector(s)
@@ -135,6 +138,10 @@ import 'otto-mascot'
     const fill = (sel, items) => { for (const v of items) { const o = document.createElement('option'); o.textContent = v; $(sel).append(o) } }
     fill('#theme', THEME_NAMES)
     fill('#face', ['happy', 'searching', 'excited', 'alert', 'resting', 'sad', 'curious', 'starry', 'love', 'wink', 'sideEye', 'skeptical', 'frown', 'angry', 'crying', 'thrilled', 'dazed', 'stunned', 'scared', 'dizzy', 'smug', 'bored', 'deadpan', 'shy', 'playful', 'lowBattery', 'nervous', 'confused', 'proud', 'focused', 'glitch', 'loading', 'musical', 'giggle'])
+    for (const slot of PROP_SLOTS) {
+      fill(`#${slot}-prop`, PROPS[slot])
+      $(`#${slot}-prop`).onchange = e => e.target.value ? otto.setAttribute(`${slot}-prop`, e.target.value) : otto.removeAttribute(`${slot}-prop`)
+    }
     $('#theme').onchange = e => otto.setAttribute('theme', e.target.value)
     $('#state').onchange = e => otto.setAttribute('state', e.target.value)
     $('#face').onchange = e => e.target.value ? otto.setAttribute('face', e.target.value) : otto.removeAttribute('face')

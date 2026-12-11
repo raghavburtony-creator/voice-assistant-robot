@@ -241,6 +241,16 @@ The others, `starry`, `love`, `wink`, `sideEye`, `skeptical`, `frown`, `angry`, 
 
 Colours (clay, visor, eyes) and the backdrop are `ROBOT_COLORS` and `ROBOT_BACKGROUND` in `web/src/otto.config.ts`. By default there is no backdrop: only the robot and a soft floor shadow over your page (`transparent: true`); set it to `false` for the gradient card. Re-running `originkit add clay-robot` overwrites the component: put the `Otto:` changes back after it.
 
+**Props.** Otto can wear things: 20 props in three slots (`PROP_SLOTS`, `PROPS` in `web/src/otto/robot/robot.ts`), one prop per slot at a time and the slots combine.
+
+| Slot | Props |
+|---|---|
+| `eyes` | `roundGlasses`, `sunglasses`, `glasses3d`, `monocle`, `heartGlasses`, `skiGoggles`, `headsetMic` |
+| `head` | `gradCap`, `spaceHelmet`, `partyHat`, `crown`, `topHat`, `beanie`, `chefHat`, `cowboyHat`, `halo`, `antennaBobble`, `flower` |
+| `neck` | `bowTie`, `scarf` |
+
+What he wears is a `PropSet` (`{ eyes, head, neck }`, each a name or `null`). The host sets it with the `<otto-mascot>` attributes and methods below, the `worn` prop of `<Otto>`, `OttoStage` and `OttoRobot`, or the server's `prop` avatar event (see "Awareness: Otto reacts to what happens in your app"); `wearing(base, overlay)` layers the avatar's choice over the host's. A name that isn't a prop for that slot is ignored. The shader draws props in a second program that is compiled the first time something is worn, so a robot wearing nothing costs what it always did. A change pops the old prop out (0.08 s), swaps it and pops the new one in (0.18 s, with a small overshoot), eased by `web/src/otto/robot/props.ts` (core); under reduced motion it swaps at once (D-07). The robot stays `aria-hidden`; `data-worn` on `.otto-robot` (for example `eyes:sunglasses head:none neck:none`) is only a hook for tests and inspection.
+
 ### Android phone AR (first slice)
 
 On a compatible Android phone and browser, open the voice panel and choose **View Otto in AR**, **Place Otto on a surface**, or **Attach Otto to a chosen target**. Floating mode keeps the same live Otto on a transparent plane in front of the visitor. Surface and target modes request WebXR hit testing only after that explicit choice, show a centre reticle from the current hit result, and place Otto only after the visitor confirms **Place Otto here**. Target attachment uses the visitor's selected ray-hit pose; it does not recognise or label real-world objects. Where WebXR anchors are available, Otto follows the created anchor; otherwise the selected pose is held for the current AR session. Visitors can reposition, return to floating mode, or exit at any time.
@@ -343,6 +353,8 @@ job.succeed('Your image is ready')                                              
 **Asking permission:** `permission` means Otto (or your app) is asking the visitor for a go-ahead. Give it a `task` id: Otto holds an alert face, even in a conversation, with the `message` (the question) in his bubble and, for a server's request, as a line in the panel, until an ending event with the same `task` answers it (`complete` with `data: { permission: 'granted' | 'denied' }`; a refusal ends the hold with no smile). It wakes him, and when the visitor is away it waits for their return. Without a `task` id it is one brief reaction, since nothing can answer it. Otto only shows the question: whether an action is allowed is the server's and the policy layer's job (D-22).
 
 **From the server (avatar events):** the server can tell Otto how things are going with `{"type":"avatar","event":{...}}` (`server/app/voice/avatar.py`, `web/src/otto/awareness/avatar.ts`, pure and tested). Presentation only: an event says what is happening, never what Otto should do, and it is not a tool, so the model cannot send one. Kinds: `thinking`, `working` (both take an `id`), `waiting`, `permission` (`id` and `state`: `asking`, `granted`, `denied`), `success`, `failure`, `emotion` (one of Otto's faces), `gesture` (one of his gestures), `movement` (`to: 'visitor'`: a look), and `listening`, `speaking` and `interruption`, which the voice session's own status already shows. Each is checked on both ends (ids, caps on text, only names Otto has), and then becomes the events above (`working` is a `task`, `success` is a `success`), so it gets the same judgement as an app event: the same sizes, cooldowns and quiet while he talks. Server code calls `Bridge.avatar({...})`; the server's task engine (below) sends `working`, `success` and `failure` for its tasks, and nothing else in this repo sends one yet (the policy layer will: #47), and the lab's "Server:" buttons try them.
+
+The `prop` kind (`slot`: `eyes`, `head` or `neck`; `prop`: a name from that slot's list, or `null` to take the slot's prop off) changes what Otto wears. It is what he looks like, not a reaction: `useAwareness` returns it as `worn`, layered over the host's props, and it stays until a later `prop` event, even while he talks or sleeps, with none of the cooldowns above; because it skips the reactor, it fires no `onReaction` listener or `otto:reaction` event. It is checked on both ends (a name must belong to its slot), and only server code sends it; the model cannot (D-02, D-16).
 
 **What the voice model sees:** `<Otto>` also reports the `events.task(...)` handles under `app_tasks` (`awareness/busy.ts`, pure and tested). `running` lists the handles still open, with id and topic. `ended` lists the last five that finished, newest first, each with its outcome (`succeeded`, `failed` or `complete`) and message. Each list keeps at most five entries, and topics and messages are cut at 160 characters. No other event type is sent. Like all context, it reaches the server only while a conversation is open, so "Is my upload done?" or "Why did it fail?" is answered from what your app reported. Keep task messages free of anything the visitor wouldn't want read back.
 
@@ -572,10 +584,10 @@ The build writes these to `dist-lib/`, then runs `scripts/check-dist.mjs` to pro
 </script>
 ```
 
-**Attributes**, which update live: `state`, `face`, `theme`, `sound-enabled`, `movement-enabled` and `hotkey`. `placement` (`dock`, or `inline` to stay inside the element's own box) is read when the element connects. The `config` property takes an override object.
+**Attributes**, which update live: `state`, `face`, `eyes-prop`, `head-prop`, `neck-prop` (what he wears, names from "Otto's robot"; empty or removed means nothing; an unknown name is ignored), `theme`, `sound-enabled`, `movement-enabled` and `hotkey`. `placement` (`dock`, or `inline` to stay inside the element's own box) is read when the element connects. The `config` property takes an override object.
 
 **Methods:**
-- body and look: `playGesture`, `playSound`, `setState`, `setFace`;
+- body and look: `playGesture`, `playSound`, `setState`, `setFace`, `setProp(slot, name | null)` and `getProps()` (what he wears; `setProp` also sets the slot's attribute, and an invalid name is ignored);
 - movement: `moveToX`, `moveToElement`, `goHome`, `lookAt`;
 - voice: `connectAudioNode`, which lip-syncs to any Web Audio node of yours, and `speakText`, which shows the bubble and screen-reader text with a procedural mouth, optionally spoken aloud by the browser;
 - `interrupt`;
@@ -597,8 +609,10 @@ The build writes these to `dist-lib/`, then runs `scripts/check-dist.mjs` to pro
 ```tsx
 import { OttoMascot, useOtto } from 'otto-mascot/react'
 const { ref, otto, ready } = useOtto()
-<OttoMascot ref={ref} theme="midnight" onActivate={() => otto.playGesture('welcomeWave')} />
+<OttoMascot ref={ref} theme="midnight" headProp="gradCap" onActivate={() => otto.playGesture('welcomeWave')} />
 ```
+
+`<OttoMascot>` takes `eyesProp`, `headProp` and `neckProp`, and the `useOtto()` handle has `setProp` and `getProps`, like the element.
 
 **Gemini voice (`./gemini`):** `createGeminiVoiceBridge(otto, options)` wires a live voice session into Otto: the audio to his lip-sync, the words to his bubble, the session to his face and gestures. Call `connect()` from a click. It connects either way, and never with a raw API key (D-01), which it refuses:
 - `transport: { type: 'proxy', url: 'wss://…/ws/voice' }`: this repo's server, which holds the key (recommended);
@@ -610,7 +624,7 @@ The Live protocol details (the endpoint, the model id, message field names, audi
 
 **Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is one WebGL 2 shader. Before publishing, give `web/package.json` a public name and remove `private`.
 
-**Playground:** with `npm run dev`, open http://localhost:5173/preview/. It has a live theme picker, every method, an `otto:*` event log, an inline Otto, a 20-cycle mount test, and copy-paste snippets. The page's own styles are deliberately hostile, to show that none of them reach Otto.
+**Playground:** with `npm run dev`, open http://localhost:5173/preview/. It has a live theme picker, Eyes, Head and Neck selects for what he wears, every method, an `otto:*` event log, an inline Otto, a 20-cycle mount test, and copy-paste snippets. The page's own styles are deliberately hostile, to show that none of them reach Otto.
 
 ### Sound
 
@@ -618,7 +632,7 @@ Otto chirps: six tiny cues synthesised with Web Audio, no audio files (`web/src/
 
 ### Showcase website
 
-A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does, in this order: the chat, the features (in four clusters: Talk, Act, Guide, Extend), how it works (the authority chain, D-22), his faces, privacy, and the customiser, then a closing call to action. Its faces chapter puts the feeling faces on a mood map (`web/src/site/MoodMap.tsx`, a listbox for keyboard and screen readers; the arrow keys move on screen) with the status faces in a strip under it, and keeps poses and gestures behind a Faces | Poses | Gestures tablist. The page shows as soon as its fonts are ready (self-hosted with `@fontsource`, no request to Google); the WebGL robot fades in when its code arrives. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
+A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does, in this order: the chat, the features (in four clusters: Talk, Act, Guide, Extend), how it works (the authority chain, D-22), his faces, privacy, and the customiser, then a closing call to action. Its faces chapter puts the feeling faces on a mood map (`web/src/site/MoodMap.tsx`, a listbox for keyboard and screen readers; the arrow keys move on screen) with the status faces in a strip under it, and keeps poses, gestures and the wardrobe behind a Faces | Poses | Gestures | Wardrobe tablist. The wardrobe (`web/src/site/Wardrobe.tsx`, with `outfit.ts` for the rules) has a tab per slot and a shelf of icons (inline SVG): drag a prop onto Otto, or press Enter on it, to dress him, and drag it away or press Delete to take it off; "Surprise me" picks an outfit, and Otto reacts with a face. `Site.tsx` holds what he wears and passes it as `worn` to the page's `<Otto>` and to the faces chapter's robot, so the walking Otto wears it too. The page shows as soon as its fonts are ready (self-hosted with `@fontsource`, no request to Google); the WebGL robot fades in when its code arrives. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
 
 - **Run it**: `cd web && npm run dev`, then open http://localhost:5173/site.html. Start the voice server (see "Run it") for live chat.
 - **Offline**: when `GET /api/v1/health` fails, the chat falls back to a recorded session, labelled as an illustrative replay, with Replay and Show all controls. The primary button then reads "Watch Otto in action" ("Watch the demo" in the nav) and scrolls to the replay instead of opening a panel that can't connect; "Try the live chat again" reruns the health check.

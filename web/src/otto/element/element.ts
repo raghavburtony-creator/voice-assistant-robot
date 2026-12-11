@@ -4,7 +4,7 @@
 //   <otto-mascot theme="midnight" state="idle"></otto-mascot>
 //   <script> const otto = document.querySelector('otto-mascot'); otto.addEventListener('otto:ready', () => otto.playGesture('welcomeWave')) </script>
 //
-// Attributes (reactive): state, face, theme, sound-enabled, movement-enabled, hotkey, and placement ("dock" or "inline"; read
+// Attributes (reactive): state, face, eyes-prop, head-prop, neck-prop (what he wears: names from PROPS in robot.ts; empty or removed: nothing), theme, sound-enabled, movement-enabled, hotkey, and placement ("dock" or "inline"; read
 // when it connects). The `config` property takes a full override object. Methods mirror createOtto's controller. Events
 // (otto:ready, otto:statechange, otto:gesturestart, otto:gestureend, otto:interrupt, otto:error, otto:activate,
 // otto:reaction, otto:move, otto:guide) bubble and cross the shadow boundary. Removing the element disposes everything; adding it
@@ -16,7 +16,7 @@ import type { GuideRequest, GuideTaskHandle, OttoGuide } from '../guidance/guide
 import type { GuideTaskSpec } from '../guidance/task'
 import type { StagePlace } from '../movement/stage'
 import { isGestureName, type GestureName } from '../robot/gestures'
-import { FACES, type RobotExpression } from '../robot/robot'
+import { FACES, isPropFor, PROP_SLOTS, type PropName, type PropSet, type PropSlot, type RobotExpression } from '../robot/robot'
 import type { SoundCue } from '../sound'
 import { createOtto, type OttoController, type OttoEventMap, type OttoState, type SpeakOptions } from './createOtto'
 
@@ -25,7 +25,8 @@ const isState = (v: unknown): v is OttoState => typeof v === 'string' && (STATES
 const isFace = (v: unknown): v is RobotExpression => typeof v === 'string' && v in FACES
 const flag = (v: string | null) => (v === null ? undefined : v !== 'false' && v !== '0' && v !== 'off')
 
-const ATTRIBUTES = ['state', 'face', 'theme', 'sound-enabled', 'movement-enabled', 'hotkey', 'placement'] as const
+const PROP_ATTRIBUTES = { eyes: 'eyes-prop', head: 'head-prop', neck: 'neck-prop' } as const satisfies Record<PropSlot, string>
+const ATTRIBUTES = ['state', 'face', 'eyes-prop', 'head-prop', 'neck-prop', 'theme', 'sound-enabled', 'movement-enabled', 'hotkey', 'placement'] as const
 
 export class OttoMascotElement extends HTMLElement {
   static readonly observedAttributes = ATTRIBUTES
@@ -51,6 +52,7 @@ export class OttoMascotElement extends HTMLElement {
     const state = this.getAttribute('state'), face = this.getAttribute('face')
     if (isState(state)) this.otto.setState(state)
     if (isFace(face)) this.otto.setFace(face)
+    for (const slot of PROP_SLOTS) this.applyProp(slot, this.getAttribute(PROP_ATTRIBUTES[slot]))
   }
 
   disconnectedCallback() {
@@ -63,7 +65,13 @@ export class OttoMascotElement extends HTMLElement {
     if (!otto) return
     if (name === 'state') { if (isState(value)) otto.setState(value); else if (value === null) otto.setState('idle') }
     else if (name === 'face') otto.setFace(isFace(value) ? value : null)
+    else if (name === 'eyes-prop' || name === 'head-prop' || name === 'neck-prop') this.applyProp(PROP_SLOTS.find(s => PROP_ATTRIBUTES[s] === name)!, value)
     else if (name !== 'placement') otto.replaceConfig(this.fromAttributes())
+  }
+
+  /** An attribute's value on a slot: a valid name puts it on, anything else (empty, removed, unknown) takes the slot's prop off. */
+  private applyProp(slot: PropSlot, value: string | null) {
+    this.otto?.setProp(slot, isPropFor(slot, value) ? value as PropName : null)
   }
 
   private fromAttributes(): DeepPartial<OttoConfig> {
@@ -83,6 +91,17 @@ export class OttoMascotElement extends HTMLElement {
   get state(): OttoState { return this.otto?.state ?? (isState(this.getAttribute('state')) ? this.getAttribute('state') as OttoState : 'idle') }
   setState(state: OttoState) { if (isState(state)) this.setAttribute('state', state) }
   setFace(face: RobotExpression | null) { if (face === null) this.removeAttribute('face'); else if (isFace(face)) this.setAttribute('face', face) }
+  /** Put a prop on a slot (`setProp('head', 'gradCap')`) or take it off (null). Reflected to the slot's attribute; an unknown name is ignored. */
+  setProp(slot: PropSlot, name: PropName | null) {
+    if (!(PROP_SLOTS as readonly string[]).includes(slot)) return
+    if (name === null) this.removeAttribute(PROP_ATTRIBUTES[slot])
+    else if (isPropFor(slot, name)) this.setAttribute(PROP_ATTRIBUTES[slot], name)
+  }
+  /** What he wears, read from the attributes (valid names only). */
+  getProps(): PropSet {
+    const read = (slot: PropSlot) => { const v = this.getAttribute(PROP_ATTRIBUTES[slot]); return isPropFor(slot, v) ? v : null }
+    return { eyes: read('eyes') as PropSet['eyes'], head: read('head') as PropSet['head'], neck: read('neck') as PropSet['neck'] }
+  }
   playGesture(name: GestureName, options?: { intensity?: number; force?: boolean }) { if (isGestureName(name)) this.otto?.playGesture(name, options) }
   stopGestures() { this.otto?.stopGestures() }
   playSound(cue: SoundCue): boolean { return this.otto?.playSound(cue) ?? false }

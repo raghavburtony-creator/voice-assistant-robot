@@ -105,3 +105,43 @@ describe('ClayScene eye glyphs', () => {
     expect(ctl.fxTime).toBeGreaterThan(1.5)
   })
 })
+
+describe('ClayScene props', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  async function mountWorn(worn: unknown, reduced = false): Promise<ClayControl> {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }) })
+    const { renderToString } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const { default: ClayScene } = await import('./ClayScene')
+    captured = null
+    renderToString(createElement(ClayScene, { pose: 'idle', expression: 'happy', worn } as never))
+    if (!captured) throw new Error('ClayScene did not hand the robot a control')
+    return captured
+  }
+
+  it('wears nothing by default: every slot id 0 and pop 0, so the robot keeps its own program', async () => {
+    const ctl = await mountWorn(undefined)
+    run(ctl, 1)
+    expect([ctl.propEyes, ctl.propHead, ctl.propNeck]).toEqual([0, 0, 0])
+    expect(ctl.propPop).toEqual({ eyes: 0, head: 0, neck: 0 })
+  })
+
+  it('shows what he has on from the first frame, in its slots, and then lets the robot rest', async () => {
+    const { propId } = await import('./robot')
+    const ctl = await mountWorn({ eyes: 'skiGoggles', head: 'crown', neck: 'scarf' })
+    expect([ctl.propEyes, ctl.propHead, ctl.propNeck]).toEqual([propId('eyes', 'skiGoggles'), propId('head', 'crown'), propId('neck', 'scarf')])
+    expect(ctl.propPop).toEqual({ eyes: 1, head: 1, neck: 1 })
+    const { keepsDrawing } = run(ctl, 3)
+    expect(keepsDrawing).toBe(false)
+    expect(ctl.propPop).toEqual({ eyes: 1, head: 1, neck: 1 })
+  })
+
+  it('wears the same under reduced motion (D-07)', async () => {
+    const { propId } = await import('./robot')
+    const ctl = await mountWorn({ eyes: null, head: 'halo', neck: null }, true)
+    ctl.update(1 / 60)
+    expect([ctl.propEyes, ctl.propHead, ctl.propNeck]).toEqual([0, propId('head', 'halo'), 0])
+    expect(ctl.propPop).toEqual({ eyes: 0, head: 1, neck: 0 })
+  })
+})

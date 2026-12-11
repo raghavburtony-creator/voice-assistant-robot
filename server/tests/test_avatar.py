@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.voice.avatar import AVATAR_KINDS, EXPRESSIONS, GESTURES, PERMISSION_STATES, clean_avatar_event
+from app.voice.avatar import AVATAR_KINDS, EXPRESSIONS, GESTURES, PERMISSION_STATES, PROP_SLOTS, PROPS, clean_avatar_event
 from app.voice.bridge import Bridge
 
 WEB = Path(__file__).resolve().parents[2] / "web" / "src" / "otto"
@@ -16,7 +16,7 @@ WEB = Path(__file__).resolve().parents[2] / "web" / "src" / "otto"
 def _ts_list(source: str, pattern: str) -> list[str]:
     match = re.search(pattern, source, re.S)
     assert match, pattern
-    return re.findall(r"'([A-Za-z]+)'", match.group(1))
+    return re.findall(r"'([A-Za-z0-9]+)'", match.group(1))
 
 
 def test_avatar_kinds_match_the_browser():
@@ -30,6 +30,16 @@ def test_faces_and_gestures_match_the_browser():
     assert list(GESTURES) == _ts_list((WEB / "robot" / "gestures.ts").read_text(), r"GESTURE_NAMES = \[(.*?)\] as const")
 
 
+def test_props_match_the_browser():
+    robot_ts = (WEB / "robot" / "robot.ts").read_text()
+    assert list(PROP_SLOTS) == _ts_list(robot_ts, r"PROP_SLOTS = \[(.*?)\] as const")
+    block = re.search(r"export const PROPS = \{(.*?)\} as const", robot_ts, re.S)
+    assert block
+    for slot in PROP_SLOTS:
+        assert list(PROPS[slot]) == _ts_list(block.group(1), rf"{slot}: \[(.*?)\]"), slot
+    assert set(PROPS) == set(PROP_SLOTS)
+
+
 @pytest.mark.parametrize("event, expected", [
     ({"kind": "listening", "junk": 1}, {"kind": "listening"}),
     ({"kind": "working", "id": "render-1", "topic": "image", "message": "Rendering", "html": "<b>"},
@@ -41,6 +51,8 @@ def test_faces_and_gestures_match_the_browser():
     ({"kind": "gesture", "gesture": "nod", "intensity": 3}, {"kind": "gesture", "gesture": "nod", "intensity": 1.0}),
     ({"kind": "gesture", "gesture": "nod", "intensity": True}, {"kind": "gesture", "gesture": "nod"}),
     ({"kind": "movement", "to": "visitor"}, {"kind": "movement", "to": "visitor"}),
+    ({"kind": "prop", "slot": "head", "prop": "crown", "x": 1}, {"kind": "prop", "slot": "head", "prop": "crown"}),
+    ({"kind": "prop", "slot": "neck", "prop": None}, {"kind": "prop", "slot": "neck", "prop": None}),
 ])
 def test_a_good_event_goes_out_clean(event, expected):
     assert clean_avatar_event(event) == expected
@@ -51,6 +63,9 @@ def test_a_good_event_goes_out_clean(event, expected):
     {"kind": "permission", "id": "p", "state": "maybe"}, {"kind": "permission", "state": "asking"}, {"kind": "success", "id": "<script>"},
     {"kind": "emotion", "expression": "furious"}, {"kind": "gesture", "gesture": "backflip"}, {"kind": "movement", "to": "#save"},
     {"kind": "movement", "to": "https://x.test"},
+    {"kind": "prop", "slot": "feet", "prop": "crown"}, {"kind": "prop", "slot": "neck", "prop": "crown"}, {"kind": "prop", "slot": "head", "prop": 3},
+    {"kind": "prop", "slot": "head"}, {"kind": "prop", "prop": "crown"}, {"kind": "prop", "slot": ["head"], "prop": None},
+    {"kind": "prop", "slot": "head", "prop": ["crown"]},
 ])
 def test_a_bad_event_is_dropped(event):
     assert clean_avatar_event(event) is None

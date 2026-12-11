@@ -4,12 +4,16 @@
 import type { ThemeName } from '../config'
 import type { OttoMascotElement } from '../element/element'
 import type { OttoEventMap, OttoState } from '../element/createOtto'
-import type { RobotExpression } from '../robot/robot'
+import type { EyesProp, HeadProp, NeckProp, RobotExpression } from '../robot/robot'
 
 export type OttoAttributeProps = {
   state?: OttoState
   /** A face to hold; null or undefined: the state's own. */
   face?: RobotExpression | null
+  /** What he wears (robot.ts: PROPS); null or undefined: nothing in that slot. */
+  eyesProp?: EyesProp | null
+  headProp?: HeadProp | null
+  neckProp?: NeckProp | null
   theme?: ThemeName
   soundEnabled?: boolean
   movementEnabled?: boolean
@@ -19,13 +23,16 @@ export type OttoAttributeProps = {
   placement?: 'dock' | 'inline'
 }
 
-export type OttoAttributes = Partial<Record<'state' | 'face' | 'theme' | 'sound-enabled' | 'movement-enabled' | 'hotkey' | 'placement', string>>
+export type OttoAttributes = Partial<Record<'state' | 'face' | 'eyes-prop' | 'head-prop' | 'neck-prop' | 'theme' | 'sound-enabled' | 'movement-enabled' | 'hotkey' | 'placement', string>>
 
 /** Props to the element's attributes. Undefined props are left out, so the element keeps its own defaults. */
 export function toAttributes(p: OttoAttributeProps): OttoAttributes {
   const out: OttoAttributes = {}
   if (p.state !== undefined) out.state = p.state
   if (p.face) out.face = p.face
+  if (p.eyesProp) out['eyes-prop'] = p.eyesProp
+  if (p.headProp) out['head-prop'] = p.headProp
+  if (p.neckProp) out['neck-prop'] = p.neckProp
   if (p.theme !== undefined) out.theme = p.theme
   if (p.soundEnabled !== undefined) out['sound-enabled'] = String(p.soundEnabled)
   if (p.movementEnabled !== undefined) out['movement-enabled'] = String(p.movementEnabled)
@@ -62,7 +69,7 @@ export function listen(target: EventTarget, latest: () => OttoCallbacks): () => 
 }
 
 type Methods = 'playGesture' | 'playSound' | 'moveToX' | 'moveToElement' | 'goHome' | 'lookAt' | 'connectAudioNode'
-  | 'speakText' | 'interrupt' | 'setFace' | 'setState' | 'notify' | 'task'
+  | 'speakText' | 'interrupt' | 'setFace' | 'setProp' | 'getProps' | 'setState' | 'notify' | 'task'
 
 export type OttoMascotHandle = Pick<OttoMascotElement, Methods> & {
   /** The <otto-mascot> node while mounted (it may not be upgraded yet), else null. */
@@ -88,6 +95,8 @@ export function createHandle(getNode: () => HTMLElement | null): OttoMascotHandl
     speakText: (text, options) => el()?.speakText(text, options) ?? Promise.resolve(false),
     interrupt: () => el()?.interrupt(),
     setFace: (face) => el()?.setFace(face),
+    setProp: (slot, name) => el()?.setProp(slot, name),
+    getProps: () => el()?.getProps() ?? { eyes: null, head: null, neck: null },
     setState: (state) => el()?.setState(state),
     notify: (event) => el()?.notify(event),
     task: (id, details) => el()?.task(id, details) ?? { succeed() {}, fail() {}, done() {} },

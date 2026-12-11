@@ -67,3 +67,9 @@
 @media (prefers-reduced-motion: reduce) {
   .faces__tab, .moodmap__reticle, .moodmap__pip, .moodmap__name { transition: none; }
 }
+
+/* Four tabs at phone width: tighter pills so the tablist stays inside the gutter. */
+@media (max-width: 480px) {
+  .faces__tabs { gap: 0.1rem; max-inline-size: 100%; }
+  .faces__tab { padding: 0 0.7rem; }
+}

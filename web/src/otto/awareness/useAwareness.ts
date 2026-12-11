@@ -9,10 +9,11 @@ import { useOttoConfig } from '../useOttoConfig'
 import type { IdleState } from '../idle'
 import type { StageController } from '../movement/stage'
 import type { GestureChannel } from '../robot/gestures'
-import type { RobotExpression } from '../robot/robot'
+import type { PropOverlay, RobotExpression } from '../robot/robot'
 import type { OttoEvent, OttoEvents } from './events'
 import { watchLowBattery } from './battery'
 import { boredDelayMs, isAudiblePlayback, taskFace } from './ambient'
+import { applyPropEvent, isPropEvent } from './avatar'
 import { attentionAnnouncement, createReactor, type Awareness, type Reaction } from './reactions'
 
 export type ReactionListener = (event: OttoEvent, reaction: Reaction) => void
@@ -33,6 +34,8 @@ type Options = {
 export type AwarenessOutput = {
   /** A passing mood, or the look of a task running; null to leave the face to its owner. */
   face: RobotExpression | null
+  /** What the awareness has him put on or take off (an avatar `prop` event); a slot left out is the host's. */
+  worn: PropOverlay
   /** A long task: think hard (the thinking pose). */
   thinking: boolean
   /** Otto is asking the visitor's permission for something (held until it is answered): a face of its own. */
@@ -56,6 +59,9 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
   const [taskLook, setTaskLook] = useState<{ face: RobotExpression | null; thinking: boolean; asking: boolean; question: string }>({ face: null, thinking: false, asking: false, question: '' })
   const [bubble, setBubble] = useState('')
   const [announce, setAnnounce] = useState('')
+  // What the avatar has put on. It stays until a later prop event (no expiry), and dies with the hook; with awareness off there is none.
+  const [worn, setWorn] = useState<PropOverlay>({})
+  useEffect(() => { if (!settings.enabled) setWorn(was => (Object.keys(was).length ? {} : was)) }, [settings.enabled])
 
   const live = useRef({ idle, talking, mayMove, onReaction, settings })
   useEffect(() => { live.current = { idle, talking, mayMove, onReaction, settings } })
@@ -147,6 +153,12 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
 
   const handle = useCallback((event: OttoEvent) => {
     const now = performance.now()
+    // A prop change is what Otto looks like, not a reaction, so it skips the dampers (asleep, talking, cooldown, repeats)
+    // that exist to keep faces and gestures from annoying anyone: it is applied whenever awareness is on, like a face the host sets.
+    if (isPropEvent(event)) {
+      if (live.current.settings.enabled) setWorn(was => applyPropEvent(was, event))
+      return
+    }
     if (event.type === 'idle') live.current.idle.idleNow()
     const reaction = reactor.decide(event, state(), now)
     carryOut(event, reaction)
@@ -258,5 +270,5 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
 
   const awareness = useCallback(() => reactor.awareness(state(), performance.now()), [reactor, state])
   const ambient: RobotExpression | null = mediaPlaying && !talking && idle.state !== 'asleep' ? 'musical' : null
-  return { face: mood ?? taskLook.face ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
+  return { worn, face: mood ?? taskLook.face ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
 }

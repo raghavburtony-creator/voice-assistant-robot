@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { OttoConfigProvider, OttoRobot, defineOttoConfig, type GestureChannel, type ThemeName } from '../otto'
-import type { RobotExpression, RobotPose } from '../otto/robot/robot'
+import type { PropSet, RobotExpression, RobotPose } from '../otto/robot/robot'
 
 /** How many showcase Ottos are in view now. */
 let showcases = 0
@@ -15,11 +15,13 @@ type Props = {
   gestures?: GestureChannel
   theme?: ThemeName
   say?: string
+  /** What he wears (the wardrobe in the faces chapter). */
+  worn?: PropSet
   onActivate?: () => void
   className?: string
 }
 
-export default function Showcase({ expression, pose = 'idle', gestures, theme = 'default', say, onActivate, className }: Props) {
+export default function Showcase({ expression, pose = 'idle', gestures, theme = 'default', say, worn, onActivate, className }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [noWebGL, setNoWebGL] = useState(false)
@@ -49,7 +51,7 @@ export default function Showcase({ expression, pose = 'idle', gestures, theme = 
       {noWebGL
         ? <img className="site-showcase__still" src="/otto-still.png" alt="" />
         : near && <OttoConfigProvider config={config.get(theme)!}>
-          <OttoRobot pose={pose} expression={expression} gestures={gestures} say={say} onActivate={onActivate}
+          <OttoRobot pose={pose} expression={expression} gestures={gestures} say={say} worn={worn} onActivate={onActivate}
             onError={() => setNoWebGL(true)} />
         </OttoConfigProvider>}
     </div>

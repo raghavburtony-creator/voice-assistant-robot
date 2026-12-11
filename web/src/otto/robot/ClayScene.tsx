@@ -10,6 +10,8 @@
 //                  the body turns and leans the way it goes, the head leads, and cursor tracking fades out while walking
 //                  and back in on arrival. A stage `gaze` aims the head and eyes at a point instead of the cursor.
 //   asleep      -> slow breathing, chin down, no cursor tracking (the face itself is the `resting` expression)
+//   worn        -> what he wears, per slot: a change pops the old prop out, swaps it and pops the new one in (props.ts);
+//                  at once under reduced motion. Nothing worn draws with the robot's cheapest program.
 
 import { useEffect, useMemo, useRef } from 'react'
 import ClayRobot, { type ClayControl } from '../../components/originkit/ui/clay-robot'
@@ -18,7 +20,8 @@ import { MOUTH_BARS, type MouthSource } from '../mouth'
 import type { StageFrame } from '../movement/stage'
 import { createGestureController, type GestureChannel } from './gestures'
 import { useReducedMotion } from './environment'
-import { FACES, glyphId, mouthId, type EyeGlyph, type FaceShape, type RobotExpression, type RobotPose } from './robot'
+import { FACES, NO_PROPS, glyphId, mouthId, type EyeGlyph, type FaceShape, type PropSet, type RobotExpression, type RobotPose } from './robot'
+import { createPropEase, stepProps } from './props'
 
 type Props = {
   pose: RobotPose
@@ -32,6 +35,8 @@ type Props = {
   locomotion?: StageFrame
   /** Dozing (idle.ts): slow breathing, head down, not following the cursor. */
   asleep?: boolean
+  /** What he wears (robot.ts PropSet); each slot pops out, swaps and pops back in when it changes. */
+  worn?: PropSet
   /** A local-only snapshot callback for optional spatial presentation. */
   onFrame?: (canvas: HTMLCanvasElement) => void
 }
@@ -74,7 +79,7 @@ function parseHex(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
 }
 
-export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, onFrame }: Props) {
+export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, worn, onFrame }: Props) {
   const calm = useReducedMotion()
   const config = useOttoConfig()
   const { colors, background } = config
@@ -90,8 +95,8 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
   useEffect(() => { controller.setIntensity(config.gestures.enabled ? config.gestures.intensity : 0) }, [controller, config.gestures.enabled, config.gestures.intensity])
 
   // What the per-frame update reads; refreshed every render, never rebuilds the robot.
-  const live = useRef({ pose, expression, mouth, calm, locomotion, asleep, glow: config.glow, eyes: colors.eyes })
-  useEffect(() => { live.current = { pose, expression, mouth, calm, locomotion, asleep, glow: config.glow, eyes: colors.eyes } })
+  const live = useRef({ pose, expression, mouth, calm, locomotion, asleep, worn, glow: config.glow, eyes: colors.eyes })
+  useEffect(() => { live.current = { pose, expression, mouth, calm, locomotion, asleep, worn, glow: config.glow, eyes: colors.eyes } })
 
   useEffect(() => { controller.setReducedMotion(calm) }, [controller, calm])
   // The pose layer: thinking holds a gesture (hand on the chin) until the pose changes.
@@ -115,15 +120,19 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
     let breathTick = 0
     // The glyph and resting mouth being drawn now (ids), and where the effect clock stands.
     const shown = { l: 0, r: 0, mouth: 0, mouthFade: 1, fx: 0 }
+    // What he wears now (ids and pops per slot); on from the first frame, without popping.
+    const dressed = createPropEase(live.current.worn)
+    const propPop = { eyes: dressed.eyes.pop, head: dressed.head.pop, neck: dressed.neck.pop }
 
     const ctl: ClayControl = {
       look: 1, yaw: 0, pitch: 0, roll: 0, lift: 0, squash: 0,
       armL: { raise: 0, swing: 0, ext: 0 }, armR: { raise: 0, swing: 0, ext: 0 }, baseL: 1, baseR: 1,
       eyeOpen: 1, joy: 0, eyeX: 0, eyeY: 0, eyeTilt: 0, eyeScaleL: 1, eyeScaleR: 1, blinkInterval: 1,
       glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, mouthShape: 0, mouthFade: 1, fxTime: 0,
+      propEyes: dressed.eyes.id, propHead: dressed.head.id, propNeck: dressed.neck.id, propPop,
       glow: face.glow, eyeColor, mouth: bars, mouthOn: 0, travel: 0, turn: 0, lean: 0, aim: null,
       update(dt) {
-        const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, glow, eyes } = live.current
+        const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, worn: wearing, glow, eyes } = live.current
         const defaultEyes = hexToRGB(eyes)
         const g = controller.update(dt)
         const target = FACES[e]
@@ -225,9 +234,18 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         if (animated) shown.fx = (shown.fx + dt) % 3600
         ctl.fxTime = shown.fx
 
+        // What he wears: each changed slot pops out, swaps and pops back in (at once with reduced motion).
+        const popping = stepProps(dressed, wearing ?? NO_PROPS, dt, still)
+        ctl.propEyes = dressed.eyes.id
+        ctl.propHead = dressed.head.id
+        ctl.propNeck = dressed.neck.id
+        propPop.eyes = dressed.eyes.pop
+        propPop.head = dressed.head.pop
+        propPop.neck = dressed.neck.pop
+
         // Keep the robot drawing while anything here moves; let it rest once everything has settled. Breathing alone is
         // slow: a third of the frames is plenty, and saves the GPU while Otto sleeps.
-        const moving = controller.busy() || read !== null || moved > 1e-4 || animated
+        const moving = controller.busy() || read !== null || moved > 1e-4 || animated || popping
         if (moving) { settled = false; return true }
         if (breath > 0 || (base.sleep > 0 && !still)) { settled = false; return ++breathTick % 3 === 0 }
         if (!settled) { settled = true; return true } // one last frame at rest

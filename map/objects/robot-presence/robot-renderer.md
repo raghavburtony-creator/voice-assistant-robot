@@ -3,8 +3,8 @@ type: object
 cluster: robot-presence
 universe: live
 status: verified
-verified: 2026-12-10
-commit: 56ab245
+verified: 2026-12-11
+commit: 799f12a
 entity: web/src/otto/robot/OttoRobot.tsx
 description: Vendored WebGL shader robot (D-10, D-12); ClayScene, clay-robot.tsx
 ---
@@ -20,7 +20,8 @@ The robot keeps its own life and Otto drives it from outside through one `contro
 ## Shape
 
 - `OttoRobot` lazy-loads `ClayScene` and is hidden from assistive tech: [`web/src/otto/robot/OttoRobot.tsx:13`](../../../web/src/otto/robot/OttoRobot.tsx), [`web/src/otto/robot/OttoRobot.tsx:98`](../../../web/src/otto/robot/OttoRobot.tsx).
-- `ClayScene` drives pose, expression, mouth, gestures, locomotion and sleep: [`web/src/otto/robot/ClayScene.tsx:77`](../../../web/src/otto/robot/ClayScene.tsx); glyph fades and the animated glyphs that freeze under reduced motion: [`web/src/otto/robot/ClayScene.tsx:48`](../../../web/src/otto/robot/ClayScene.tsx), [`web/src/otto/robot/ClayScene.tsx:51`](../../../web/src/otto/robot/ClayScene.tsx); imports the vendored robot at [`web/src/otto/robot/ClayScene.tsx:15`](../../../web/src/otto/robot/ClayScene.tsx).
+- `ClayScene` drives pose, expression, mouth, gestures, locomotion and sleep: [`web/src/otto/robot/ClayScene.tsx:82`](../../../web/src/otto/robot/ClayScene.tsx); the animated glyphs that freeze under reduced motion: [`web/src/otto/robot/ClayScene.tsx:56`](../../../web/src/otto/robot/ClayScene.tsx); imports the vendored robot at [`web/src/otto/robot/ClayScene.tsx:17`](../../../web/src/otto/robot/ClayScene.tsx).
+- What Otto wears: `ClayScene` steps the prop easing each frame ([`web/src/otto/robot/ClayScene.tsx:238`](../../../web/src/otto/robot/ClayScene.tsx)) and hands the ids to a props variant of the shader that is compiled only when something is worn (`PROPS_GLSL`: [`web/src/components/originkit/ui/clay-robot.tsx:1131`](../../../web/src/components/originkit/ui/clay-robot.tsx)); `OttoRobot` exposes `data-worn`, a test hook, and stays `aria-hidden`: [`web/src/otto/robot/OttoRobot.tsx:105`](../../../web/src/otto/robot/OttoRobot.tsx).
 - WebGL check: [`web/src/otto/robot/environment.ts`](../../../web/src/otto/robot/environment.ts).
 - Vendored file with `Otto:` markers (re-apply after `npx originkit add clay-robot`): [`web/src/components/originkit/ui/clay-robot.tsx:176`](../../../web/src/components/originkit/ui/clay-robot.tsx), [`web/src/components/originkit/ui/clay-robot.tsx:241`](../../../web/src/components/originkit/ui/clay-robot.tsx).
 
