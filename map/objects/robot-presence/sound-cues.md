@@ -22,6 +22,7 @@ No audio files. Cues are oscillator notes under 0.6 s so they never talk over Ot
 - Autoplay rule: [`web/src/otto/sound.ts:83`](../../../web/src/otto/sound.ts).
 - `CUE_NOTES` and `SoundController`: [`web/src/otto/sound.ts:17`](../../../web/src/otto/sound.ts), [`web/src/otto/sound.ts:50`](../../../web/src/otto/sound.ts).
 - Cue names: [`web/src/otto/soundCues.ts:3`](../../../web/src/otto/soundCues.ts).
+- Four touch cues (`chirpPurr`, `chirpGiggle`, `chirpDizzy`, `chirpSqueak`) are named by `leanInto`, `wiggle`, `wobble` and `dangle` in `SOUND_SETTINGS.gestureCues`: [`web/src/otto/sound.ts`](../../../web/src/otto/sound.ts), [`web/src/otto/config.ts`](../../../web/src/otto/config.ts).
 - `useGestureSounds` maps gestures to cues from settings: [`web/src/otto/useGestureSounds.ts:15`](../../../web/src/otto/useGestureSounds.ts); used in [`web/src/otto/Otto.tsx:133`](../../../web/src/otto/Otto.tsx).
 
 ## Connected to

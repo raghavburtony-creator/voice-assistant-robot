@@ -23,6 +23,7 @@ The app says what should happen and the stage decides how. One destination is ke
 - `createStage` and the `StageController`: [`web/src/otto/movement/stage.ts:128`](../../../web/src/otto/movement/stage.ts), [`web/src/otto/movement/stage.ts:79`](../../../web/src/otto/movement/stage.ts).
 - `useStageHost` feeds size and obstacles and moves the element; `useOwnStage` is the default: [`web/src/otto/movement/useStage.ts:48`](../../../web/src/otto/movement/useStage.ts), [`web/src/otto/movement/useStage.ts:130`](../../../web/src/otto/movement/useStage.ts).
 - The runner walks him to guided targets: [`web/src/otto/guidance/runner.ts:22`](../../../web/src/otto/guidance/runner.ts).
+- `carry(x)` lifts him to follow the pointer (`StageFrame.carried`) and `drop()` settles him clear of obstacles, snapping under reduced motion; used by [Touch interactions](../awareness-perception/touch-interactions.md): [`web/src/otto/movement/stage.ts:91`](../../../web/src/otto/movement/stage.ts).
 - `stage.ts` is in `CORE`: [`web/src/otto/layers.test.ts`](../../../web/src/otto/layers.test.ts).
 
 ## Connected to

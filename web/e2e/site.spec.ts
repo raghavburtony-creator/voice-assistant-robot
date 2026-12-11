@@ -417,3 +417,93 @@ test.describe('faces: wardrobe', () => {
     })
   })
 })
+
+test.describe('play chapter', () => {
+  test.setTimeout(60_000)
+
+  test('five quick clicks on Otto make him dizzy: the card ticks, the readout says so, and he comes back', async ({ page }) => {
+    await open(page)
+    await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 25_000 })
+    await page.locator('#play').scrollIntoViewIfNeeded()
+    const card = page.locator('.play__card[data-topic="dizzy"]')
+    const said = page.locator('[data-play-said]')
+    await expect(card).not.toHaveAttribute('data-done', /.*/)
+    await expect(said).toHaveText(/Touch him/)
+    const robot = page.locator('.otto-dock .otto-robot').first()
+    // Wait for him to stand still on the chapter's spot (state, not a sleep), then click his middle five times at once.
+    let last = ''
+    await expect.poll(async () => {
+      const box = await robot.boundingBox()
+      const now = box ? `${Math.round(box.x)},${Math.round(box.y)}` : ''
+      const still = now !== '' && now === last
+      last = now
+      return still
+    }, { timeout: 30_000, intervals: [300] }).toBe(true)
+    const box = (await robot.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    for (let i = 0; i < 5; i++) await page.mouse.click(x, y)
+    await expect(card).toHaveAttribute('data-done', 'true', { timeout: 10_000 })
+    await expect(card.locator('.play__sr')).toHaveText('done')
+    await expect(said).toHaveText('Dizzy for 3 seconds')
+    // After his three seconds the face, and so the readout, are back.
+    await expect.poll(() => said.textContent(), { timeout: 15_000 }).toMatch(/back to himself/)
+  })
+
+  test('grabbing and dropping him ticks the card on the drop, then the readout goes quiet', async ({ page }) => {
+    await open(page)
+    await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 25_000 })
+    await page.locator('#play').scrollIntoViewIfNeeded()
+    const robot = await settled(page)
+    const card = page.locator('.play__card[data-topic="carry"]')
+    const said = page.locator('[data-play-said]')
+    const box = (await robot.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.waitForTimeout(350) // held longer than 200 ms, so the drag is a carry
+    await page.mouse.move(x + 40, y, { steps: 4 })
+    await expect(said).toHaveText('He is being carried.', { timeout: 10_000 })
+    await expect(card).not.toHaveAttribute('data-done', /.*/) // picking him up ticks nothing
+    await page.waitForTimeout(1600) // carried a while: a drop straight after the pick-up is inside Otto's reaction cooldown and is honestly not claimed
+    await page.mouse.up()
+    await expect(said).toHaveText('He is back on the ground.', { timeout: 10_000 })
+    await expect(card).toHaveAttribute('data-done', 'true')
+    await expect.poll(() => said.textContent(), { timeout: 15_000 }).toMatch(/Touch him/)
+  })
+
+  const settled = async (page: Page) => {
+    const robot = page.locator('.otto-dock .otto-robot').first()
+    let last = ''
+    await expect.poll(async () => {
+      const box = await robot.boundingBox()
+      const now = box ? `${Math.round(box.x)},${Math.round(box.y)}` : ''
+      const still = now !== '' && now === last
+      last = now
+      return still
+    }, { timeout: 30_000, intervals: [400] }).toBe(true)
+    return robot
+  }
+  const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test.describe(`stands clear, motion ${reducedMotion}`, () => {
+      test.use({ viewport: { width: 1280, height: 800 }, reducedMotion })
+      test('Otto settles beside the cards and the readout, not on them', async ({ page }) => {
+        await open(page)
+        await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 25_000 })
+        await page.locator('#play').scrollIntoViewIfNeeded()
+        await expect(page.locator('.play__cards')).toBeInViewport()
+        const robot = await settled(page)
+        const box = (await robot.boundingBox())!
+        // The robot's element is wider than he is; his footprint is the middle 60% of it (stage.ts).
+        const body = { x: box.x + box.width * 0.2, y: box.y, width: box.width * 0.6, height: box.height }
+        for (const sel of ['.play__cards', '.play__said']) {
+          const other = (await page.locator(sel).boundingBox())!
+          expect(overlap(body, other), `${sel} ${JSON.stringify(other)} vs robot ${JSON.stringify(body)}`).toBe(false)
+        }
+      })
+    })
+  }
+})

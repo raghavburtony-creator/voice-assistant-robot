@@ -10,3 +10,4 @@
 - [Screen capture](screen-capture.md) - Screen share lifecycle and stop rules (D-21); useScreenShare, ScreenShare (verified)
 - [Sign input (retired pilot)](sign-input.md) - Retired sign-language input; sign/, signRecognition.ts, fakeSignRecognizer (verified)
 - [Sign ML pipeline (retired)](sign-ml.md) - Retired training pipeline kept under ml/sign (verified)
+- [Touch interactions and contextual props](touch-interactions.md) - Touch (pet, tickle, poke, carry) and contextual props; touch.ts, useTouch.ts, contextual.ts (verified)

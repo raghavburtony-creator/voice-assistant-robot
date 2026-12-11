@@ -14,6 +14,9 @@ import type { OttoEvent, OttoEvents } from './events'
 import { watchLowBattery } from './battery'
 import { boredDelayMs, isAudiblePlayback, taskFace } from './ambient'
 import { applyPropEvent, isPropEvent } from './avatar'
+import { useTouch } from './useTouch'
+import { contextualFace, contextualProp } from './contextual'
+import { watchFastScroll, watchPrefersDark } from './environmentalSignals'
 import { attentionAnnouncement, createReactor, type Awareness, type Reaction } from './reactions'
 
 export type ReactionListener = (event: OttoEvent, reaction: Reaction) => void
@@ -36,6 +39,8 @@ export type AwarenessOutput = {
   face: RobotExpression | null
   /** What the awareness has him put on or take off (an avatar `prop` event); a slot left out is the host's. */
   worn: PropOverlay
+  /** What the moment suggests (contextual.ts); the host's props and `worn` win over it, slot by slot. */
+  contextual: PropOverlay
   /** A long task: think hard (the thinking pose). */
   thinking: boolean
   /** Otto is asking the visitor's permission for something (held until it is answered): a face of its own. */
@@ -62,6 +67,20 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
   // What the avatar has put on. It stays until a later prop event (no expiry), and dies with the hook; with awareness off there is none.
   const [worn, setWorn] = useState<PropOverlay>({})
   useEffect(() => { if (!settings.enabled) setWorn(was => (Object.keys(was).length ? {} : was)) }, [settings.enabled])
+
+  // Contextual props (contextual.ts): what the situation suggests he wears. Host and avatar choices beat these (layerContextual).
+  const [dark, setDark] = useState(false)
+  const [fastScroll, setFastScroll] = useState(false)
+  const [majorArrive, setMajorArrive] = useState(false)
+  const [taskFinished, setTaskFinished] = useState(false)
+  const [guidedTask, setGuidedTask] = useState(false)
+  const guidedIds = useRef(new Set<string>())
+  useEffect(() => {
+    if (!settings.enabled || !settings.contextualProps) { setDark(false); setFastScroll(false); return }
+    const stopDark = watchPrefersDark(setDark)
+    const stopScroll = watchFastScroll(setFastScroll)
+    return () => { stopDark(); stopScroll(); setDark(false); setFastScroll(false) }
+  }, [settings.enabled, settings.contextualProps])
 
   const live = useRef({ idle, talking, mayMove, onReaction, settings })
   useEffect(() => { live.current = { idle, talking, mayMove, onReaction, settings } })
@@ -160,6 +179,11 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
       return
     }
     if (event.type === 'idle') live.current.idle.idleNow()
+    // Moments that suggest a prop for a while (a guided task is one the host marks `data: { guided: true }`).
+    if (event.type === 'arrive' && event.importance === 'major') { setMajorArrive(true); later(() => setMajorArrive(false), 12_000) }
+    if (event.type === 'success' || event.type === 'complete') { setTaskFinished(true); later(() => setTaskFinished(false), 6000) }
+    if (event.type === 'task' && event.data?.guided === true && event.task) { guidedIds.current.add(event.task); setGuidedTask(true) }
+    else if (event.task && guidedIds.current.delete(event.task)) setGuidedTask(guidedIds.current.size > 0)
     const reaction = reactor.decide(event, state(), now)
     carryOut(event, reaction)
     if (event.type === 'task' || event.type === 'permission') watchTasks()
@@ -194,7 +218,7 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
     let dwell: number | undefined
     const onEnter = () => { window.clearTimeout(dwell); dwell = window.setTimeout(() => handle({ type: 'interact', topic: 'hover' }), 600) }
     const onLeave = () => window.clearTimeout(dwell)
-    const onDown = () => { window.clearTimeout(dwell); handle({ type: 'interact', importance: 'normal', topic: 'click' }) }
+    const onDown = () => window.clearTimeout(dwell) // the press itself (tap, pet, poke, carry) is useTouch's
     el.addEventListener('pointerenter', onEnter)
     el.addEventListener('pointerleave', onLeave)
     el.addEventListener('pointerdown', onDown)
@@ -205,6 +229,7 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
       el.removeEventListener('pointerdown', onDown)
     }
   }, [robot, settings.enabled, handle])
+  useTouch({ robot, enabled: settings.enabled, stage, handle })
 
   // Media playing on the page: he listens along, musical, for as long as anything plays. Otto's own voice is Web Audio, not a
   // media element, so it never counts. Captured at the document because media events do not bubble.
@@ -270,5 +295,11 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
 
   const awareness = useCallback(() => reactor.awareness(state(), performance.now()), [reactor, state])
   const ambient: RobotExpression | null = mediaPlaying && !talking && idle.state !== 'asleep' ? 'musical' : null
-  return { worn, face: mood ?? taskLook.face ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
+  const signals = { dark, fastScroll, majorArrive, taskFinished, guidedTask, liveSession: talking }
+  const contextFace = settings.enabled && idle.state !== 'asleep' && !talking ? contextualFace(signals, settings.contextualProps) ?? null : null
+  // Only the moment's suggestion; the host's props and the avatar's (`worn`) win over it where the stage layers them.
+  const contextual = useMemo(
+    () => (settings.enabled ? contextualProp(signals, settings.contextualProps) : {}),
+    [settings.enabled, settings.contextualProps, dark, fastScroll, majorArrive, taskFinished, guidedTask, talking]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { worn, contextual, face: mood ?? taskLook.face ?? contextFace ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
 }

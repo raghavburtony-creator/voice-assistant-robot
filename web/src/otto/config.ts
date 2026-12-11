@@ -93,6 +93,11 @@ export type OttoConfig = {
     /** Notice the visitor leaving the tab and coming back after at least `awayMs`. */
     noticePresence: boolean
     awayMs: number
+    /** Otto wears a prop that fits the moment (awareness/contextual.ts): sunglasses in a dark theme, a party hat when something
+     *  big arrives, a cap during a guided task, a headset in a live session, a space helmet when the visitor scrolls fast, a
+     *  crown when a task finishes. Default on. Set false to turn all of it off. A prop you choose (a `prop` avatar event or
+     *  your own) always wins over a contextual one in the same slot. */
+    contextualProps: boolean
     /** Your own rules, asked first: return a reaction (or 'none') to override the built-in one, undefined to defer. */
     rules: readonly ReactionRule[]
   }
@@ -150,6 +155,7 @@ const BASE: OttoConfig = {
     gestureCues: {
       welcomeWave: 'chirpConnect', nod: 'chirpAcknowledge', thinkingHand: 'chirpThinking', headShake: 'chirpNegative',
       celebrate: 'chirpCelebration', goodbyeWave: 'chirpGoodbye', lookAround: null, stretch: null, pointLeft: null, pointRight: null,
+      wobble: 'chirpDizzy', wiggle: 'chirpGiggle', dangle: 'chirpSqueak', leanInto: 'chirpPurr',
     },
   },
   movement: {
@@ -168,6 +174,7 @@ const BASE: OttoConfig = {
     taskNoticeMs: 600,
     thinkingAfterMs: 4000,
     noticePresence: true,
+    contextualProps: true,
     awayMs: 60_000,
     rules: [],
   },
