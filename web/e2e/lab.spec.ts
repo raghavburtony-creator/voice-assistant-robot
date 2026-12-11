@@ -1103,3 +1103,24 @@ test('the page reports a turn back to the server: playback start and finish, and
   await page.getByRole('button', { name: 'Voice: start a task the page never offered' }).click()
   await expect(log).toContainText('telemetry action_rejected')
 })
+
+test('a reply the visitor stops after the server finished it reports no playback_finished (D-38)', async ({ page }) => {
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Start talking' }).click()
+  await panel.getByRole('button', { name: 'Use text only' }).click()
+  const input = panel.getByRole('textbox', { name: 'Type a question instead' })
+  await expect(input).toBeEnabled()
+  await input.fill('What can you do?')
+  await panel.getByRole('button', { name: 'Send' }).click()
+
+  const log = page.getByRole('region', { name: 'Simulated server' })
+  await expect(log).toContainText('telemetry playback_started')
+  // The fake server sends audio faster than real time, so turn_complete arrives while speech is still queued.
+  await expect(log).toContainText('turn_complete', { timeout: 15_000 })
+  await panel.getByRole('button', { name: 'Stop talking' }).click()
+  await page.waitForTimeout(600) // the flush and any late report have happened by now
+  await expect(log).not.toContainText('telemetry playback_finished')
+})
