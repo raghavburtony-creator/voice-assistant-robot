@@ -123,7 +123,9 @@ test('faces: focusing the mood map stops the auto-cycle and keys act from the fo
   await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 10_000 })
   await map.scrollIntoViewIfNeeded()
   // The scroll reveal fades the chapter in (autoAlpha, 0.9 s); focus given while it still runs is dropped by the browser.
-  await expect(page.locator('#faces .site-chapter__visual')).toHaveCSS('opacity', '1', { timeout: 5000 })
+  // (A fixed wait, not only the opacity check: the check can pass before the tween has started.)
+  await page.waitForTimeout(2000)
+  await expect(page.locator('#faces .site-chapter__visual')).toHaveCSS('opacity', '1')
   // The cycle also visits status faces that are not on the map, so "selected" may be none; read it all in one step.
   const state = () => page.evaluate(() => ({
     selected: document.querySelector('[role="listbox"] [aria-selected="true"]')?.getAttribute('data-mood-face') ?? null,
