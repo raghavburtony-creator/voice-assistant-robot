@@ -27,6 +27,17 @@ export function phoneARPlacementDetail(ar: Pick<PhoneARState, 'placed' | 'hasPla
 }
 
 /**
+ * Quiet, non-live detail about depth occlusion (#219), shown once Otto is placed. Silent when depth is unavailable:
+ * Otto is then drawn exactly as before, so there is nothing for the visitor to act on.
+ */
+export function phoneARDepthDetail(ar: Pick<PhoneARState, 'placed' | 'depthOcclusion'>): string {
+  if (!ar.placed) return ''
+  if (ar.depthOcclusion === 'active') return 'Depth is on: real objects in front of Otto can hide him.'
+  if (ar.depthOcclusion === 'paused') return 'Depth is not ready, so Otto is drawn in front of everything.'
+  return ''
+}
+
+/**
  * The AR session's DOM overlay: large touch targets for place, reposition, return to floating and exit. Rendered inside
  * the XR DOM-overlay root, so it works in an immersive session without any hand or controller input.
  */
@@ -70,6 +81,9 @@ export default function PhoneARControls({ ar }: Props) {
         <p role="status">{phoneARPlacementStatus(ar)}</p>
         {phoneARPlacementDetail(ar) !== '' && (
           <p className="otto-ar-overlay__input" data-hand={ar.handInput}>{phoneARPlacementDetail(ar)}</p>
+        )}
+        {phoneARDepthDetail(ar) !== '' && (
+          <p className="otto-ar-overlay__depth" data-depth={ar.depthOcclusion}>{phoneARDepthDetail(ar)}</p>
         )}
         <div className="otto-ar-overlay__actions">
           {button(ar.placed ? 'reposition' : 'place')}

@@ -14,10 +14,19 @@ export type XRHitTestResultLike = {
   getPose(space: XRReferenceSpaceLike): XRPoseLike | null
   createAnchor?: () => Promise<XRAnchorLike>
 }
+/** The WebXR depth-sensing CPU path's per-view result (`XRCPUDepthInformation`). Read only through `phoneARDepthSample`. */
+export type XRCPUDepthInformationLike = {
+  width?: unknown
+  height?: unknown
+  data?: unknown
+  rawValueToMeters?: unknown
+  normDepthBufferFromNormView?: { matrix?: unknown } | null
+}
 export type XRFrameLike = {
   getViewerPose(referenceSpace: XRReferenceSpaceLike): XRViewerPoseLike | null
   getHitTestResults?: (source: XRHitTestSourceLike) => readonly XRHitTestResultLike[]
   getPose?: (space: XRReferenceSpaceLike, baseSpace: XRReferenceSpaceLike) => XRPoseLike | null
+  getDepthInformation?: (view: XRViewLike) => XRCPUDepthInformationLike | null
 }
 export type XRFrameCallback = (time: number, frame: XRFrameLike) => void
 export type XRInputSourceLike = { hand?: unknown }
@@ -29,6 +38,9 @@ export type XRInputSourceEventLike = Event & { inputSource?: XRInputSourceLike }
  */
 export type XRSessionCoreLike = {
   enabledFeatures?: ReadonlySet<string>
+  /** Set by the browser only when `depth-sensing` was granted. */
+  depthUsage?: string
+  depthDataFormat?: string
   inputSources?: Iterable<XRInputSourceLike>
   requestReferenceSpace(type: 'viewer' | 'local'): Promise<XRReferenceSpaceLike>
   requestHitTestSource?: (options: { space: XRReferenceSpaceLike }) => Promise<XRHitTestSourceLike>
@@ -41,9 +53,11 @@ export type XRSessionCoreLike = {
 /** What `supportsPhoneAR` needs from `navigator.xr`. */
 export type XRSupportProbeLike = { isSessionSupported(mode: 'immersive-ar'): Promise<boolean> }
 /** The session request: `phoneARSessionInit` plus the DOM overlay root. */
+export type XRDepthSensingInitLike = { usagePreference: string[]; dataFormatPreference: string[] }
 export type XRSessionInitLike = {
   requiredFeatures: string[]
   optionalFeatures?: string[]
+  depthSensing?: XRDepthSensingInitLike
   domOverlay: { root: object }
 }
 export type XRWebGLLayerLike = {
@@ -183,16 +197,149 @@ export function phoneARPlacementMatrix(poseMatrix: Float32Array): Float32Array {
   return multiply4(poseMatrix, PLACEMENT_OFFSET)
 }
 
-/** Capabilities that shape the session request. Empty today; a later slice (depth occlusion, #219) adds fields. */
-export type PhoneARSessionCaps = Record<string, never>
+/**
+ * Capabilities that shape the session request. `depthSensing` is true only when the browser exposes the WebXR
+ * depth-sensing CPU interface (the hook checks for `XRCPUDepthInformation`), so depth is never asked of a browser that
+ * cannot hand it back in a form the adapter uses.
+ */
+export type PhoneARSessionCaps = { depthSensing?: boolean }
 
-/** The WebXR feature lists for a session request. The caller adds the DOM overlay root. Floating asks for nothing optional. */
+/**
+ * The depth request: CPU-optimised only (the adapter uploads the buffer itself), in the two formats it can decode.
+ * ASSUMPTION: Chrome for Android accepts these enum values; 'unsigned-short' is left out because a browser that does
+ * not know an enum value rejects the whole session request.
+ */
+export const PHONE_AR_DEPTH_SENSING: XRDepthSensingInitLike = {
+  usagePreference: ['cpu-optimized'],
+  dataFormatPreference: ['luminance-alpha', 'float32'],
+}
+
+/**
+ * The WebXR feature lists for a session request. The caller adds the DOM overlay root. Floating asks for nothing
+ * optional. Placement modes may also ask for optional depth sensing (#219), only when the browser exposes it: occlusion
+ * matters only once Otto sits in the room, and a viewer-relative plane is never hidden behind the room.
+ */
 export function phoneARSessionInit(
   mode: PhoneARPlacementMode,
-  _caps: PhoneARSessionCaps = {},
-): { requiredFeatures: string[]; optionalFeatures?: string[] } {
+  caps: PhoneARSessionCaps = {},
+): { requiredFeatures: string[]; optionalFeatures?: string[]; depthSensing?: XRDepthSensingInitLike } {
+  if (mode === 'floating') return { requiredFeatures: ['dom-overlay'] }
+  const optionalFeatures = ['local', 'hit-test', 'anchors', 'hand-tracking']
+  if (!caps.depthSensing) return { requiredFeatures: ['dom-overlay'], optionalFeatures }
   return {
     requiredFeatures: ['dom-overlay'],
-    ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking'] }),
+    optionalFeatures: [...optionalFeatures, 'depth-sensing'],
+    depthSensing: {
+      usagePreference: [...PHONE_AR_DEPTH_SENSING.usagePreference],
+      dataFormatPreference: [...PHONE_AR_DEPTH_SENSING.dataFormatPreference],
+    },
   }
+}
+
+// ---- Depth occlusion (#219) ----
+
+export type PhoneARDepthFormat = 'luminance-alpha' | 'float32'
+/** 'unavailable': not granted or not usable. 'active': occluding with fresh depth. 'paused': granted, but no usable depth lately. */
+export type PhoneARDepthOcclusion = 'unavailable' | 'active' | 'paused'
+/** One view's validated depth buffer, ready to upload. It lives for one frame and is never kept or sent. */
+export type PhoneARDepthSample = {
+  format: PhoneARDepthFormat
+  width: number
+  height: number
+  data: ArrayBuffer
+  rawValueToMeters: number
+  /** Normalized view coordinates (origin top left) to normalized depth-buffer coordinates, column-major. */
+  uvTransform: Float32Array
+}
+
+/** Frames of missing or invalid depth after which occlusion stops and Otto is drawn in front again (about half a second). */
+export const PHONE_AR_DEPTH_MAX_STALE_FRAMES = 30
+/** Largest depth buffer accepted per side; phone runtimes report buffers of a few hundred pixels. */
+export const PHONE_AR_DEPTH_MAX_SIDE = 4096
+/** Half-width in metres of the soft edge where a real surface meets Otto's plane. */
+export const PHONE_AR_DEPTH_EDGE_METERS = 0.04
+
+const DEPTH_FORMATS: readonly PhoneARDepthFormat[] = ['luminance-alpha', 'float32']
+
+export function phoneARDepthBytesPerPixel(format: PhoneARDepthFormat): number {
+  return format === 'float32' ? 4 : 2
+}
+
+/**
+ * The format the adapter can use from a granted session, or null. Depth counts only when the session granted
+ * `depth-sensing` with CPU-optimised usage and a format the adapter decodes; anything else falls back to no occlusion.
+ */
+export function phoneARDepthFormat(
+  session: Pick<XRSessionCoreLike, 'enabledFeatures' | 'depthUsage' | 'depthDataFormat'> | null,
+): PhoneARDepthFormat | null {
+  if (!session?.enabledFeatures?.has('depth-sensing')) return null
+  if (session.depthUsage !== 'cpu-optimized') return null
+  const format = session.depthDataFormat
+  return DEPTH_FORMATS.find(item => item === format) ?? null
+}
+
+/**
+ * Checks one view's depth information and returns it in a shape safe to upload, or null when it is absent,
+ * malformed or the wrong size. Nothing about the buffer is trusted: a short buffer would make the upload throw.
+ */
+export function phoneARDepthSample(
+  info: XRCPUDepthInformationLike | null | undefined,
+  format: PhoneARDepthFormat,
+): PhoneARDepthSample | null {
+  if (!info) return null
+  const { width, height, data, rawValueToMeters } = info
+  if (typeof width !== 'number' || typeof height !== 'number') return null
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return null
+  if (width <= 0 || height <= 0 || width > PHONE_AR_DEPTH_MAX_SIDE || height > PHONE_AR_DEPTH_MAX_SIDE) return null
+  if (typeof rawValueToMeters !== 'number' || !Number.isFinite(rawValueToMeters) || rawValueToMeters <= 0) return null
+  if (!(data instanceof ArrayBuffer)) return null
+  if (data.byteLength !== width * height * phoneARDepthBytesPerPixel(format)) return null
+  const matrix = info.normDepthBufferFromNormView?.matrix
+  if (!(matrix instanceof Float32Array) || !isValidPhoneARPose(matrix)) return null
+  return { format, width, height, data, rawValueToMeters, uvTransform: new Float32Array(matrix) }
+}
+
+/** Counts frames since the last usable depth sample; a usable sample resets it. */
+export function phoneARDepthMissingFrames(previous: number, gotSample: boolean): number {
+  return gotSample ? 0 : Math.min(previous + 1, PHONE_AR_DEPTH_MAX_STALE_FRAMES + 1)
+}
+
+/** The occlusion state for the overlay and renderer. A short gap keeps the last depth so Otto does not flicker. */
+export function phoneARDepthOcclusion(format: PhoneARDepthFormat | null, missingFrames: number): PhoneARDepthOcclusion {
+  if (!format) return 'unavailable'
+  return missingFrames <= PHONE_AR_DEPTH_MAX_STALE_FRAMES ? 'active' : 'paused'
+}
+
+/**
+ * Maps a point in the WebGL viewport (origin bottom left, 0..1) to depth-buffer coordinates. The shader does the same
+ * sum; this copy exists so the convention is tested.
+ * ASSUMPTION: WebXR normalized view coordinates have their origin at the top left, as in the depth-sensing
+ * specification's examples, so the viewport's y is flipped before the transform. Only a real device can confirm it.
+ */
+export function phoneARDepthUv(uvTransform: Float32Array, viewportX: number, viewportY: number): [number, number] {
+  const x = viewportX
+  const y = 1 - viewportY
+  return [
+    uvTransform[0] * x + uvTransform[4] * y + uvTransform[12],
+    uvTransform[1] * x + uvTransform[5] * y + uvTransform[13],
+  ]
+}
+
+/** Decodes one raw depth value to metres, as the shader does: luminance-alpha is a little-endian 16-bit integer. */
+export function phoneARDepthMeters(sample: PhoneARDepthSample, column: number, row: number): number {
+  const index = row * sample.width + column
+  if (sample.format === 'float32') return new Float32Array(sample.data)[index] * sample.rawValueToMeters
+  const bytes = new Uint8Array(sample.data)
+  return (bytes[index * 2] + bytes[index * 2 + 1] * 256) * sample.rawValueToMeters
+}
+
+/**
+ * How much of Otto shows at one pixel: 1 when the real surface is behind his plane, 0 when it is clearly in front,
+ * with a soft edge between. A depth of 0 means "no reading" and hides nothing. Mirrors the presentation shader.
+ */
+export function phoneARDepthVisibility(realMeters: number, ottoMeters: number): number {
+  if (!(realMeters > 0) || !Number.isFinite(realMeters)) return 1
+  const edge = PHONE_AR_DEPTH_EDGE_METERS
+  const t = Math.min(1, Math.max(0, (realMeters - ottoMeters + edge) / (2 * edge)))
+  return t * t * (3 - 2 * t)
 }

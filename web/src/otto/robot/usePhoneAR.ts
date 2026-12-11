@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
-  PHONE_AR_FLOATING_MODEL, disposePhoneARResources, isHandSelectEvent, isValidPhoneARPose, multiply4,
-  phoneARErrorMessage, phoneARHandInput, phoneARPlacementMatrix, phoneARSessionInit, supportsPhoneAR,
-  supportsPhoneARAnchors, supportsPhoneARHitTest,
+  PHONE_AR_DEPTH_EDGE_METERS, PHONE_AR_DEPTH_MAX_STALE_FRAMES, PHONE_AR_FLOATING_MODEL, disposePhoneARResources,
+  isHandSelectEvent, isValidPhoneARPose, multiply4, phoneARDepthFormat, phoneARDepthMissingFrames,
+  phoneARDepthOcclusion, phoneARDepthSample, phoneARErrorMessage, phoneARHandInput, phoneARPlacementMatrix,
+  phoneARSessionInit, supportsPhoneAR, supportsPhoneARAnchors, supportsPhoneARHitTest,
+  type PhoneARDepthFormat, type PhoneARDepthOcclusion, type PhoneARDepthSample,
   type PhoneARHandInput, type PhoneARPhase, type PhoneARPlacementMode, type XRAnchorLike,
   type XRFrameCallback, type XRFrameLike, type XRHitTestResultLike, type XRHitTestSourceLike,
-  type XRReferenceSpaceLike, type XRSessionCoreLike, type XRSessionInitLike, type XRSupportProbeLike, type XRWebGLLayerConstructor, type XRWebGLLayerLike,
+  type XRReferenceSpaceLike, type XRSessionCoreLike, type XRSessionInitLike, type XRSupportProbeLike, type XRViewLike,
+  type XRWebGLLayerConstructor, type XRWebGLLayerLike,
 } from './phoneAR'
 
 // The pure rules live in phoneAR.ts (core, D-13); re-exported so existing imports keep working.
@@ -30,6 +33,8 @@ export type PhoneARControls = {
   placed: boolean
   placementNotice: string | null
   handInput: PhoneARHandInput
+  /** Whether real surfaces can hide a placed Otto (#219). Depth stays in this tab's memory for one frame. */
+  depthOcclusion: PhoneARDepthOcclusion
   canvasRef: RefObject<HTMLCanvasElement | null>
   overlayRootRef: RefObject<HTMLDivElement | null>
   captureRobotFrame: (source: HTMLCanvasElement) => void
@@ -40,7 +45,11 @@ export type PhoneARControls = {
   exit: () => void
 }
 
+/** Depth for one frame: the granted format, and whether a placed Otto should be occluded this frame. */
+type PhoneARDepthInput = { format: PhoneARDepthFormat; occlude: boolean }
+
 type PhoneARRenderer = {
+  /** Draws one frame and returns the depth occlusion state it worked out ('unavailable' without depth input). */
   draw: (
     frame: XRFrameLike,
     referenceSpace: XRReferenceSpaceLike,
@@ -48,8 +57,25 @@ type PhoneARRenderer = {
     snapshot: HTMLCanvasElement,
     textureDirty: boolean,
     modelMatrix: Float32Array | null,
-  ) => void
+    depth: PhoneARDepthInput | null,
+  ) => PhoneARDepthOcclusion
   dispose: () => void
+}
+
+/** Reads one view's CPU depth, or null. The browser throws when depth is not ready for this frame; that is a gap, not an error. */
+function readDepth(frame: XRFrameLike, view: XRViewLike, format: PhoneARDepthFormat): PhoneARDepthSample | null {
+  if (typeof frame.getDepthInformation !== 'function') return null
+  try {
+    return phoneARDepthSample(frame.getDepthInformation(view), format)
+  } catch {
+    return null
+  }
+}
+
+/** True when the browser exposes the WebXR depth-sensing CPU interface the adapter reads. */
+function browserExposesDepthSensing(): boolean {
+  return typeof window !== 'undefined' &&
+    typeof (window as Window & { XRCPUDepthInformation?: unknown }).XRCPUDepthInformation === 'function'
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -71,17 +97,47 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
     '#version 300 es',
     'in vec3 aPosition;',
     'in vec2 aUv;',
-    'uniform mat4 uMvp;',
+    'uniform mat4 uProjection;',
+    'uniform mat4 uModelView;',
     'out vec2 vUv;',
-    'void main() { vUv = aUv; gl_Position = uMvp * vec4(aPosition, 1.0); }',
+    'out float vViewDepth;',
+    'void main() {',
+    '  vUv = aUv;',
+    '  vec4 viewPosition = uModelView * vec4(aPosition, 1.0);',
+    '  vViewDepth = -viewPosition.z;',
+    '  gl_Position = uProjection * viewPosition;',
+    '}',
   ].join('\n'))
   const fragment = compileShader(gl, gl.FRAGMENT_SHADER, [
     '#version 300 es',
     'precision highp float;',
     'uniform sampler2D uOtto;',
+    // Depth occlusion (#219). uDepthMode: 0 off, 1 luminance-alpha (16-bit little-endian), 2 float32.
+    'uniform sampler2D uDepth;',
+    'uniform int uDepthMode;',
+    'uniform float uRawToMeters;',
+    'uniform float uDepthEdge;',
+    'uniform mat4 uDepthUv;',
+    'uniform vec4 uViewport;',
     'in vec2 vUv;',
+    'in float vViewDepth;',
     'out vec4 outColor;',
-    'void main() { outColor = texture(uOtto, vUv); }',
+    'void main() {',
+    '  vec4 color = texture(uOtto, vUv);',
+    '  if (uDepthMode != 0) {',
+    '    vec2 view = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw;',
+    // Same sum as phoneARDepthUv: normalized view coordinates start at the top left, so y is flipped.
+    '    vec2 uv = (uDepthUv * vec4(view.x, 1.0 - view.y, 0.0, 1.0)).xy;',
+    '    if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {',
+    '      vec4 texel = texture(uDepth, uv);',
+    '      float raw = uDepthMode == 1 ? dot(texel.ra, vec2(255.0, 65280.0)) : texel.r;',
+    '      float real = raw * uRawToMeters;',
+    // Same curve as phoneARDepthVisibility: no reading (0) hides nothing.
+    '      if (real > 0.0) color.a *= smoothstep(-uDepthEdge, uDepthEdge, real - vViewDepth);',
+    '    }',
+    '  }',
+    '  outColor = color;',
+    '}',
   ].join('\n'))
   const program = gl.createProgram()
   if (!program) {
@@ -110,9 +166,11 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
   ])
   const buffer = gl.createBuffer()
   const texture = gl.createTexture()
-  if (!buffer || !texture) {
+  const depthTexture = gl.createTexture()
+  if (!buffer || !texture || !depthTexture) {
     if (buffer) gl.deleteBuffer(buffer)
     if (texture) gl.deleteTexture(texture)
+    if (depthTexture) gl.deleteTexture(depthTexture)
     gl.deleteProgram(program)
     throw new Error('Could not allocate the AR presentation resources.')
   }
@@ -132,17 +190,61 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]))
 
-  const mvpLocation = gl.getUniformLocation(program, 'uMvp')
+  // The depth texture lives on unit 1, nearest-sampled: depth must not be blended across an object's edge, and
+  // float textures are not filterable without an extension.
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D, depthTexture)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.bindTexture(gl.TEXTURE_2D, texture)
+
+  const projectionLocation = gl.getUniformLocation(program, 'uProjection')
+  const modelViewLocation = gl.getUniformLocation(program, 'uModelView')
   const textureLocation = gl.getUniformLocation(program, 'uOtto')
+  const depthLocation = gl.getUniformLocation(program, 'uDepth')
+  const depthModeLocation = gl.getUniformLocation(program, 'uDepthMode')
+  const rawToMetersLocation = gl.getUniformLocation(program, 'uRawToMeters')
+  const depthEdgeLocation = gl.getUniformLocation(program, 'uDepthEdge')
+  const depthUvLocation = gl.getUniformLocation(program, 'uDepthUv')
+  const viewportLocation = gl.getUniformLocation(program, 'uViewport')
   gl.useProgram(program)
   gl.uniform1i(textureLocation, 0)
+  gl.uniform1i(depthLocation, 1)
+  gl.uniform1i(depthModeLocation, 0)
+  gl.uniform1f(depthEdgeLocation, PHONE_AR_DEPTH_EDGE_METERS)
+
+  // The last uploaded depth, reused through a short gap so Otto does not flicker. Only this frame-loop holds it.
+  let depthLoaded: PhoneARDepthSample | null = null
+  let depthMissingFrames = PHONE_AR_DEPTH_MAX_STALE_FRAMES + 1
+  const uploadDepth = (sample: PhoneARDepthSample) => {
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, depthTexture)
+    // Depth rows are stored top row first and sampled with the buffer's own coordinates: no flip. Rows of a 2-byte
+    // format need not be 4-byte aligned.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    if (sample.format === 'float32') {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, sample.width, sample.height, 0, gl.RED, gl.FLOAT,
+        new Float32Array(sample.data))
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, sample.width, sample.height, 0, gl.LUMINANCE_ALPHA,
+        gl.UNSIGNED_BYTE, new Uint8Array(sample.data))
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1)
+    gl.activeTexture(gl.TEXTURE0)
+    depthLoaded = sample
+  }
   gl.enable(gl.BLEND)
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.disable(gl.DEPTH_TEST)
   gl.disable(gl.CULL_FACE)
 
   return {
-    draw(frame, referenceSpace, layer, snapshot, textureDirty, modelMatrix) {
+    draw(frame, referenceSpace, layer, snapshot, textureDirty, modelMatrix, depth) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
       gl.clearColor(0, 0, 0, 0)
       if (textureDirty && snapshot.width > 0 && snapshot.height > 0) {
@@ -151,26 +253,42 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, snapshot)
       }
       const pose = frame.getViewerPose(referenceSpace)
+      const samples = depth && pose ? pose.views.map(view => readDepth(frame, view, depth.format)) : []
+      depthMissingFrames = phoneARDepthMissingFrames(depthMissingFrames, samples.some(Boolean))
+      const occlusion = phoneARDepthOcclusion(depth?.format ?? null, depthMissingFrames)
+      if (occlusion !== 'active') depthLoaded = null
       if (!pose) {
         gl.clear(gl.COLOR_BUFFER_BIT)
-        return
+        return occlusion
       }
       gl.useProgram(program)
-      for (const view of pose.views) {
+      for (const [index, view] of pose.views.entries()) {
         const viewport = layer.getViewport(view)
         if (!viewport) continue
+        const sample = samples[index]
+        if (sample) uploadDepth(sample)
+        const occluding = occlusion === 'active' && depth?.occlude === true ? depthLoaded : null
+        gl.uniform1i(depthModeLocation, occluding ? (occluding.format === 'float32' ? 2 : 1) : 0)
+        if (occluding) {
+          gl.uniform1f(rawToMetersLocation, occluding.rawValueToMeters)
+          gl.uniformMatrix4fv(depthUvLocation, false, occluding.uvTransform)
+          gl.uniform4f(viewportLocation, viewport.x, viewport.y, viewport.width, viewport.height)
+        }
         gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height)
         gl.enable(gl.SCISSOR_TEST)
         gl.scissor(viewport.x, viewport.y, viewport.width, viewport.height)
         gl.clear(gl.COLOR_BUFFER_BIT)
         gl.disable(gl.SCISSOR_TEST)
         const viewModel = multiply4(view.transform.inverse.matrix, modelMatrix ?? PHONE_AR_FLOATING_MODEL)
-        const mvp = multiply4(view.projectionMatrix, viewModel)
-        gl.uniformMatrix4fv(mvpLocation, false, mvp)
+        gl.uniformMatrix4fv(projectionLocation, false, view.projectionMatrix)
+        gl.uniformMatrix4fv(modelViewLocation, false, viewModel)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       }
+      return occlusion
     },
     dispose() {
+      depthLoaded = null
+      gl.deleteTexture(depthTexture)
       gl.deleteTexture(texture)
       gl.deleteBuffer(buffer)
       gl.deleteProgram(program)
@@ -192,6 +310,8 @@ export function usePhoneAR(): PhoneARControls {
   const [placed, setPlaced] = useState(false)
   const [placementNotice, setPlacementNotice] = useState<string | null>(null)
   const [handInput, setHandInput] = useState<PhoneARHandInput>('unavailable')
+  const [depthOcclusion, setDepthOcclusionState] = useState<PhoneARDepthOcclusion>('unavailable')
+  const depthOcclusionRef = useRef<PhoneARDepthOcclusion>('unavailable')
   const phaseRef = useRef<PhoneARPhase>('idle')
   const placementModeRef = useRef<PhoneARPlacementMode>('floating')
   const hasPlacementHitRef = useRef(false)
@@ -260,6 +380,13 @@ export function usePhoneAR(): PhoneARControls {
     textureDirtyRef.current = true
   }, [ensureSnapshot])
 
+  // Called every frame; React state changes only when the state does, so the overlay is not re-rendered per frame.
+  const setDepthOcclusion = useCallback((next: PhoneARDepthOcclusion) => {
+    if (depthOcclusionRef.current === next) return
+    depthOcclusionRef.current = next
+    setDepthOcclusionState(next)
+  }, [])
+
   const setPlacementHit = useCallback((next: boolean) => {
     if (hasPlacementHitRef.current === next) return
     hasPlacementHitRef.current = next
@@ -299,8 +426,9 @@ export function usePhoneAR(): PhoneARControls {
     localSpaceRef.current = null
     placementModeRef.current = 'floating'
     setPlacementMode('floating')
+    setDepthOcclusion('unavailable')
     setPlacementNotice('Otto is floating in front of you.')
-  }, [clearPlacement])
+  }, [clearPlacement, setDepthOcclusion])
 
   const exit = useCallback(() => {
     const session = sessionRef.current
@@ -382,6 +510,7 @@ export function usePhoneAR(): PhoneARControls {
       setPlacementHit(false)
       setPlacementNotice(null)
       setHandInput('unavailable')
+      setDepthOcclusion('unavailable')
       if (snapshotRef.current && snapshotContextRef.current) {
         snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
       }
@@ -406,7 +535,7 @@ export function usePhoneAR(): PhoneARControls {
     try {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
-        ...phoneARSessionInit(mode),
+        ...phoneARSessionInit(mode, { depthSensing: browserExposesDepthSensing() }),
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
@@ -497,6 +626,9 @@ export function usePhoneAR(): PhoneARControls {
         refreshHandInput()
       }
 
+      // Depth counts only in a placement mode that survived setup, and only in a format the renderer decodes.
+      const depthFormat = placementModeRef.current !== 'floating' ? phoneARDepthFormat(session) : null
+
       renderer = createPhoneARRenderer(gl)
       updatePhase('active')
 
@@ -569,8 +701,14 @@ export function usePhoneAR(): PhoneARControls {
           // Hit-test poses and anchors are expressed in localSpace. Use the same base space for the viewer pose
           // when drawing a placed Otto; floating mode remains viewer-relative.
           const renderSpace = modelMatrix && localSpace ? localSpace : viewerSpace
-          renderer.draw(frame, renderSpace, layer, snapshot, textureDirtyRef.current, modelMatrix)
+          // Depth keeps being read while aiming so it is ready, but only a placed Otto is hidden by the room: the
+          // floating plane is viewer-relative and must stay visible.
+          const depth = depthFormat && placementModeRef.current !== 'floating'
+            ? { format: depthFormat, occlude: modelMatrix !== null }
+            : null
+          const occlusion = renderer.draw(frame, renderSpace, layer, snapshot, textureDirtyRef.current, modelMatrix, depth)
           textureDirtyRef.current = false
+          setDepthOcclusion(occlusion)
           frameId = session.requestAnimationFrame(render)
         } catch (cause) {
           const message = phoneARErrorMessage(cause)
@@ -584,7 +722,7 @@ export function usePhoneAR(): PhoneARControls {
       cleanup('error', message)
       if (session) void session.end().catch(() => {})
     }
-  }, [confirmPlacement, ensureSnapshot, setPlacementHit, supported, updatePhase])
+  }, [confirmPlacement, ensureSnapshot, setDepthOcclusion, setPlacementHit, supported, updatePhase])
 
   useEffect(() => () => {
     const session = sessionRef.current
@@ -603,6 +741,6 @@ export function usePhoneAR(): PhoneARControls {
 
   return {
     supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice, handInput,
-    canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
+    depthOcclusion, canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
   }
 }

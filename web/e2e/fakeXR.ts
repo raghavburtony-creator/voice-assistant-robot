@@ -15,9 +15,21 @@ export async function installAndroidUserAgent(page: Page): Promise<void> {
  * The shared fake-WebXR plumbing: the Android user agent, a mock `XRWebGLLayer`, and `makeXRCompatible` on the AR
  * render surface's WebGL2 context. The test still installs its own `navigator.xr` and session.
  * With `observeDraws`, each AR draw calls `window.__onARDraw?.()`.
+ * `depthSensing` decides whether the page sees the WebXR depth-sensing interface (`XRCPUDepthInformation`). It is
+ * hidden by default, so a test's requested features do not depend on what the desktop Chromium build exposes.
  */
-export async function installFakeXRBasics(page: Page, options: { observeDraws?: boolean } = {}): Promise<void> {
+export async function installFakeXRBasics(
+  page: Page,
+  options: { observeDraws?: boolean; depthSensing?: boolean } = {},
+): Promise<void> {
   await installAndroidUserAgent(page)
+  await page.addInitScript((depthSensing: boolean) => {
+    Object.defineProperty(window, 'XRCPUDepthInformation', {
+      value: depthSensing ? class MockXRCPUDepthInformation {} : undefined,
+      configurable: true,
+      writable: true,
+    })
+  }, options.depthSensing ?? false)
   await page.addInitScript((observeDraws: boolean) => {
     class MockXRWebGLLayer {
       framebuffer = null
