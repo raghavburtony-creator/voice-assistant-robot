@@ -270,3 +270,76 @@ describe('stage reduced motion and supersession', () => {
     expect(await Promise.all(results)).toEqual([false, false, false, true])
   })
 })
+
+describe('stage carry and drop', () => {
+  it('carry follows the pointer, clamps to the stage, faces the viewer and does not walk', () => {
+    const { stage } = make()
+    stage.carry(600)
+    expect(stage.frame.carried).toBe(true)
+    expect(stage.frame.x).toBe(600)
+    stage.carry(-500); expect(stage.frame.x).toBe(LO)
+    stage.carry(99999); expect(stage.frame.x).toBe(HI)
+    stage.carry(500)
+    stage.frame.heading = 1
+    const { headings, phases } = run(stage, 1)
+    expect(headings[headings.length - 1]).toBe(0)
+    expect(new Set(phases)).toEqual(new Set(['idle']))
+    expect(stage.frame.x).toBe(500)
+    expect(stage.frame.v).toBe(0)
+    expect(stage.busy()).toBe(true) // the loop keeps running while he is held
+  })
+
+  it('carry cancels a pending move (resolves false)', async () => {
+    const { stage } = make()
+    const move = stage.moveToX(0)
+    stage.update(1 / 60)
+    stage.carry(700)
+    await expect(move).resolves.toBe(false)
+    run(stage, 2)
+    expect(stage.frame.x).toBe(700)
+  })
+
+  it('drop settles at the dropped x and resolves true', async () => {
+    const { stage } = make()
+    stage.carry(500)
+    const done = stage.drop()
+    expect(stage.frame.carried).toBe(false)
+    run(stage, 1)
+    await expect(done).resolves.toBe(true)
+    expect(stage.frame.x).toBe(500)
+    expect(stage.busy()).toBe(false)
+  })
+
+  it('drop onto an obstacle steps clear of it', async () => {
+    const { stage } = make()
+    stage.setObstacles([PANEL])
+    stage.carry(900) // over the panel
+    expect(stage.frame.x).toBe(900)
+    const done = stage.drop()
+    run(stage, 6)
+    await expect(done).resolves.toBe(true)
+    expect(stage.frame.x).toBeCloseTo(PANEL.left - 88, 3)
+  })
+
+  it('under reduced motion carry and drop snap, with no easing', async () => {
+    const { stage } = make({ reducedMotion: true })
+    stage.frame.heading = 0.7
+    stage.carry(400)
+    expect(stage.frame.x).toBe(400)
+    expect(stage.frame.heading).toBe(0)
+    stage.setObstacles([PANEL])
+    stage.carry(900)
+    const done = stage.drop()
+    await expect(done).resolves.toBe(true)
+    expect(stage.frame.x).toBeCloseTo(PANEL.left - 88, 3)
+    expect(stage.frame.phase).toBe('idle')
+  })
+
+  it('does not steer a held Otto when obstacles change', () => {
+    const { stage } = make()
+    stage.carry(900)
+    stage.setObstacles([PANEL])
+    run(stage, 2)
+    expect(stage.frame.x).toBe(900)
+  })
+})

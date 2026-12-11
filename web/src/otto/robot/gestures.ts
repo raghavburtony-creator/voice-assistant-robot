@@ -9,7 +9,7 @@
 //         swing  forward (+) / back at the shoulder (rad)      ext  stretch the clay arm, 0..1
 //   face  joy  happy arc eyes, 0..1          lookX / lookY  shift the gaze on the screen
 
-export const GESTURE_NAMES = ['welcomeWave', 'celebrate', 'nod', 'headShake', 'thinkingHand', 'goodbyeWave', 'lookAround', 'stretch', 'pointLeft', 'pointRight'] as const
+export const GESTURE_NAMES = ['welcomeWave', 'celebrate', 'nod', 'headShake', 'thinkingHand', 'goodbyeWave', 'lookAround', 'stretch', 'pointLeft', 'pointRight', 'wobble', 'wiggle', 'dangle', 'leanInto'] as const
 export type GestureName = (typeof GESTURE_NAMES)[number]
 
 export const isGestureName = (value: unknown): value is GestureName =>
@@ -109,6 +109,34 @@ export const GESTURES: Readonly<Record<GestureName, GestureDef>> = {
     } },
   pointLeft: point('handL', -1),
   pointRight: point('handR', 1),
+  // Dizzy after being put down: a slow side-to-side sway of head and eyes, a little unsteady.
+  wobble: { duration: 3, attack: 0.3, release: 0.6, parts: ['head', 'face'], look: 0.1, priority: 3,
+    sample: (_u, t) => {
+      const s = Math.sin(TAU * 1.1 * t)
+      return { head: { rz: 0.24 * s, ry: 0.14 * Math.sin(TAU * 1.1 * t - 1.2), rx: 0.04, lift: 0 }, face: { lookX: 0.2 * s } }
+    } },
+  // A quick small shake: head tilting fast, both arms swinging.
+  wiggle: { duration: 1.6, attack: 0.1, release: 0.3, parts: ['handL', 'handR', 'head'], look: 0.3, priority: 2,
+    sample: (u, t) => {
+      const s = Math.sin(TAU * 4 * t) * (1 - 0.4 * u)
+      return { head: { rz: 0.1 * s }, handL: { raise: 0.25, swing: 0.45 * s, ext: 0 }, handR: { raise: 0.25, swing: -0.45 * s, ext: 0 } }
+    } },
+  // Held while the visitor carries him: arms hang a little out and swing, head tipped back.
+  dangle: { duration: 2, attack: 0.25, release: 0.4, parts: ['handL', 'handR', 'head'], look: 0.3, priority: 3,
+    sample: (_u, t) => {
+      const s = Math.sin(TAU * 0.5 * t)
+      return {
+        handL: { raise: 0.35 + 0.08 * s, swing: 0.3 * s, ext: 0 },
+        handR: { raise: 0.35 - 0.08 * s, swing: -0.3 * s, ext: 0 },
+        head: { rx: -0.12, rz: 0.05 * s },
+      }
+    } },
+  // Leaning into the visitor's touch: head tilted to the viewer's right and dipped, content.
+  leanInto: { duration: 2, attack: 0.35, release: 0.5, parts: ['head', 'face'], look: 0.3, priority: 2,
+    sample: u => {
+      const k = smoothstep(0, 0.25, u) * (1 - smoothstep(0.75, 1, u))
+      return { head: { rz: -0.22 * k, ry: 0.12 * k, rx: 0.1 * k }, face: { joy: 0.6 * k } }
+    } },
 }
 
 export type GestureFrame = Channels & {

@@ -86,6 +86,7 @@ export function useStageHost(stage: StageController, element: RefObject<HTMLElem
       const mid = box ? (box.left + box.right) / 2 : window.innerWidth / 2
       el.dataset.stageSide = stage.frame.x < mid ? 'left' : 'right'
       el.style.visibility = stage.frame.hidden ? 'hidden' : ''
+      el.dataset.stageCarried = stage.frame.carried ? 'true' : 'false' // for the host's styling; the scene reads stage.frame.carried
     }
     const tick = (now: number) => {
       const dt = last ? (now - last) / 1000 : 1 / 60

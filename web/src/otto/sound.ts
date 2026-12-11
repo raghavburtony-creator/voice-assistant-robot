@@ -13,7 +13,12 @@ export { SOUND_CUES, type SoundCue } from './soundCues'
 type Note = { at: number; dur: number; f0: number; f1: number; wave: OscillatorType; level: number }
 const note = (at: number, dur: number, f0: number, f1 = f0, wave: OscillatorType = 'sine', level = 1): Note => ({ at, dur, f0, f1, wave, level })
 
-/** The cues, as short phrases of notes. Kept soft and short (under 0.6 s) so they never talk over Otto. */
+/** A run of short notes at a steady pace: how warbles are built from the one-oscillator-per-note model. */
+const run = (count: number, gap: number, dur: number, make: (i: number) => Pick<Note, 'f0' | 'f1' | 'wave' | 'level'>): Note[] =>
+  Array.from({ length: count }, (_, i) => ({ at: i * gap, dur, ...make(i) }))
+
+/** The cues, as short phrases of notes. Kept soft and short so they never talk over Otto: the speech chirps stay under
+ *  0.6 s, the touch cues (stroke, wiggle, wobble) may run to 1 s because they answer a visitor's hand, not Otto's voice. */
 export const CUE_NOTES: Readonly<Record<SoundCue, readonly Note[]>> = {
   // Hello: a bright rising "bwee-dip".
   chirpConnect: [note(0, 0.12, 520, 880), note(0.13, 0.1, 880, 1320, 'triangle', 0.8)],
@@ -27,6 +32,17 @@ export const CUE_NOTES: Readonly<Record<SoundCue, readonly Note[]>> = {
   chirpCelebration: [note(0, 0.07, 523), note(0.07, 0.07, 659), note(0.14, 0.07, 784), note(0.21, 0.12, 1047, 1047, 'triangle'), note(0.3, 0.16, 1568, 1760, 'sine', 0.5)],
   // Bye: a falling "bee-boo".
   chirpGoodbye: [note(0, 0.14, 880, 660), note(0.16, 0.22, 660, 440, 'sine', 0.9)],
+  // Stroked: a low soft purr, eight overlapping pulses that swell and fade (~0.8 s). CREATIVE: placeholder
+  chirpPurr: run(8, 0.1, 0.11, i => ({ f0: 170 + (i % 2) * 14, f1: 164 + (i % 2) * 10, wave: 'triangle', level: [0.35, 0.5, 0.6, 0.6, 0.55, 0.5, 0.4, 0.25][i] })),
+  // Wiggled: six rapid bubbly blips, each rising, the pitch climbing a little (~0.6 s). CREATIVE: placeholder
+  chirpGiggle: run(6, 0.1, 0.07, i => ({ f0: 820 + i * 40 + (i % 2) * 120, f1: 1180 + i * 40 + (i % 2) * 160, wave: 'sine', level: 0.55 })),
+  // Wobbled: a warble that alternates up and down while its centre falls, "woo-oo-oo-oo" (~1 s). CREATIVE: placeholder
+  chirpDizzy: run(8, 0.12, 0.11, i => {
+    const c = 900 * 0.92 ** i, up = i % 2 === 0
+    return { f0: c * (up ? 0.9 : 1.12), f1: c * (up ? 1.12 : 0.9), wave: 'triangle', level: 0.7 - i * 0.04 }
+  }),
+  // Dangled: a startled "eek", a fast rise with a thin overtone (~0.25 s). CREATIVE: placeholder
+  chirpSqueak: [note(0, 0.2, 800, 1650, 'sine', 0.7), note(0.04, 0.2, 1250, 2400, 'triangle', 0.25)],
 }
 
 const ATTACK = 0.008   // s: a fade-in this short is inaudible as a fade but stops the click of a hard start
