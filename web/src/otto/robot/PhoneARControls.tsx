@@ -88,6 +88,14 @@ export default function PhoneARControls({ ar }: Props) {
         <div className="otto-ar-overlay__actions">
           {button(ar.placed ? 'reposition' : 'place')}
           {button('floating')}
+          {ar.placed && ar.placementSave === 'saved' && (
+            <button type="button" onClick={ar.forgetSavedPlacement}>Forget this spot</button>
+          )}
+          {ar.placed && (ar.placementSave === 'available' || ar.placementSave === 'saving') && (
+            <button type="button" disabled={ar.placementSave === 'saving'} onClick={ar.savePlacement}>
+              {ar.placementSave === 'saving' ? 'Saving this spot…' : 'Remember this spot'}
+            </button>
+          )}
         </div>
       </div>
     )}

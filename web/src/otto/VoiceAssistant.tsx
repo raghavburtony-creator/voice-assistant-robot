@@ -267,7 +267,7 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     <section className="voice-assistant__ar" aria-label="Phone augmented reality">
       <div>
         <h3>Phone AR</h3>
-        <p className="voice-assistant__why">AR uses your phone's camera and motion tracking while active. Choose a floating view, place Otto on a detected surface, or attach him to a target pose you point at and confirm. Hit testing and anchor tracking stay in this browser.</p>
+        <p className="voice-assistant__why">AR uses your phone's camera and motion tracking while active. Choose a floating view, place Otto on a detected surface, or attach him to a target pose you point at and confirm. Hit testing and anchor tracking stay in this browser. Where the browser can save a spot, Otto offers to remember it, and keeps only the browser's id for that spot.</p>
       </div>
       {!robotVisible
         ? <p className="voice-assistant__why">Enable the robot to use phone AR. Otto's voice and text controls remain available.</p>
@@ -296,6 +296,12 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
                       <Button variant="tonal" onClick={() => { void phoneAR.start('object') }}>Attach Otto to a chosen target</Button>
                     </div>
                 : <p className="voice-assistant__why">Phone AR currently requires a compatible Android phone and browser with WebXR immersive AR. iPhones keep the regular 2D Otto experience.</p>}
+      {phoneAR.savedPlacement && phoneAR.phase !== 'active' && phoneAR.phase !== 'starting' && (
+        <div className="voice-assistant__ar-saved">
+          <p className="voice-assistant__why">You saved a spot for Otto on this device. Only the browser's id for it is kept, for up to 30 days.</p>
+          <Button variant="tonal" onClick={phoneAR.forgetSavedPlacement}>Forget the saved AR spot</Button>
+        </div>
+      )}
       {phoneAR.error && <p className="voice-assistant__ar-error" role="alert">{phoneAR.error}</p>}
     </section>
 

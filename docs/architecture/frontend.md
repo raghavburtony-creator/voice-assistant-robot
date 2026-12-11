@@ -30,7 +30,16 @@ Built for #219 on the mocked WebXR session; real-device validation is still open
 
 #### Placement persistence
 
-Not built yet. Placement lasts for one AR session only.
+Built for #220 on mocked WebXR sessions; real-device validation is still open. A spot is saved only where the runtime offers WebXR persistent anchors (`XRAnchor.requestPersistentHandle`, `XRSession.restorePersistentAnchor` and `deletePersistentAnchor`, checked by `supportsPhoneARPersistence` and `canSavePhoneARPlacement`), and only when the visitor presses "Remember this spot" on a placed Otto. The hook then keeps `{ v, handle, mode, savedAt }` under `otto-kit:ar-placement` in `localStorage` (`PHONE_AR_PLACEMENT_KEY`, through `storage.ts`): the runtime's opaque RFC 9562 handle and nothing that describes the room. `parsePhoneARSavedPlacement` drops a record that is malformed, from the future or older than `PHONE_AR_PLACEMENT_RETENTION_MS` (30 days). One spot is kept at a time; saving a new one deletes the old handle from the runtime too.
+
+When a surface or target session starts and a spot of that same mode is saved, `phoneARRestorePlan` decides: `restore` asks the runtime for the anchor and places Otto on it with no aiming; `unsupported` (the runtime has no persistent anchors now) and `missing` (the runtime no longer lists the handle), and a rejected restore (for example `NotAllowedError`), clear the saved spot, open floating and show `phoneARRestoreFailureNotice`. "Forget this spot" in the overlay deletes the handle from the runtime and the device at once. "Forget the saved AR spot" in the voice panel works outside a session: the record is marked `forget`, is never restored, and the next session that can deletes the handle before anything else; the mark expires with the record otherwise.
+
+| Runtime | Same AR session | Page reload | New browser session |
+|---|---|---|---|
+| Chrome for Android (the tested target) | Otto stays on the anchor when `anchors` is granted, otherwise at the confirmed pose | Not restored: Chrome does not expose persistent anchors, so "Remember this spot" is never offered | Not restored, same reason |
+| A runtime with WebXR persistent anchors (not a tested target) | As above, plus "Remember this spot" | Restored from the saved handle while the runtime keeps it | Restored the same way, for up to 30 days, unless the runtime evicted the handle |
+
+Support for persistent anchors was read from the WebXR Anchors Module and browser compatibility data on 11 Dec 2026, when no Android phone browser shipped them. The restore path is exercised only against the fakes in `web/e2e/lab.spec.ts`.
 
 ## Package entry points
 
