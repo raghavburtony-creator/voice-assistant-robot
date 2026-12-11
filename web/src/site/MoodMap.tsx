@@ -51,10 +51,12 @@ function step(from: Pt, dir: Dir): Pt | null {
 type Dir = 'left' | 'right' | 'up' | 'down'
 const KEY_DIR: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
 
-/** The face a key moves to from `current` (the selected face, or null) or `tabbable`; null when the key is not ours.
- *  The first arrow with nothing selected only selects the tabbable face. */
-export function nextFace(current: RobotExpression | null, tabbable: RobotExpression, key: string): RobotExpression | null {
-  const cur = current ? POINTS.find(p => p.face === current) ?? null : null
+/** The face a key moves to; null when the key is not ours. The base is the `focused` option when one has focus (what the
+ *  visitor is on), else the selected `current`, else `tabbable`. The first arrow with nothing focused or selected only
+ *  selects the tabbable face. */
+export function nextFace(current: RobotExpression | null, tabbable: RobotExpression, key: string, focused: RobotExpression | null = null): RobotExpression | null {
+  const from = focused ?? current
+  const cur = from ? POINTS.find(p => p.face === from) ?? null : null
   const base = cur ?? POINTS.find(p => p.face === tabbable) ?? ORDER[0]
   const dir = KEY_DIR[key]
   if (dir) return cur ? (step(base, dir) ?? base).face : base.face
@@ -71,7 +73,8 @@ const place = (m: { valence: number; energy: number }) =>
 
 export const MOOD_FACE_COUNT = POINTS.length
 
-export default function MoodMap({ face, onPick }: { face: RobotExpression; onPick: (f: RobotExpression) => void }) {
+/** `onInteract` fires when focus enters an option, so the host can stop any auto-cycle (WCAG 2.2.2). */
+export default function MoodMap({ face, onPick, onInteract }: { face: RobotExpression; onPick: (f: RobotExpression) => void; onInteract?: () => void }) {
   const plane = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const [reticle, setReticle] = useState<{ x: number; y: number } | null>(null)
@@ -113,7 +116,10 @@ export default function MoodMap({ face, onPick }: { face: RobotExpression; onPic
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
-    const next = nextFace(current?.face ?? null, tabbable, e.key)
+    // Act from the option that has focus, not the selected face, which a host may move on its own.
+    const name = (e.target as HTMLElement).closest<HTMLElement>('[data-mood-face]')?.dataset.moodFace
+    const focused = POINTS.find(p => p.face === name)?.face ?? null
+    const next = nextFace(current?.face ?? null, tabbable, e.key, focused)
     if (!next) return
     e.preventDefault()
     leave()
@@ -154,7 +160,7 @@ export default function MoodMap({ face, onPick }: { face: RobotExpression; onPic
                 data-mood-face={p.face} data-hover={p.face === hover ? true : undefined} data-match={q ? matches.has(p.face) : undefined}
                 data-anchor={ANCHORS.has(p.face) ? true : undefined}
                 className="moodmap__dot" style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                onClick={e => { e.stopPropagation(); choose(p, true) }} onFocus={() => setFocusFace(p.face)}
+                onClick={e => { e.stopPropagation(); choose(p, true) }} onFocus={() => { setFocusFace(p.face); onInteract?.() }}
               >
                 <span className="moodmap__pip" aria-hidden="true" />
                 <span className="moodmap__name" aria-hidden="true">{label(p.face)}</span>

@@ -39,6 +39,24 @@ describe('mood map keys', () => {
   })
 })
 
+describe('mood map keys from the focused option', () => {
+  it('moves from the focused face, not the selected one', () => {
+    // Selected is the cycled face; focus is elsewhere. The arrow must act from the focus.
+    const fromSelected = nextFace('happy', 'happy', 'ArrowRight')
+    const fromFocus = nextFace('happy', 'happy', 'ArrowRight', 'sad')
+    expect(fromFocus).toBe(nextFace('sad', 'sad', 'ArrowRight'))
+    expect(fromFocus).not.toBe(fromSelected)
+  })
+  it('a focused option steps even when nothing on the map is selected', () => {
+    expect(nextFace('searching', 'curious', 'ArrowRight', 'sad')).toBe(nextFace('sad', 'sad', 'ArrowRight'))
+  })
+  it('Enter and Space pick the focused face; Home and End ignore focus', () => {
+    expect(nextFace('happy', 'happy', 'Enter', 'sad')).toBe('sad')
+    expect(nextFace('happy', 'happy', ' ', 'sad')).toBe('sad')
+    expect(nextFace('happy', 'happy', 'Home', 'sad')).toBe('crying')
+  })
+})
+
 describe('faces tabs', () => {
   it('wraps both ways and jumps with Home and End', () => {
     expect(nextTab(2, 'ArrowRight', 3)).toBe(0)
