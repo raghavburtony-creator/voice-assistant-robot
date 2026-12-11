@@ -25,11 +25,13 @@ The app says what happened and Otto decides whether and how to react, so hosts n
 - `nextBusy` folds events into running and ended tasks; `Otto.tsx` publishes it as context key `app_tasks`: [`web/src/otto/awareness/busy.ts:33`](../../../web/src/otto/awareness/busy.ts), [`web/src/otto/Otto.tsx:239`](../../../web/src/otto/Otto.tsx).
 - Pure files are in `CORE`: [`web/src/otto/layers.test.ts:10`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:13`](../../../web/src/otto/layers.test.ts), [`web/src/otto/layers.test.ts:16`](../../../web/src/otto/layers.test.ts).
 
+- Touch and contextual props are separate cards: [Touch interactions](touch-interactions.md); `<Otto onReaction>` passes `ReactionListener` through to `useAwareness`: [`web/src/otto/awareness/useAwareness.ts:22`](../../../web/src/otto/awareness/useAwareness.ts).
+
 ## Connected to
 
 - **owns:** nothing
 - **owned-by:** nothing
-- **joins:** [Avatar state](../awareness-perception/avatar-state.md) (converted into these events); [Movement stage](../robot-presence/movement-stage.md); [Faces, gestures and mouth](../robot-presence/robot-faces-gestures.md); [Idle lifecycle](../robot-presence/idle-lifecycle.md)
+- **joins:** [Touch interactions](touch-interactions.md) (`express` events); [Avatar state](../awareness-perception/avatar-state.md) (converted into these events); [Movement stage](../robot-presence/movement-stage.md); [Faces, gestures and mouth](../robot-presence/robot-faces-gestures.md); [Idle lifecycle](../robot-presence/idle-lifecycle.md)
 - **looks-like-but-is-not:** [Help offers](../guidance/help-offers.md): Otto offering help is a guidance rule, not an app event.
 
 ## If you change this
