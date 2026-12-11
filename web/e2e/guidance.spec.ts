@@ -111,7 +111,6 @@ test('the voice starts only a task the page offered', async ({ page }) => {
 })
 
 test('the model hears which task is running and which step, only while a conversation is open', async ({ page }) => {
-  test.setTimeout(60_000) // about 26 s on an idle CI runner against the 30 s default; a busy one tipped it over
   await page.goto('/lab.html')
   await page.getByLabel('Use the real Otto').check()
   const ask = page.getByRole('button', { name: 'What the server knows of the running task' })
@@ -127,13 +126,13 @@ test('the model hears which task is running and which step, only while a convers
   await panel.getByRole('button', { name: 'Use text only' }).click()
   await expect(panel.getByRole('textbox', { name: 'Type a question instead' })).toBeEnabled()
   // Opening the conversation sends it; each step the visitor takes updates it (sends are debounced, so poll).
-  await expect(async () => { await ask.click(); await expect(server).toContainText('"id":"lab-follow"') }).toPass()
+  await expect(async () => { await ask.click(); await expect(server).toContainText('"id":"lab-follow"', { timeout: 250 }) }).toPass({ timeout: 10_000 })
   await expect(server).toContainText('"step":1,"stepId":"f1","total":3')
   await page.locator('[data-otto-target="lab-left"]').dispatchEvent('click')
-  await expect(async () => { await ask.click(); await expect(server).toContainText('"step":2,"stepId":"f2","total":3') }).toPass()
+  await expect(async () => { await ask.click(); await expect(server).toContainText('"step":2,"stepId":"f2","total":3', { timeout: 250 }) }).toPass({ timeout: 10_000 })
   // Ended: cleared, so the model never answers from a stale step.
   await page.getByRole('button', { name: 'App: visitor left' }).click()
-  await expect(async () => { await ask.click(); await expect(server.locator('li').first()).toHaveText(/running task: null/) }).toPass()
+  await expect(async () => { await ask.click(); await expect(server.locator('li').first()).toHaveText(/running task: null/, { timeout: 250 }) }).toPass({ timeout: 10_000 })
 })
 
 test('"where am I?" is answered with the current step, from the context the page sent', async ({ page }) => {
@@ -156,7 +155,7 @@ test('"where am I?" is answered with the current step, from the context the page
   await page.getByRole('button', { name: 'Start it', exact: true }).click()
   await page.locator('[data-otto-target="lab-left"]').dispatchEvent('click')
   // Context sends are debounced: wait until the server has step 2 before asking.
-  await expect(async () => { await known.click(); await expect(server.locator('li').first()).toContainText('"step":2,"stepId":"f2","total":3') }).toPass()
+  await expect(async () => { await known.click(); await expect(server.locator('li').first()).toContainText('"step":2,"stepId":"f2","total":3', { timeout: 250 }) }).toPass({ timeout: 10_000 })
   await ask('Where was I?')
   await expect(panel).toContainText('You\'re on step 2 of 3 of A task Otto follows: Now click the card beside me.')
 })
