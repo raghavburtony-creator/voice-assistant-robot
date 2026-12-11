@@ -40,9 +40,13 @@ export async function installFakeXRBasics(
     }
     Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
     const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+    // A later AR session asks the same canvas for its context again and gets the same object back. Patch each
+    // context once: redefining the non-configurable observers would throw, and wrapping them twice would double-count.
+    const patched = new WeakSet<object>()
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
+      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context && !patched.has(context)) {
+        patched.add(context)
         Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
         if (observeDepthMode) {
           const gl = context as WebGL2RenderingContext
