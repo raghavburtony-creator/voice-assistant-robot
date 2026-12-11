@@ -235,3 +235,118 @@ test.describe('phone width', () => {
     await expect(button).toBeFocused()
   })
 })
+
+test.describe('faces: wardrobe', () => {
+  const openWardrobe = async (page: Page) => {
+    await open(page)
+    await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 15_000 })
+    const tab = page.locator('#faces-tab-wardrobe')
+    await tab.scrollIntoViewIfNeeded()
+    // Keyboard, not the mouse: the walking Otto's canvas can stand over the tab and take the click.
+    await expect(async () => {
+      await tab.focus()
+      await expect(tab).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.locator('.wardrobe')).toBeVisible({ timeout: 1500 })
+    }).toPass({ timeout: 15_000 })
+    return {
+      wearing: page.locator('[data-wearing]'),
+      shelf: page.getByRole('listbox', { name: 'Eyes props' }),
+    }
+  }
+
+  test('Enter puts a prop on, Enter again or Delete takes it off, with roving focus', async ({ page }) => {
+    const { wearing, shelf } = await openWardrobe(page)
+    await expect(wearing).toHaveText('nothing')
+    await expect(shelf.getByRole('option')).toHaveCount(7)
+    const sun = shelf.locator('[data-prop="sunglasses"]')
+    const first = shelf.locator('[data-prop="roundGlasses"]')
+    await first.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(sun).toBeFocused()
+    await expect(sun).toHaveAttribute('tabindex', '0')
+    await expect(first).toHaveAttribute('tabindex', '-1')
+    await page.keyboard.press('Enter')
+    await expect(wearing).toHaveText('sunglasses')
+    await expect(sun).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.moodmap__sr').last()).toContainText('Put on sunglasses')
+    // Delete takes the worn one off.
+    await page.keyboard.press('Delete')
+    await expect(wearing).toHaveText('nothing')
+    await expect(sun).toHaveAttribute('aria-selected', 'false')
+    // Enter on a worn prop removes it too.
+    await page.keyboard.press('Enter')
+    await expect(wearing).toHaveText('sunglasses')
+    await page.keyboard.press('Enter')
+    await expect(wearing).toHaveText('nothing')
+  })
+
+  test('slot tabs move by arrow keys and the slots combine', async ({ page }) => {
+    const { wearing, shelf } = await openWardrobe(page)
+    await shelf.locator('[data-prop="monocle"]').focus()
+    await page.keyboard.press('Enter')
+    await page.locator('#faces-tab-wardrobe').focus() // leave the shelf, then go to the slot tabs
+    await page.locator('[data-slot="eyes"]').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('[data-slot="head"]')).toHaveAttribute('aria-selected', 'true')
+    const head = page.getByRole('listbox', { name: 'Head props' })
+    await expect(head.getByRole('option')).toHaveCount(11)
+    await head.locator('[data-prop="crown"]').focus()
+    await page.keyboard.press('Enter')
+    await expect(wearing).toHaveText('monocle, crown')
+  })
+
+  test('Surprise me changes what he wears', async ({ page }) => {
+    const { wearing } = await openWardrobe(page)
+    const button = page.locator('[data-surprise]')
+    await button.focus()
+    let last = (await wearing.textContent())!
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Enter')
+      await expect(wearing).not.toHaveText(last)
+      last = (await wearing.textContent())!
+    }
+  })
+
+  test('dragging an icon onto Otto wears it, and dropping elsewhere does not', async ({ page }) => {
+    const { wearing, shelf } = await openWardrobe(page)
+    // The walking Otto's canvas can stand over the shelf and take the mouse; it is not what is under test here.
+    await page.addStyleTag({ content: '.otto-stage { pointer-events: none !important }' })
+    const icon = shelf.locator('[data-prop="heartGlasses"]')
+    await icon.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(800) // smooth scroll settles
+    const from = (await icon.boundingBox())!
+    const stage = (await page.locator('.faces__stage').boundingBox())!
+    const fx = from.x + from.width / 2, fy = from.y + from.height / 2
+    // Dropped on empty page background: nothing.
+    await page.mouse.move(fx, fy)
+    await page.mouse.down()
+    await page.mouse.move(fx + 20, fy + 20, { steps: 4 })
+    await expect(page.locator('.wardrobe__ghost')).toBeVisible()
+    await page.mouse.up()
+    await expect(wearing).toHaveText('nothing')
+    // Dropped on Otto: worn. The stage may be partly off screen, so aim at the part that is in view.
+    const view = page.viewportSize()!
+    const ty = Math.min(Math.max(stage.y + stage.height / 2, 10), view.height - 10)
+    await page.mouse.move(fx, fy)
+    await page.mouse.down()
+    await page.mouse.move(stage.x + stage.width / 2, ty, { steps: 8 })
+    await page.mouse.up()
+    await expect(wearing).toHaveText('heart glasses')
+    await expect(icon).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.wardrobe__ghost')).toHaveCount(0)
+  })
+
+  test.describe('narrow', () => {
+    test.use({ viewport: { width: 390, height: 800 } })
+    test('no horizontal scroll with the wardrobe open', async ({ page }) => {
+      const { shelf } = await openWardrobe(page)
+      await expect(shelf).toBeVisible()
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(over).toBeLessThanOrEqual(0)
+      // The shelf scrolls inside itself.
+      const box = (await shelf.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(390)
+    })
+  })
+})

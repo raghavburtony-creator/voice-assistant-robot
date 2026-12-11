@@ -7,6 +7,7 @@ import {
   Otto, createGestureChannel, createOttoEvents, createOttoGuide, createOttoStage, defineOttoConfig, publishContext,
   DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD, type AssistantAction, type PanelControls, type ThemeName,
 } from '../otto'
+import { NO_PROPS, type PropSet } from '../otto/robot/robot'
 import { apiBase, ASSISTANT_NAME, SHORTCUT_KEY } from '../otto.config'
 import { SECTIONS, findSection } from './sections'
 import { startScroll, scrollToSection } from './scroll'
@@ -22,7 +23,7 @@ import HowItWorks from './HowItWorks'
 import Footer from './Footer'
 
 // What the walking Otto steps clear of, so he never stands over the words or the chat.
-const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.faces__row',
+const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.wardrobe', '.faces__row',
   '.site-hero__facts', '.how-flow', '.site-end']
 
 export type ServerState = 'checking' | 'online' | 'offline'
@@ -39,6 +40,7 @@ export default function Site() {
   const [server, setServer] = useState<ServerState>('checking')
   const [sound, setSound] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [worn, setWorn] = useState<PropSet>(NO_PROPS) // what the wardrobe has put on Otto
 
   // Smooth scroll and reveals start once the preloader has gone, so nothing animates behind it.
   useEffect(() => { if (loaded && root.current) return startScroll(root.current) }, [loaded])
@@ -152,13 +154,13 @@ export default function Site() {
         <Talk server={server} onTalk={talk} onRetry={checkServer} />
         <Features />
         <HowItWorks />
-        <Faces />
+        <Faces worn={worn} onWorn={setWorn} />
         <Privacy />
         <Customize theme={theme} onTheme={setTheme} />
       </main>
       <Footer onInstall={() => scrollToSection('make')} />
     </div>
     <Otto page="home" onAction={onAction} config={config} stage={stage} gestures={gestures} guide={guide} events={events}
-      panelControls={panel} />
+      panelControls={panel} worn={worn} />
   </>
 }
