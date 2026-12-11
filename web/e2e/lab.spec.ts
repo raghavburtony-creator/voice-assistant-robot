@@ -840,6 +840,249 @@ test('phone AR hides a placed Otto behind nearer real surfaces only while usable
   expect(afterHide.ended).toBeGreaterThanOrEqual(3)
 })
 
+/**
+ * A fake runtime for saved placement (#220). The runtime's persistent-anchor map lives in sessionStorage, so it outlives a
+ * reload the way a device's map would. `fake-xr:persist` picks the runtime: 'supported' (the default), 'unsupported'
+ * (anchors for one session only, as on Chrome for Android today) or 'deny' (restoring is refused).
+ */
+async function installPersistentAnchorXR(page: import('@playwright/test').Page) {
+  await installFakeXRBasics(page)
+  await page.addInitScript(() => {
+    const MAP = 'fake-xr:persistent-anchors'
+    const runtime = () => sessionStorage.getItem('fake-xr:persist') ?? 'supported'
+    const readMap = (): string[] => JSON.parse(sessionStorage.getItem(MAP) ?? '[]')
+    const writeMap = (handles: string[]) => sessionStorage.setItem(MAP, JSON.stringify(handles))
+    const stats = { handles: 0, restores: 0, deletes: [] as string[], hitTestRequests: 0 }
+    Object.defineProperty(window, '__persistStats', { value: stats, configurable: true })
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    let next = 0
+    const makeAnchor = (persistent: boolean) => {
+      const anchor: Record<string, unknown> = { anchorSpace: {}, delete: () => {} }
+      if (persistent) {
+        anchor.requestPersistentHandle = async () => {
+          stats.handles += 1
+          next += 1
+          const handle = `0b7e4a2c-5d1f-4c3a-9e8b-${String(next).padStart(12, '0')}`
+          writeMap([...readMap(), handle])
+          return handle
+        }
+      }
+      return anchor
+    }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => [{
+        getPose: () => ({ transform: { matrix } }),
+        createAnchor: async () => makeAnchor(runtime() !== 'unsupported'),
+      }],
+      getPose: () => ({ transform: { matrix } }),
+    }
+    const createSession = () => {
+      const listeners = new Map<string, Set<(event: Event) => void>>()
+      const timers = new Map<number, number>()
+      let frameId = 0
+      const session: Record<string, unknown> = {
+        inputSources: [],
+        addEventListener: (type: string, listener: (event: Event) => void) => {
+          if (!listeners.has(type)) listeners.set(type, new Set())
+          listeners.get(type)!.add(listener)
+        },
+        removeEventListener: (type: string, listener: (event: Event) => void) => { listeners.get(type)?.delete(listener) },
+        updateRenderState: () => {},
+        requestReferenceSpace: async () => ({}),
+        requestHitTestSource: async () => {
+          stats.hitTestRequests += 1
+          return { cancel: () => {} }
+        },
+        requestAnimationFrame: (callback: (time: number, next: typeof frame) => void) => {
+          const id = ++frameId
+          timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 30))
+          return id
+        },
+        cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+        end: async () => { for (const listener of listeners.get('end') ?? []) listener(new Event('end')) },
+      }
+      if (runtime() !== 'unsupported') {
+        Object.defineProperty(session, 'persistentAnchors', { get: () => Object.freeze(readMap()) })
+        session.restorePersistentAnchor = async (handle: string) => {
+          stats.restores += 1
+          if (runtime() === 'deny') throw new DOMException('Not allowed', 'NotAllowedError')
+          if (!readMap().includes(handle)) throw new DOMException('Unknown handle', 'InvalidStateError')
+          return makeAnchor(true)
+        }
+        session.deletePersistentAnchor = async (handle: string) => {
+          stats.deletes.push(handle)
+          if (!readMap().includes(handle)) throw new DOMException('Unknown handle', 'InvalidStateError')
+          writeMap(readMap().filter(item => item !== handle))
+        }
+      }
+      return session
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async () => createSession(),
+      },
+    })
+  })
+}
+
+type PersistStats = { handles: number; restores: number; deletes: string[]; hitTestRequests: number }
+const persistStats = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => (window as unknown as { __persistStats: PersistStats }).__persistStats)
+const savedSpot = (page: import('@playwright/test').Page) => page.evaluate(() => localStorage.getItem('otto-kit:ar-placement'))
+const runtimeHandles = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem('fake-xr:persistent-anchors') ?? '[]') as string[])
+
+async function openARPanel(page: import('@playwright/test').Page) {
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  return page.getByRole('region', { name: 'Voice guide' })
+}
+
+test('phone AR remembers a placed spot only when asked, restores it after a reload, and forgets it on request (#220)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await installPersistentAnchorXR(page)
+  await page.goto('/lab.html')
+  let panel = await openARPanel(page)
+  const overlay = page.locator('.otto-ar-overlay__placement')
+  const actions = page.locator('.otto-ar-overlay__actions')
+  const reticle = page.locator('.otto-ar-overlay__reticle')
+
+  // Placing alone saves nothing: the anchor lives for this session until the visitor presses Remember.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(actions.getByRole('button', { name: 'Place Otto here' })).toBeEnabled()
+  await actions.getByRole('button', { name: 'Place Otto here' }).click()
+  await expect(overlay).toContainText('Otto is anchored to the surface you selected.')
+  expect(await savedSpot(page)).toBeNull()
+  expect((await persistStats(page)).handles).toBe(0)
+
+  await actions.getByRole('button', { name: 'Remember this spot' }).click()
+  await expect(overlay).toContainText('Spot saved.')
+  await expect(actions.getByRole('button', { name: 'Forget this spot' })).toBeFocused()
+  const handles = await runtimeHandles(page)
+  expect(handles).toHaveLength(1)
+  // Only the runtime's opaque handle, the mode and the time are kept: no pose, frame, depth, mesh or label.
+  const stored = JSON.parse((await savedSpot(page))!)
+  expect(Object.keys(stored).sort()).toEqual(['handle', 'mode', 'savedAt', 'v'])
+  expect(stored).toMatchObject({ v: 1, handle: handles[0], mode: 'surface' })
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toBeVisible()
+
+  // A new page load: the same mode brings Otto straight back, with no aiming and no new handle.
+  await page.reload()
+  panel = await openARPanel(page)
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(overlay).toContainText('Otto is back at the spot you saved.')
+  await expect(reticle).toHaveCount(0)
+  expect(await persistStats(page)).toMatchObject({ restores: 1, handles: 0 })
+
+  // Forget in the session: the runtime deletes the handle, this device keeps nothing, Otto stays for this session.
+  await actions.getByRole('button', { name: 'Forget this spot' }).click()
+  await expect(overlay).toContainText('The saved spot is forgotten. Otto stays here for this AR session only.')
+  await expect.poll(() => runtimeHandles(page)).toEqual([])
+  expect(await savedSpot(page)).toBeNull()
+  expect((await persistStats(page)).deletes).toEqual(handles)
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
+
+  // With nothing saved, the next placement aims as usual.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(reticle).toBeVisible()
+  expect((await persistStats(page)).restores).toBe(1)
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  // Forget outside a session: the device marks the handle, and the next session deletes it before anything else.
+  await page.evaluate(() => sessionStorage.setItem('fake-xr:persistent-anchors', JSON.stringify(['0b7e4a2c-5d1f-4c3a-9e8b-00000000beef'])))
+  await page.evaluate(() => localStorage.setItem('otto-kit:ar-placement',
+    JSON.stringify({ v: 1, handle: '0b7e4a2c-5d1f-4c3a-9e8b-00000000beef', mode: 'surface', savedAt: Date.now() })))
+  await page.reload()
+  panel = await openARPanel(page)
+  await panel.getByRole('button', { name: 'Forget the saved AR spot' }).click()
+  await expect(panel.getByRole('status').filter({ hasText: 'The saved AR spot is forgotten.' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
+  expect(JSON.parse((await savedSpot(page))!)).toMatchObject({ forget: true })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(reticle).toBeVisible()
+  await expect.poll(() => runtimeHandles(page)).toEqual([])
+  expect(await savedSpot(page)).toBeNull()
+  expect((await persistStats(page)).restores).toBe(0)
+})
+
+test('phone AR opens floating and says why when a saved spot cannot come back, and offers no save without persistent anchors (#220)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await installPersistentAnchorXR(page)
+  const handle = '0b7e4a2c-5d1f-4c3a-9e8b-000000000123'
+  const seed = async (runtime: string, listed: string[], record: string | null) => {
+    await page.evaluate(({ runtime, listed, record }) => {
+      sessionStorage.setItem('fake-xr:persist', runtime)
+      sessionStorage.setItem('fake-xr:persistent-anchors', JSON.stringify(listed))
+      if (record === null) localStorage.removeItem('otto-kit:ar-placement')
+      else localStorage.setItem('otto-kit:ar-placement', record)
+    }, { runtime, listed, record })
+    await page.reload()
+    return openARPanel(page)
+  }
+  const record = JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: Date.now() })
+  const overlay = page.locator('.otto-ar-overlay__placement')
+  const actions = page.locator('.otto-ar-overlay__actions')
+  await page.goto('/lab.html')
+
+  // Chrome for Android today: anchors for one session only, so Remember is never offered.
+  let panel = await seed('unsupported', [], null)
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await actions.getByRole('button', { name: 'Place Otto here' }).click()
+  await expect(overlay).toContainText('Otto is anchored to the surface you selected.')
+  await expect(actions.getByRole('button', { name: 'Remember this spot' })).toHaveCount(0)
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  // Each failure opens floating, explains it, and clears the saved spot.
+  const cases: [string, string[], string][] = [
+    ['unsupported', [], 'This browser can no longer restore saved spots, so Otto opened in floating mode.'],
+    ['supported', [], 'The browser no longer has the spot you saved, so Otto opened in floating mode.'],
+    ['deny', [handle], 'The browser did not allow Otto to restore the spot you saved, so Otto opened in floating mode.'],
+  ]
+  for (const [runtime, listed, notice] of cases) {
+    panel = await seed(runtime, listed, record)
+    await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+    await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+    await expect(panel).toContainText(notice)
+    await expect(overlay).toHaveCount(0)
+    const left = await savedSpot(page)
+    if (runtime === 'unsupported') {
+      // This runtime can't delete the handle, so it is kept only as a mark for one that can, and never restored.
+      expect(JSON.parse(left!)).toMatchObject({ handle, forget: true })
+    } else {
+      expect(left, runtime).toBeNull()
+      expect(await runtimeHandles(page), runtime).toEqual([])
+    }
+    await page.locator('.otto-ar-overlay__exit').click()
+  }
+
+  // A malformed record is dropped; an expired one is deleted from the runtime too. Neither is restored.
+  const expired = JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 })
+  for (const [bad, handlesLeft] of [['{"v":1,"handle":"kitchen","mode":"surface","savedAt":1}', [handle]], [expired, []]] as const) {
+    panel = await seed('supported', [handle], bad)
+    await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+    await expect(page.locator('.otto-ar-overlay__reticle')).toBeVisible()
+    await expect.poll(() => runtimeHandles(page)).toEqual(handlesLeft)
+    expect(await savedSpot(page)).toBeNull()
+    expect((await persistStats(page)).restores).toBe(0)
+    await page.locator('.otto-ar-overlay__exit').click()
+  }
+
+  // A spot saved for surfaces is not used by target attachment.
+  panel = await seed('supported', [handle], record)
+  await panel.getByRole('button', { name: 'Attach Otto to a chosen target' }).click()
+  await expect(page.locator('.otto-ar-overlay__reticle')).toBeVisible()
+  expect((await persistStats(page)).restores).toBe(0)
+  expect(await savedSpot(page)).toBe(record)
+})
+
 test('the page reports a turn back to the server: playback start and finish, and an action it refused (D-38)', async ({ page }) => {
   await page.goto('/lab.html')
   await page.getByLabel('Use the real Otto').check()

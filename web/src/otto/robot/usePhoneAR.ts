@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { STORAGE_PREFIX } from '../../otto.config'
+import { readStoredText, useStoredValue, writeStoredText } from '../storage'
 import {
+  PHONE_AR_RESTORE_TIMEOUT_MS, canSavePhoneARPlacement, isPhoneARPlacementSaved, parsePhoneARSavedPlacement, phoneARRestoreFailureNotice,
+  phoneARRestorePlan, phoneARSavedPlacement, phoneARSaveFailureNotice, serializePhoneARSavedPlacement,
+  supportsPhoneARPersistence, type PhoneARSavedMode, type PhoneARSavedPlacement,
   PHONE_AR_DEPTH_EDGE_METERS, PHONE_AR_DEPTH_MAX_STALE_FRAMES, PHONE_AR_FLOATING_MODEL, disposePhoneARResources,
   isHandSelectEvent, isValidPhoneARPose, multiply4, phoneARDepthFormat, phoneARDepthMissingFrames,
   phoneARDepthOcclusion, phoneARDepthSample, phoneARErrorMessage, phoneARHandInput, phoneARPlacementMatrix,
@@ -23,6 +28,20 @@ export type XRSystemLike = XRSupportProbeLike & {
 type XRNavigator = Navigator & { xr?: XRSystemLike }
 type XRCompatibleContext = WebGL2RenderingContext & { makeXRCompatible?: () => Promise<void> }
 
+/**
+ * Where a saved AR spot is kept (#220): only the runtime's opaque anchor handle, the mode and when it was saved. Never a
+ * pose, frame, depth, mesh, label or location. See `PhoneARSavedPlacement` for the retention rule.
+ */
+export const PHONE_AR_PLACEMENT_KEY = `${STORAGE_PREFIX}:ar-placement`
+
+/** The current placement and "Remember this spot": not offered, offered, being saved, or the saved spot. */
+export type PhoneARPlacementSave = 'unavailable' | 'available' | 'saving' | 'saved'
+
+const readSavedPlacement = () => parsePhoneARSavedPlacement(readStoredText(PHONE_AR_PLACEMENT_KEY), Date.now())
+const parseSavedPlacementText = (text: string) => parsePhoneARSavedPlacement(text, Date.now())
+const writeSavedPlacement = (record: PhoneARSavedPlacement | null) =>
+  writeStoredText(PHONE_AR_PLACEMENT_KEY, record ? serializePhoneARSavedPlacement(record) : null)
+
 export type PhoneARControls = {
   supported: boolean | null
   phase: PhoneARPhase
@@ -35,6 +54,16 @@ export type PhoneARControls = {
   handInput: PhoneARHandInput
   /** Whether real surfaces can hide a placed Otto (#219). Depth stays in this tab's memory for one frame. */
   depthOcclusion: PhoneARDepthOcclusion
+  /** The mode of the spot the visitor saved on this device, or null (#220). */
+  savedPlacement: PhoneARSavedMode | null
+  /** True while a saved spot is being restored: aiming is paused until it comes back or Otto opens floating (#220). */
+  restoringPlacement: boolean
+  /** Whether the current placement can be, is being, or has been saved (#220). */
+  placementSave: PhoneARPlacementSave
+  /** Saves the current placement's persistent anchor handle, after the visitor's press only. */
+  savePlacement: () => void
+  /** Forgets the saved spot, in or out of an AR session. */
+  forgetSavedPlacement: () => void
   canvasRef: RefObject<HTMLCanvasElement | null>
   overlayRootRef: RefObject<HTMLDivElement | null>
   captureRobotFrame: (source: HTMLCanvasElement) => void
@@ -315,6 +344,13 @@ export function usePhoneAR(): PhoneARControls {
   const [placementNotice, setPlacementNotice] = useState<string | null>(null)
   const [handInput, setHandInput] = useState<PhoneARHandInput>('unavailable')
   const [depthOcclusion, setDepthOcclusionState] = useState<PhoneARDepthOcclusion>('unavailable')
+  const [storedPlacement] = useStoredValue<PhoneARSavedPlacement | null>(PHONE_AR_PLACEMENT_KEY, parseSavedPlacementText, null)
+  const [placementSave, setPlacementSaveState] = useState<PhoneARPlacementSave>('unavailable')
+  const placementSaveRef = useRef<PhoneARPlacementSave>('unavailable')
+  /** The persistent handle of the anchor Otto is on now, once saved or restored. */
+  const currentHandleRef = useRef<string | null>(null)
+  const [restoringPlacement, setRestoringPlacement] = useState(false)
+  const restoringRef = useRef(false)
   const depthOcclusionRef = useRef<PhoneARDepthOcclusion>('unavailable')
   const phaseRef = useRef<PhoneARPhase>('idle')
   const placementModeRef = useRef<PhoneARPlacementMode>('floating')
@@ -391,6 +427,11 @@ export function usePhoneAR(): PhoneARControls {
     setDepthOcclusionState(next)
   }, [])
 
+  const setPlacementSave = useCallback((next: PhoneARPlacementSave) => {
+    placementSaveRef.current = next
+    setPlacementSaveState(next)
+  }, [])
+
   const setPlacementHit = useCallback((next: boolean) => {
     if (hasPlacementHitRef.current === next) return
     hasPlacementHitRef.current = next
@@ -405,10 +446,12 @@ export function usePhoneAR(): PhoneARControls {
     const anchor = anchorRef.current
     anchorRef.current = null
     try { anchor?.delete?.() } catch { /* an ended session owns final cleanup */ }
+    currentHandleRef.current = null
+    setPlacementSave('unavailable')
     placedRef.current = false
     setPlaced(false)
     setPlacementHit(false)
-  }, [setPlacementHit])
+  }, [setPlacementHit, setPlacementSave])
 
   const confirmPlacement = useCallback(() => {
     if (placementModeRef.current !== 'floating' && hasPlacementHitRef.current && !placedRef.current) {
@@ -433,6 +476,75 @@ export function usePhoneAR(): PhoneARControls {
     setDepthOcclusion('unavailable')
     setPlacementNotice('Otto is floating in front of you.')
   }, [clearPlacement, setDepthOcclusion])
+
+  const savePlacement = useCallback(() => {
+    const session = sessionRef.current
+    const anchor = anchorRef.current
+    const mode = placementModeRef.current
+    if (!session || !anchor || mode === 'floating' || !placedRef.current) return
+    if (placementSaveRef.current !== 'available' || !canSavePhoneARPlacement(anchor, session)) return
+    const generation = generationRef.current
+    const version = placementVersionRef.current
+    const current = () => generationRef.current === generation && placementVersionRef.current === version &&
+      sessionRef.current === session && anchorRef.current === anchor
+    setPlacementSave('saving')
+    void anchor.requestPersistentHandle!().then(async handle => {
+      const record = phoneARSavedPlacement(handle, mode, Date.now())
+      if (!current() || !record) {
+        // The visitor moved on, or the runtime gave an id that is not a handle: keep nothing on either side.
+        if (sessionRef.current === session) {
+          await session.deletePersistentAnchor!(handle).catch(() => {})
+        } else if (record && !readSavedPlacement()) {
+          // The session ended first, so it can't delete the handle: mark it for the next session that can.
+          writeSavedPlacement({ ...record, forget: true })
+        }
+        if (current()) {
+          setPlacementSave('available')
+          setPlacementNotice(phoneARSaveFailureNotice())
+        }
+        return
+      }
+      // One saved spot at a time. The new record is written first, so an exit mid-way never leaves the device pointing
+      // at a handle the runtime has already dropped; the earlier handle is then deleted from the runtime too.
+      const previous = readSavedPlacement()
+      writeSavedPlacement(record)
+      currentHandleRef.current = handle
+      if (previous && previous.handle !== handle) void session.deletePersistentAnchor!(previous.handle).catch(() => {})
+      setPlacementSave('saved')
+      setPlacementNotice(`Spot saved. Next time you choose ${mode === 'surface'
+        ? '"Place Otto on a surface"'
+        : '"Attach Otto to a chosen target"'} on this device, Otto will try to come back here.`)
+    }).catch(cause => {
+      if (!current()) return
+      setPlacementSave('available')
+      setPlacementNotice(phoneARSaveFailureNotice(cause))
+    })
+  }, [setPlacementSave])
+
+  const forgetSavedPlacement = useCallback(() => {
+    const stored = readSavedPlacement()
+    if (!isPhoneARPlacementSaved(stored)) {
+      writeSavedPlacement(null)
+      return
+    }
+    const session = sessionRef.current
+    if (session && phaseRef.current === 'active' && supportsPhoneARPersistence(session)) {
+      // deletePersistentAnchor also deletes the live anchor: Otto stays at the pose he has, for this session only.
+      if (currentHandleRef.current === stored.handle) {
+        anchorRef.current = null
+        currentHandleRef.current = null
+      }
+      void session.deletePersistentAnchor!(stored.handle).catch(() => {})
+      writeSavedPlacement(null)
+    } else {
+      // The runtime still holds the handle: mark it, so the next session that can deletes it and nothing restores it.
+      writeSavedPlacement({ ...stored, forget: true })
+    }
+    if (placementSaveRef.current === 'saved') {
+      setPlacementSave('unavailable')
+      setPlacementNotice('The saved spot is forgotten. Otto stays here for this AR session only.')
+    }
+  }, [setPlacementSave])
 
   const exit = useCallback(() => {
     const session = sessionRef.current
@@ -471,6 +583,8 @@ export function usePhoneAR(): PhoneARControls {
     placeRequestedRef.current = false
     staticPlacementRef.current = null
     currentHitResultRef.current = null
+    currentHandleRef.current = null
+    setPlacementSave('unavailable')
     setPlaced(false)
     setPlacementHit(false)
     setPlacementNotice(mode === 'floating'
@@ -488,6 +602,7 @@ export function usePhoneAR(): PhoneARControls {
     let handListener: ((event: Event) => void) | null = null
     let inputListener: ((event: Event) => void) | null = null
     let localSpace: XRReferenceSpaceLike | null = null
+    let restoreHandle: string | null = null
     let cleaned = false
 
     const cleanup = (next: 'idle' | 'error', message?: string) => {
@@ -503,6 +618,10 @@ export function usePhoneAR(): PhoneARControls {
       }, hitTestSourceRef.current, anchorRef.current)
       hitTestSourceRef.current = null
       anchorRef.current = null
+      currentHandleRef.current = null
+      setPlacementSave('unavailable')
+      restoringRef.current = false
+      setRestoringPlacement(false)
       localSpaceRef.current = null
       staticPlacementRef.current = null
       currentHitResultRef.current = null
@@ -527,6 +646,12 @@ export function usePhoneAR(): PhoneARControls {
         setError(message ?? null)
         updatePhase(next)
       }
+    }
+
+    // The saved spot can't come back: open floating, say why. Same as the visitor's own Return to floating.
+    const fallBackToFloating = (notice: string) => {
+      returnToFloating()
+      setPlacementNotice(notice)
     }
 
     cleanupRef.current = cleanup
@@ -620,6 +745,31 @@ export function usePhoneAR(): PhoneARControls {
       }
 
       if (placementModeRef.current !== 'floating') {
+        // A saved spot (#220): restored only on a runtime with persistent anchors, and only for the mode it was saved in.
+        const storedText = readStoredText(PHONE_AR_PLACEMENT_KEY)
+        const stored = parsePhoneARSavedPlacement(storedText, Date.now())
+        if (storedText !== null && stored === null) writeSavedPlacement(null) // expired or malformed: dropped
+        if (stored?.forget && supportsPhoneARPersistence(session)) {
+          await session.deletePersistentAnchor!(stored.handle).catch(() => {})
+          writeSavedPlacement(null)
+          if (generationRef.current !== attempt || cleaned) return
+        }
+        const plan = phoneARRestorePlan(stored, mode, session)
+        if (plan === 'restore' && stored) {
+          // Restored once the frame loop runs (below): a runtime may settle anchors only while frames are processed.
+          restoreHandle = stored.handle
+          restoringRef.current = true
+          setRestoringPlacement(true)
+          setPlacementNotice('Bringing Otto back to the spot you saved…')
+        } else if (plan === 'unsupported' || plan === 'missing') {
+          // The spot can't come back here: say so and open floating rather than guess a new place. A handle this runtime
+          // can't reach is marked, not dropped, so a runtime that can still deletes it; a missing one is already gone.
+          writeSavedPlacement(plan === 'unsupported' && stored ? { ...stored, forget: true } : null)
+          fallBackToFloating(phoneARRestoreFailureNotice(plan))
+        }
+      }
+
+      if (placementModeRef.current !== 'floating') {
         // Hand input is a capability-gated shortcut for the same confirm action the touch button performs.
         const active = session
         const refreshHandInput = () => { if (!cleaned) setHandInput(phoneARHandInput(active)) }
@@ -640,7 +790,8 @@ export function usePhoneAR(): PhoneARControls {
         if (generationRef.current !== attempt || cleaned || !session || !renderer) return
         try {
           let modelMatrix: Float32Array | null = null
-          if (placementModeRef.current !== 'floating' && localSpace && hitTestSourceRef.current && !placedRef.current) {
+          if (placementModeRef.current !== 'floating' && localSpace && hitTestSourceRef.current && !placedRef.current &&
+            !restoringRef.current) {
             const hit = frame.getHitTestResults?.(hitTestSourceRef.current)[0] ?? null
             const hitPose = hit?.getPose(localSpace) ?? null
             const poseMatrix = hitPose?.transform.matrix
@@ -667,6 +818,8 @@ export function usePhoneAR(): PhoneARControls {
                       }
                       try { anchorRef.current?.delete?.() } catch { /* the previous anchor is already gone */ }
                       anchorRef.current = nextAnchor
+                      currentHandleRef.current = null
+                      setPlacementSave(canSavePhoneARPlacement(nextAnchor, session) ? 'available' : 'unavailable')
                       setPlacementNotice(mode === 'surface'
                         ? 'Otto is anchored to the surface you selected.'
                         : 'Otto is attached to the target pose you selected.')
@@ -696,6 +849,8 @@ export function usePhoneAR(): PhoneARControls {
               const anchorPose = frame.getPose?.(anchor.anchorSpace, localSpace) ?? null
               if (anchorPose && isValidPhoneARPose(anchorPose.transform.matrix)) {
                 modelMatrix = phoneARPlacementMatrix(anchorPose.transform.matrix)
+                // A restored spot has no hit-test pose behind it: keep its first tracked pose for frames without tracking.
+                staticPlacementRef.current ??= modelMatrix
               }
             }
             modelMatrix = modelMatrix ?? staticPlacementRef.current
@@ -721,12 +876,52 @@ export function usePhoneAR(): PhoneARControls {
         }
       }
       frameId = session.requestAnimationFrame(render)
+
+      if (restoreHandle) {
+        const handle = restoreHandle
+        const live = () => generationRef.current === attempt && !cleaned && sessionRef.current === session
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('The saved spot did not come back in time.')), PHONE_AR_RESTORE_TIMEOUT_MS)
+        })
+        const restoring = session.restorePersistentAnchor!(handle)
+        try {
+          const anchor = await Promise.race([restoring, timeout])
+          if (!live()) {
+            try { anchor?.delete?.() } catch { /* the session is already gone */ }
+            return
+          }
+          if (!anchor || typeof anchor !== 'object' || !anchor.anchorSpace) throw new Error('The runtime returned no anchor.')
+          anchorRef.current = anchor
+          currentHandleRef.current = handle
+          placementVersionRef.current += 1
+          placedRef.current = true
+          setPlaced(true)
+          setPlacementHit(false)
+          setPlacementSave('saved')
+          setPlacementNotice('Otto is back at the spot you saved.')
+        } catch (cause) {
+          // A restore that settles after the timeout must not track an anchor nobody uses.
+          void restoring.then(anchor => { try { anchor?.delete?.() } catch { /* already gone */ } }, () => {})
+          if (!live()) return
+          writeSavedPlacement(null)
+          // Best effort: the runtime may still list a handle it could not restore.
+          void session.deletePersistentAnchor!(handle).catch(() => {})
+          fallBackToFloating(phoneARRestoreFailureNotice('restore', cause))
+        } finally {
+          clearTimeout(timer)
+          if (generationRef.current === attempt) {
+            restoringRef.current = false
+            setRestoringPlacement(false)
+          }
+        }
+      }
     } catch (cause) {
       const message = phoneARErrorMessage(cause)
       cleanup('error', message)
       if (session) void session.end().catch(() => {})
     }
-  }, [confirmPlacement, ensureSnapshot, setDepthOcclusion, setPlacementHit, supported, updatePhase])
+  }, [confirmPlacement, ensureSnapshot, returnToFloating, setDepthOcclusion, setPlacementHit, setPlacementSave, supported, updatePhase])
 
   useEffect(() => () => {
     const session = sessionRef.current
@@ -746,5 +941,7 @@ export function usePhoneAR(): PhoneARControls {
   return {
     supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice, handInput,
     depthOcclusion, canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
+    savedPlacement: isPhoneARPlacementSaved(storedPlacement) ? storedPlacement.mode : null,
+    restoringPlacement, placementSave, savePlacement, forgetSavedPlacement,
   }
 }

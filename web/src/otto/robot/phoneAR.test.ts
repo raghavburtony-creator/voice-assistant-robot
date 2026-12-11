@@ -6,6 +6,9 @@ import {
   PHONE_AR_DEPTH_MAX_STALE_FRAMES, phoneARDepthBytesPerPixel, phoneARDepthFormat, phoneARDepthMeters,
   phoneARDepthMissingFrames, phoneARDepthOcclusion, phoneARDepthSample, phoneARDepthUv, phoneARDepthVisibility,
   type PhoneARDepthSample,
+  PHONE_AR_PLACEMENT_FORGET_MS, PHONE_AR_PLACEMENT_RETENTION_MS, canSavePhoneARPlacement, isPhoneARAnchorHandle, isPhoneARPlacementSaved,
+  parsePhoneARSavedPlacement, phoneARRestoreFailureNotice, phoneARRestorePlan, phoneARSavedPlacement,
+  phoneARSaveFailureNotice, serializePhoneARSavedPlacement, supportsPhoneARPersistence,
 } from './phoneAR'
 
 describe('phone WebXR target detection', () => {
@@ -286,5 +289,96 @@ describe('phone AR depth occlusion (#219)', () => {
     expect(phoneARDepthVisibility(0, 1.5)).toBe(1)
     expect(phoneARDepthVisibility(Number.NaN, 1.5)).toBe(1)
     expect(phoneARDepthVisibility(Number.POSITIVE_INFINITY, 1.5)).toBe(1)
+  })
+})
+
+describe('phone AR saved placement (#220)', () => {
+  const handle = '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7b9c0a12'
+  const now = 1_800_000_000_000
+  const persistent = {
+    restorePersistentAnchor: vi.fn(async () => ({ anchorSpace: {} })),
+    deletePersistentAnchor: vi.fn(async () => {}),
+  }
+
+  it('accepts only an RFC 9562 handle, so nothing descriptive can be stored in its place', () => {
+    expect(isPhoneARAnchorHandle(handle)).toBe(true)
+    expect(isPhoneARAnchorHandle(handle.toUpperCase())).toBe(true)
+    for (const bad of ['', 'kitchen table', `${handle} `, `${handle}x`, '{"x":1}', 42, null, undefined]) {
+      expect(isPhoneARAnchorHandle(bad), String(bad)).toBe(false)
+    }
+  })
+
+  it('stores exactly the handle, the mode and when it was saved', () => {
+    const record = phoneARSavedPlacement(handle, 'surface', now + 0.7)
+    expect(record).toEqual({ v: 1, handle, mode: 'surface', savedAt: now })
+    expect(Object.keys(JSON.parse(serializePhoneARSavedPlacement(record!))).sort()).toEqual(['handle', 'mode', 'savedAt', 'v'])
+    expect(JSON.parse(serializePhoneARSavedPlacement({ ...record!, forget: true }))).toEqual({ ...record, forget: true })
+    // Extra fields on the object passed in never reach storage.
+    const padded = { ...record!, pose: [1, 2, 3], label: 'kitchen' } as unknown as typeof record & object
+    expect(Object.keys(JSON.parse(serializePhoneARSavedPlacement(padded!)))).not.toContain('pose')
+    expect(phoneARSavedPlacement('not-a-handle', 'object', now)).toBeNull()
+    expect(phoneARSavedPlacement(handle, 'object', Number.NaN)).toBeNull()
+  })
+
+  it('reads back a saved spot; an expired one only as a mark to delete, then as nothing; malformed or future ones as nothing', () => {
+    const text = serializePhoneARSavedPlacement(phoneARSavedPlacement(handle, 'object', now)!)
+    expect(parsePhoneARSavedPlacement(text, now + 1000)).toEqual({ v: 1, handle, mode: 'object', savedAt: now })
+    expect(isPhoneARPlacementSaved(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_RETENTION_MS))).toBe(true)
+    // Past its retention the handle is still read, so a session that can deletes it from the runtime, but never restored.
+    const expired = parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_RETENTION_MS + 1)
+    expect(expired).toEqual({ v: 1, handle, mode: 'object', savedAt: now, forget: true })
+    expect(isPhoneARPlacementSaved(expired)).toBe(false)
+    expect(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_FORGET_MS)).not.toBeNull()
+    expect(parsePhoneARSavedPlacement(text, now + PHONE_AR_PLACEMENT_FORGET_MS + 1)).toBeNull()
+    expect(parsePhoneARSavedPlacement(text, now - 120_000)).toBeNull()
+    for (const bad of [
+      null, '', 'nope', '[]', 'null',
+      JSON.stringify({ v: 2, handle, mode: 'surface', savedAt: now }),
+      JSON.stringify({ v: 1, handle: 'x', mode: 'surface', savedAt: now }),
+      JSON.stringify({ v: 1, handle, mode: 'floating', savedAt: now }),
+      JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: 'yesterday' }),
+      JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: now, forget: 'yes' }),
+    ]) {
+      expect(parsePhoneARSavedPlacement(bad, now), String(bad)).toBeNull()
+    }
+    const forgotten = parsePhoneARSavedPlacement(JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: now, forget: true }), now)
+    expect(forgotten).toEqual({ v: 1, handle, mode: 'surface', savedAt: now, forget: true })
+    expect(isPhoneARPlacementSaved(forgotten)).toBe(false)
+  })
+
+  it('offers saving only when the anchor can give a handle and the session can restore and delete it', () => {
+    const anchor = { requestPersistentHandle: async () => handle }
+    expect(supportsPhoneARPersistence(persistent)).toBe(true)
+    expect(supportsPhoneARPersistence({ restorePersistentAnchor: persistent.restorePersistentAnchor })).toBe(false)
+    expect(supportsPhoneARPersistence(null)).toBe(false)
+    expect(canSavePhoneARPlacement(anchor, persistent)).toBe(true)
+    expect(canSavePhoneARPlacement({}, persistent)).toBe(false)
+    expect(canSavePhoneARPlacement(anchor, {})).toBe(false)
+    expect(canSavePhoneARPlacement(null, persistent)).toBe(false)
+  })
+
+  it('restores only a saved spot of the same mode that the runtime still lists', () => {
+    const saved = phoneARSavedPlacement(handle, 'surface', now)
+    expect(phoneARRestorePlan(null, 'surface', persistent)).toBe('none')
+    expect(phoneARRestorePlan(saved, 'object', persistent)).toBe('none')
+    expect(phoneARRestorePlan(saved, 'floating', persistent)).toBe('none')
+    expect(phoneARRestorePlan({ ...saved!, forget: true }, 'surface', persistent)).toBe('none')
+    expect(phoneARRestorePlan(saved, 'surface', persistent)).toBe('restore')
+    expect(phoneARRestorePlan(saved, 'surface', { ...persistent, persistentAnchors: [handle] })).toBe('restore')
+    expect(phoneARRestorePlan(saved, 'surface', { ...persistent, persistentAnchors: [] })).toBe('missing')
+    expect(phoneARRestorePlan(saved, 'surface', {})).toBe('unsupported')
+  })
+
+  it('explains every failed restore and every failed save in words the visitor can act on', () => {
+    const denied = new DOMException('no', 'NotAllowedError')
+    expect(phoneARRestoreFailureNotice('unsupported')).toMatch(/^This browser can no longer restore saved spots, so Otto opened in floating mode\./)
+    expect(phoneARRestoreFailureNotice('missing')).toMatch(/^The browser no longer has the spot you saved/)
+    expect(phoneARRestoreFailureNotice('restore', denied)).toMatch(/^The browser did not allow Otto to restore/)
+    expect(phoneARRestoreFailureNotice('restore', new Error('x'))).toMatch(/^The spot you saved could not be found/)
+    for (const plan of ['unsupported', 'missing', 'restore'] as const) {
+      expect(phoneARRestoreFailureNotice(plan)).toContain('The saved spot is cleared')
+    }
+    expect(phoneARSaveFailureNotice(denied)).toBe('The browser did not allow saving this spot. Otto stays here for this AR session only.')
+    expect(phoneARSaveFailureNotice(new Error('x'))).toBe('This spot could not be saved. Otto stays here for this AR session only.')
   })
 })

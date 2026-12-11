@@ -9,7 +9,12 @@ export type XRViewportLike = { x: number; y: number; width: number; height: numb
 export type XRViewLike = { projectionMatrix: Float32Array; transform: { inverse: { matrix: Float32Array } } }
 export type XRViewerPoseLike = { views: readonly XRViewLike[] }
 export type XRHitTestSourceLike = { cancel: () => void }
-export type XRAnchorLike = { anchorSpace: XRReferenceSpaceLike; delete?: () => void }
+export type XRAnchorLike = {
+  anchorSpace: XRReferenceSpaceLike
+  delete?: () => void
+  /** WebXR persistent anchors (#220): an opaque id the runtime can restore later. Absent where not supported. */
+  requestPersistentHandle?: () => Promise<string>
+}
 export type XRHitTestResultLike = {
   getPose(space: XRReferenceSpaceLike): XRPoseLike | null
   createAnchor?: () => Promise<XRAnchorLike>
@@ -42,6 +47,10 @@ export type XRSessionCoreLike = {
   depthUsage?: string
   depthDataFormat?: string
   inputSources?: Iterable<XRInputSourceLike>
+  /** WebXR persistent anchors (#220). Absent on runtimes that keep anchors for one session only. */
+  persistentAnchors?: readonly string[]
+  restorePersistentAnchor?: (handle: string) => Promise<XRAnchorLike>
+  deletePersistentAnchor?: (handle: string) => Promise<void>
   requestReferenceSpace(type: 'viewer' | 'local'): Promise<XRReferenceSpaceLike>
   requestHitTestSource?: (options: { space: XRReferenceSpaceLike }) => Promise<XRHitTestSourceLike>
   updateRenderState(state: { baseLayer: XRWebGLLayerLike }): void
@@ -342,4 +351,133 @@ export function phoneARDepthVisibility(realMeters: number, ottoMeters: number): 
   const edge = PHONE_AR_DEPTH_EDGE_METERS
   const t = Math.min(1, Math.max(0, (realMeters - ottoMeters + edge) / (2 * edge)))
   return t * t * (3 - 2 * t)
+}
+
+// Saved placement (#220). A visitor may ask Otto to come back to a placed spot. Only where the runtime offers WebXR
+// persistent anchors, only after that explicit press, and only the runtime's opaque handle is kept: never a pose, a
+// camera frame, depth, a room mesh, a label or a location. Everywhere else an anchor lives for one AR session.
+
+/** The placement modes that can be saved: floating Otto is viewer-relative and has no spot. */
+export type PhoneARSavedMode = Exclude<PhoneARPlacementMode, 'floating'>
+
+/**
+ * What is kept on this device. `forget` marks a handle the visitor cleared outside a session: the runtime still holds
+ * it, so it is deleted at the next session that can, and the record is never restored.
+ */
+export type PhoneARSavedPlacement = {
+  v: 1
+  handle: string
+  mode: PhoneARSavedMode
+  savedAt: number
+  forget?: true
+}
+
+/**
+ * A saved spot is restorable for 30 days. After that it reads as a `forget` mark for 30 more days, so a session that can
+ * delete the handle from the runtime does; then the record is dropped whatever happened.
+ */
+export const PHONE_AR_PLACEMENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const PHONE_AR_PLACEMENT_FORGET_MS = 2 * PHONE_AR_PLACEMENT_RETENTION_MS
+
+/** How long a saved spot may take to come back before Otto gives up and opens floating. */
+export const PHONE_AR_RESTORE_TIMEOUT_MS = 10_000
+
+/** RFC 9562 text form, which the Anchors Module requires of a persistent handle. Anything else is not stored. */
+const HANDLE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isPhoneARAnchorHandle(value: unknown): value is string {
+  return typeof value === 'string' && HANDLE_PATTERN.test(value)
+}
+
+/** Whether this session can restore and delete persistent anchors. Both are needed: a spot that can't be cleared is not saved. */
+export function supportsPhoneARPersistence(
+  session: Pick<XRSessionCoreLike, 'restorePersistentAnchor' | 'deletePersistentAnchor'> | null,
+): boolean {
+  return typeof session?.restorePersistentAnchor === 'function' && typeof session.deletePersistentAnchor === 'function'
+}
+
+/** Whether the visitor can be offered "Remember this spot" for this anchor in this session. */
+export function canSavePhoneARPlacement(
+  anchor: Pick<XRAnchorLike, 'requestPersistentHandle'> | null,
+  session: Pick<XRSessionCoreLike, 'restorePersistentAnchor' | 'deletePersistentAnchor'> | null,
+): boolean {
+  return typeof anchor?.requestPersistentHandle === 'function' && supportsPhoneARPersistence(session)
+}
+
+/** The record to store: exactly these fields, so nothing else about the room can ride along. */
+export function phoneARSavedPlacement(handle: string, mode: PhoneARSavedMode, now: number): PhoneARSavedPlacement | null {
+  if (!isPhoneARAnchorHandle(handle) || !Number.isFinite(now)) return null
+  return { v: 1, handle, mode, savedAt: Math.floor(now) }
+}
+
+export function serializePhoneARSavedPlacement(record: PhoneARSavedPlacement): string {
+  const { v, handle, mode, savedAt, forget } = record
+  return JSON.stringify(forget ? { v, handle, mode, savedAt, forget } : { v, handle, mode, savedAt })
+}
+
+/**
+ * Reads a stored record. Anything malformed or from the future reads as nothing saved. A record past its retention reads
+ * as a `forget` mark, so its handle is still deleted from the runtime, and as nothing once the mark has expired too.
+ */
+export function parsePhoneARSavedPlacement(text: string | null, now: number): PhoneARSavedPlacement | null {
+  if (text === null) return null
+  let value: unknown
+  try { value = JSON.parse(text) } catch { return null }
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  if (record.v !== 1 || !isPhoneARAnchorHandle(record.handle)) return null
+  if (record.mode !== 'surface' && record.mode !== 'object') return null
+  const savedAt = record.savedAt
+  if (typeof savedAt !== 'number' || !Number.isFinite(savedAt) || savedAt > now + 60_000) return null
+  if (now - savedAt > PHONE_AR_PLACEMENT_FORGET_MS) return null
+  if (record.forget !== undefined && record.forget !== true) return null
+  const forget = record.forget === true || now - savedAt > PHONE_AR_PLACEMENT_RETENTION_MS
+  return { v: 1, handle: record.handle, mode: record.mode, savedAt, ...(forget ? { forget: true as const } : {}) }
+}
+
+/** Whether a stored record is one the visitor still has saved (not one waiting to be deleted). */
+export function isPhoneARPlacementSaved(record: PhoneARSavedPlacement | null): record is PhoneARSavedPlacement {
+  return record !== null && record.forget !== true
+}
+
+/**
+ * What to do with a saved spot when a placement session starts.
+ * - `none`: nothing saved for this mode; aim and place as usual.
+ * - `restore`: ask the runtime for the anchor.
+ * - `unsupported`: this runtime can't restore persistent anchors.
+ * - `missing`: the runtime no longer lists the handle (it expired or was evicted).
+ */
+export type PhoneARRestorePlan = 'none' | 'restore' | 'unsupported' | 'missing'
+
+export function phoneARRestorePlan(
+  record: PhoneARSavedPlacement | null,
+  mode: PhoneARPlacementMode,
+  session: Pick<XRSessionCoreLike, 'persistentAnchors' | 'restorePersistentAnchor' | 'deletePersistentAnchor'>,
+): PhoneARRestorePlan {
+  if (!isPhoneARPlacementSaved(record) || record.mode !== mode) return 'none'
+  if (!supportsPhoneARPersistence(session)) return 'unsupported'
+  const listed = session.persistentAnchors
+  if (Array.isArray(listed) && !listed.includes(record.handle)) return 'missing'
+  return 'restore'
+}
+
+/** The notice after a saved spot could not be restored. Otto opens floating, and the saved spot has been cleared. */
+export function phoneARRestoreFailureNotice(plan: PhoneARRestorePlan, error?: unknown): string {
+  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
+  const reason = plan === 'unsupported'
+    ? 'This browser can no longer restore saved spots'
+    : plan === 'missing'
+      ? 'The browser no longer has the spot you saved'
+      : name === 'NotAllowedError' || name === 'SecurityError'
+        ? 'The browser did not allow Otto to restore the spot you saved'
+        : 'The spot you saved could not be found'
+  return `${reason}, so Otto opened in floating mode. The saved spot is cleared; exit and place Otto again to pick a new one.`
+}
+
+/** The notice after "Remember this spot" failed. Otto stays where he is for this session. */
+export function phoneARSaveFailureNotice(error?: unknown): string {
+  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
+  return name === 'NotAllowedError' || name === 'SecurityError'
+    ? 'The browser did not allow saving this spot. Otto stays here for this AR session only.'
+    : 'This spot could not be saved. Otto stays here for this AR session only.'
 }
