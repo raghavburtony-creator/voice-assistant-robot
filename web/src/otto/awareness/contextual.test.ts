@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextualFace, contextualProp, layerContextual, NO_SIGNALS } from './contextual'
+import { contextualFace, contextualProp, layerContextual, layerProps, NO_SIGNALS } from './contextual'
 import { NO_PROPS, wearing } from '../robot/robot'
 
 describe('contextualProp', () => {
@@ -54,5 +54,17 @@ describe('layerContextual', () => {
   it('leaves untouched slots untouched', () => {
     expect(layerContextual({}, { neck: 'bowTie' })).toEqual({ neck: 'bowTie' })
     expect(layerContextual(null, null)).toEqual({})
+  })
+})
+
+describe('layerProps: host and avatar always beat the moment', () => {
+  it('a host-filled slot keeps the host prop even when the moment suggests another', () => {
+    const shown = layerProps(contextualProp({ dark: true, guidedTask: true }), { eyes: 'monocle', head: null, neck: null }, {})
+    expect(shown).toEqual({ eyes: 'monocle', head: 'gradCap', neck: null })
+  })
+  it('an empty host slot takes the suggestion, and the avatar beats both', () => {
+    expect(layerProps(contextualProp({ dark: true }), { eyes: null, head: null, neck: null }, {})).toMatchObject({ eyes: 'sunglasses' })
+    expect(layerProps(contextualProp({ dark: true }), { eyes: 'monocle', head: null, neck: null }, { eyes: 'roundGlasses' })).toMatchObject({ eyes: 'roundGlasses' })
+    expect(layerProps(contextualProp({ dark: true }), null, { eyes: null })).toMatchObject({ eyes: null })
   })
 })

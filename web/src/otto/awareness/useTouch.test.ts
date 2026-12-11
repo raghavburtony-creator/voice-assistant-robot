@@ -47,7 +47,7 @@ describe('touchEvent', () => {
     expect(touchEvent({ kind: 'angry', ms: 2000 })).toMatchObject({ message: 'Otto is annoyed', data: { expression: 'angry', faceMs: 2000 } })
     expect(touchEvent({ kind: 'carryStart', x: 1 })).toMatchObject({ message: 'Otto is being carried', data: { expression: 'scared', gesture: 'dangle', faceMs: 8000 } })
     expect(touchEvent({ kind: 'tap' })).toEqual({ type: 'interact', importance: 'normal', topic: 'click' })
-    expect(touchEvent({ kind: 'drop', x: 1 })).toBeNull()
+    expect(touchEvent({ kind: 'drop', x: 1 })).toMatchObject({ message: 'Otto is put down', data: { expression: 'happy', faceMs: 1200 } })
   })
 })
 
@@ -62,13 +62,16 @@ describe('useTouch', () => {
   it('carry moves the stage and drops on release, and releases pointer capture', () => {
     const s = setup()
     s.fire('pointerdown', 10, 0)
-    expect(s.captured.size).toBe(1)
+    // Not captured by a plain press (it would retarget the click that opens the panel); only once a carry starts.
+    expect(s.captured.size).toBe(0)
     s.fire('pointermove', 40, 300)
+    expect(s.captured.size).toBe(1)
     s.fire('pointermove', 80, 400)
     expect(s.stage.carry).toHaveBeenNthCalledWith(1, 40)
     expect(s.stage.carry).toHaveBeenNthCalledWith(2, 80)
     expect(s.events.map(e => e.topic)).toEqual(['carry'])
     s.fire('pointerup', 80, 500)
+    expect(s.events.map(e => e.topic)).toEqual(['carry', 'drop'])
     expect(s.stage.drop).toHaveBeenCalledTimes(1)
     expect(s.captured.size).toBe(0)
   })

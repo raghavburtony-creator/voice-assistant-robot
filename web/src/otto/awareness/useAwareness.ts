@@ -15,7 +15,7 @@ import { watchLowBattery } from './battery'
 import { boredDelayMs, isAudiblePlayback, taskFace } from './ambient'
 import { applyPropEvent, isPropEvent } from './avatar'
 import { useTouch } from './useTouch'
-import { contextualFace, contextualProp, layerContextual } from './contextual'
+import { contextualFace, contextualProp } from './contextual'
 import { watchFastScroll, watchPrefersDark } from './environmentalSignals'
 import { attentionAnnouncement, createReactor, type Awareness, type Reaction } from './reactions'
 
@@ -39,6 +39,8 @@ export type AwarenessOutput = {
   face: RobotExpression | null
   /** What the awareness has him put on or take off (an avatar `prop` event); a slot left out is the host's. */
   worn: PropOverlay
+  /** What the moment suggests (contextual.ts); the host's props and `worn` win over it, slot by slot. */
+  contextual: PropOverlay
   /** A long task: think hard (the thinking pose). */
   thinking: boolean
   /** Otto is asking the visitor's permission for something (held until it is answered): a face of its own. */
@@ -295,8 +297,9 @@ export function useAwareness({ events, stage, gestures, robot, idle, talking, ma
   const ambient: RobotExpression | null = mediaPlaying && !talking && idle.state !== 'asleep' ? 'musical' : null
   const signals = { dark, fastScroll, majorArrive, taskFinished, guidedTask, liveSession: talking }
   const contextFace = settings.enabled && idle.state !== 'asleep' && !talking ? contextualFace(signals, settings.contextualProps) ?? null : null
-  const shownWorn = useMemo(
-    () => (settings.enabled ? layerContextual(contextualProp(signals, settings.contextualProps), worn) : worn),
-    [settings.enabled, settings.contextualProps, worn, dark, fastScroll, majorArrive, taskFinished, guidedTask, talking]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { worn: shownWorn, face: mood ?? taskLook.face ?? contextFace ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
+  // Only the moment's suggestion; the host's props and the avatar's (`worn`) win over it where the stage layers them.
+  const contextual = useMemo(
+    () => (settings.enabled ? contextualProp(signals, settings.contextualProps) : {}),
+    [settings.enabled, settings.contextualProps, dark, fastScroll, majorArrive, taskFinished, guidedTask, talking]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { worn, contextual, face: mood ?? taskLook.face ?? contextFace ?? ambient, thinking: taskLook.thinking, asking: taskLook.asking, bubble: bubble || taskLook.question, announce, awareness }
 }

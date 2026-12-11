@@ -20,7 +20,8 @@ import { useStageHost, type Obstacle } from './movement/useStage'
 import OttoRobot from './robot/OttoRobot'
 import type { GestureChannel } from './robot/gestures'
 import { useReducedMotion } from './robot/environment'
-import { wearing, NO_PROPS, type PropSet, type RobotExpression, type RobotPose } from './robot/robot'
+import { layerProps } from './awareness/contextual'
+import { type PropSet, type RobotExpression, type RobotPose } from './robot/robot'
 
 export type IdleControls = { wake: () => void; sleep: () => void; idleNow: () => void }
 
@@ -143,7 +144,7 @@ export default function OttoStage({
   const face = asleep ? 'resting' : aware.asking ? 'alert' : conversing ? expression : aware.face ?? expression
   // A long task: think hard, if nothing else has a pose for him.
   // What he wears: the host's choice with the avatar's props laid over it, slot by slot (never per frame: it changes with the overlay).
-  const shownWorn = useMemo(() => wearing(worn ?? NO_PROPS, aware.worn), [worn, aware.worn])
+  const shownWorn = useMemo(() => layerProps(aware.contextual, worn, aware.worn), [worn, aware.worn, aware.contextual])
   const shownPose = pose === 'idle' && aware.thinking && !conversing ? 'thinking' : pose
 
   return (

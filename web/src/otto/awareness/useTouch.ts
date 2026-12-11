@@ -29,6 +29,7 @@ export function touchEvent(outcome: TouchOutcome): OttoEvent | null {
     case 'tickle': return express('tickle', 'Otto giggles', { expression: 'giggle', gesture: 'wiggle', faceMs: 2000 })
     case 'dizzy': return express('dizzy', 'Otto is dizzy', { expression: 'dizzy', gesture: 'wobble', faceMs: outcome.ms })
     case 'angry': return express('angry', 'Otto is annoyed', { expression: 'angry', faceMs: outcome.ms })
+    case 'drop': return express('drop', 'Otto is put down', { expression: 'happy', faceMs: 1200 })
     case 'carryStart': return express('carry', 'Otto is being carried', { expression: 'scared', gesture: 'dangle', faceMs: 8000 })
     default: return null
   }
@@ -43,6 +44,9 @@ export function useTouch({ robot, enabled, stage, handle }: Options): void {
     if (!el || !enabled) return
     const machine = createTouch(() => performance.now())
     let captured: number | null = null
+    let pointerId = 0
+    // Captured only once a carry starts: capturing every press would retarget the click away from Otto's own children (the tap that opens the panel).
+    const capture = () => { try { el.setPointerCapture?.(pointerId); captured = pointerId } catch { captured = null } }
 
     const release = () => {
       if (captured === null) return
@@ -53,7 +57,7 @@ export function useTouch({ robot, enabled, stage, handle }: Options): void {
     const run = (outcomes: TouchOutcome[]) => {
       for (const o of outcomes) {
         const { stage: s, handle: h } = live.current
-        if (o.kind === 'carryStart' || o.kind === 'carryMove') s.carry(o.x)
+        if (o.kind === 'carryStart') { capture(); s.carry(o.x) } else if (o.kind === 'carryMove') s.carry(o.x)
         else if (o.kind === 'drop') void s.drop().catch(() => undefined)
         const event = touchEvent(o)
         if (event) h(event)
@@ -65,7 +69,7 @@ export function useTouch({ robot, enabled, stage, handle }: Options): void {
 
     const onDown = (e: PointerEvent) => {
       last.x = e.clientX; last.y = e.clientY
-      try { el.setPointerCapture?.(e.pointerId); captured = e.pointerId } catch { captured = null }
+      pointerId = e.pointerId
       input('down', e)
     }
     const onMove = (e: PointerEvent) => { last.x = e.clientX; last.y = e.clientY; input('move', e) }

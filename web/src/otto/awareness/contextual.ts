@@ -15,7 +15,7 @@
 // Precedence across sources: a prop the host or an avatar prop event chose always beats a contextual one (`layerContextual`).
 // Nothing here is read from the model (D-16): the signals come from the page, the browser and the orchestrator.
 
-import { isRobotExpression, wearing, type PropOverlay, type PropSet, type RobotExpression } from '../robot/robot'
+import { isRobotExpression, NO_PROPS, wearing, type PropOverlay, type PropSet, type RobotExpression } from '../robot/robot'
 
 export type ContextSignals = {
   dark: boolean
@@ -72,3 +72,11 @@ export function layerContextual(contextual: PropOverlay | null | undefined, chos
   if (merged.neck !== null || chosen?.neck === null) out.neck = merged.neck
   return out
 }
+
+/** The slots a host fills (`worn` on the stage): a slot left null is open to the moment's suggestion; a filled one is the host's choice. */
+export const hostChoice = (worn: Partial<Record<keyof PropOverlay, string | null | undefined>> | null | undefined): PropOverlay =>
+  Object.fromEntries(Object.entries(worn ?? {}).filter(([, v]) => v)) as PropOverlay
+
+/** What he shows: the moment's suggestion under the host's choice under the avatar's, slot by slot. */
+export const layerProps = (contextual: PropOverlay, host: Parameters<typeof hostChoice>[0], avatar: PropOverlay | null | undefined): PropSet =>
+  wearing(wearing(wearing(NO_PROPS, contextual), hostChoice(host)), avatar)
