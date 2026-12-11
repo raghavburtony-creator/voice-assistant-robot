@@ -53,6 +53,34 @@ describe('TurnReporter', () => {
     expect(r.onTurnComplete(false)).toEqual({ type: 'telemetry', event: 'playback_finished', turn: T2 })
   })
 
+  it('reports no finish when the visitor cut the reply off after turn_complete, while audio was still queued', () => {
+    const r = new TurnReporter()
+    r.onTurn(T1)
+    r.onAudio()
+    expect(r.onTurnComplete(true)).toBeNull()
+    r.onInterrupted() // interrupt(): the local stop flushes the queue
+    expect(r.onIdle()).toBeNull()
+  })
+
+  it('reports no finish when the local stop comes before turn_complete and the server sends no interrupted', () => {
+    const r = new TurnReporter()
+    r.onTurn(T1)
+    r.onAudio()
+    r.onInterrupted()
+    expect(r.onTurnComplete(false)).toBeNull()
+    expect(r.onIdle()).toBeNull()
+  })
+
+  it('still reports the next turn after a local interruption', () => {
+    const r = new TurnReporter()
+    r.onTurn(T1)
+    r.onAudio()
+    r.onInterrupted()
+    r.onTurn(T2)
+    expect(r.onAudio()).toEqual({ type: 'telemetry', event: 'playback_started', turn: T2 })
+    expect(r.onTurnComplete(false)).toEqual({ type: 'telemetry', event: 'playback_finished', turn: T2 })
+  })
+
   it('reports no finish for a turn that never played', () => {
     const r = new TurnReporter()
     r.onTurn(T1)

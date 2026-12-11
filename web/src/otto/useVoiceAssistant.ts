@@ -618,6 +618,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const speech = player.current
     if (!speech || (!speech.playing && status !== 'speaking')) return false
     const wasPlaying = speech.playing
+    // A reply the visitor cut off reports no finish (D-38): tell the reporter before the flush fires speech.onIdle.
+    turns.current.onInterrupted()
     speech.interrupt()
     openEntry.current = null
     if (wasPlaying) countInterruption()
