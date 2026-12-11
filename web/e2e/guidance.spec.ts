@@ -111,6 +111,7 @@ test('the voice starts only a task the page offered', async ({ page }) => {
 })
 
 test('the model hears which task is running and which step, only while a conversation is open', async ({ page }) => {
+  test.setTimeout(45_000) // ~7-9 s normally, ~20-24 s with the CPU throttled 4x; the 30 s default leaves too little for a busy runner
   await page.goto('/lab.html')
   await page.getByLabel('Use the real Otto').check()
   const ask = page.getByRole('button', { name: 'What the server knows of the running task' })
