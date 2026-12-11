@@ -25,7 +25,7 @@ import HowItWorks from './HowItWorks'
 import Footer from './Footer'
 
 // What the walking Otto steps clear of, so he never stands over the words or the chat.
-const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.wardrobe', '.faces__row', '.play__cards',
+const AVOID = ['.site-chat', '.site-display', '.site-hero__ctas', '.site-promises', '.f-grid', '.site-lede', '.moodmap', '.wardrobe', '.faces__row', '.play__cards', '.play__said',
   '.site-hero__facts', '.how-flow', '.site-end']
 
 export type ServerState = 'checking' | 'online' | 'offline'
