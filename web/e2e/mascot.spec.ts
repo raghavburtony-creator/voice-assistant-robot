@@ -25,7 +25,7 @@ test('<otto-mascot> mounts, fires otto:ready and draws in its shadow root', asyn
 
 test('20 mount/unmount cycles leak no WebGL contexts and raise no errors', async ({ page }) => {
   // 40 WebGL mounts on software WebGL. Passing CI runs took 39 to 57 s against the old 60 s budget, so a busy runner
-  // tipped it over. The playground still reports every cycle as it goes, so a real hang shows as a stuck "cycle n of 20".
+  // tipped it over. A real hang still fails: the playground's counter stops at "cycle n of 20", and our own loop names its cycle.
   test.setTimeout(120_000)
   await ready(page)
   const webgl = await hasWebGL2(page)
@@ -38,22 +38,30 @@ test('20 mount/unmount cycles leak no WebGL contexts and raise no errors', async
   await expect.poll(() => liveContexts(page)).toBe(baseline)
 
   // Our own loop, checking the count after every cycle, not just at the end.
-  const counts = await page.evaluate(async () => {
-    const out: number[] = []
+  // Each mount has its own 15 s bound, so a hang names its cycle instead of only hitting the test timeout, and the
+  // time per cycle is kept, so a failure shows whether the runner was slow or each mount got slower.
+  const { counts, ms } = await page.evaluate(async () => {
+    const counts: number[] = []
+    const ms: number[] = []
     for (let i = 0; i < 20; i++) {
+      const start = performance.now()
       const el = document.createElement('otto-mascot')
       document.body.append(el)
-      await new Promise(r => el.addEventListener('otto:ready', r, { once: true }))
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`cycle ${i + 1} of 20: no otto:ready after 15 s; ms per cycle so far: ${ms}`)), 15_000)
+        el.addEventListener('otto:ready', () => { clearTimeout(timer); resolve() }, { once: true })
+      })
       await new Promise(r => setTimeout(r, 100))
       el.remove()
       await new Promise(r => setTimeout(r, 50))
       const w = window as unknown as { __gl: { ctx: WebGL2RenderingContext[] } }
-      out.push(w.__gl.ctx.filter(c => !c.isContextLost()).length)
+      counts.push(w.__gl.ctx.filter(c => !c.isContextLost()).length)
+      ms.push(Math.round(performance.now() - start))
     }
-    return out
+    return { counts, ms }
   })
   // Each count may include the one just removed while it is still being released, but must not climb.
-  expect(Math.max(...counts), `live contexts after each cycle: ${counts}`).toBeLessThanOrEqual(baseline + 1)
+  expect(Math.max(...counts), `live contexts after each cycle: ${counts}; ms per cycle: ${ms}`).toBeLessThanOrEqual(baseline + 1)
   await expect.poll(() => liveContexts(page)).toBe(baseline)
   if (webgl) expect(await createdContexts(page)).toBeGreaterThan(20) // the loop really did create contexts
 })
