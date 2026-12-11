@@ -120,10 +120,19 @@ export function useStageHost(stage: StageController, element: RefObject<HTMLElem
       stage.setObstacles(rects)
     }
     measure()
+    // The rects are viewport coordinates, so scrolling moves them: measure again (once a frame) as the page scrolls, or an
+    // obstacle that was off screen when it was first measured never counts as in his way.
+    let frame = 0
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure() }) }
     window.addEventListener('resize', measure)
+    window.addEventListener('scroll', onScroll, { passive: true })
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     elements.forEach(e => ro?.observe(e))
-    return () => { window.removeEventListener('resize', measure); ro?.disconnect() }
+    return () => {
+      window.removeEventListener('resize', measure); window.removeEventListener('scroll', onScroll)
+      if (frame) cancelAnimationFrame(frame)
+      ro?.disconnect()
+    }
   }, [stage, obstaclesKey, avoid])
 }
 

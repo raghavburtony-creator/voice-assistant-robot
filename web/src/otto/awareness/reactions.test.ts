@@ -194,3 +194,18 @@ describe('faces for real signals', () => {
     expect(r.decide({ type: 'express', topic: 'x', data: { expression: 'bored', faceMs: 'long' } }, AWAKE, 2 * SPACED).faceMs).toBe(1800)
   })
 })
+
+describe('touch reactions are not damped as repeats or by cooldowns', () => {
+  const touch = (topic: string, faceMs = 3000): OttoEvent => ({ type: 'express', importance: 'normal', topic, message: topic, data: { expression: 'dizzy', gesture: 'wobble', faceMs } })
+  it('a dizzy right after a few clicks still shows (the tap clicks set cooldowns and counted as repeats)', () => {
+    const r = make()
+    for (const t of [0, 200, 400, 600]) r.decide({ type: 'interact', importance: 'normal', topic: 'click' }, AWAKE, t)
+    expect(r.decide(touch('dizzy'), AWAKE, 1500)).toMatchObject({ size: 'gesture', face: 'dizzy', gesture: 'wobble' })
+  })
+  it('another express topic is still damped as before', () => {
+    const r = make()
+    r.decide({ type: 'express', importance: 'normal', topic: 'other', data: { expression: 'happy' } }, AWAKE, 0)
+    r.decide({ type: 'express', importance: 'normal', topic: 'other', data: { expression: 'happy' } }, AWAKE, 100)
+    expect(r.decide({ type: 'express', importance: 'normal', topic: 'other', data: { expression: 'happy' } }, AWAKE, 200).size).toBe('none')
+  })
+})

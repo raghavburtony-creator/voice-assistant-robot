@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Otto, createGestureChannel, createOttoEvents, createOttoGuide, createOttoStage, defineOttoConfig, publishContext,
-  DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD, type AssistantAction, type OttoEvent, type PanelControls, type ThemeName,
+  DESTINATIONS_CONTEXT_KEY, DESTINATIONS_CONTEXT_FIELD, type AssistantAction, type OttoEvent, type PanelControls, type Reaction, type ThemeName,
 } from '../otto'
 import { NO_PROPS, type PropSet } from '../otto/robot/robot'
 import { apiBase, ASSISTANT_NAME, SHORTCUT_KEY } from '../otto.config'
@@ -45,7 +45,7 @@ export default function Site() {
   const [worn, setWorn] = useState<PropSet>(NO_PROPS) // what the wardrobe has put on Otto
   const [play, setPlay] = useState(PLAY_START) // what he has felt, for the play chapter
   // His own judgement of every event, touches included (the existing onReaction hook); the play chapter reads the touch ones.
-  const onReaction = useCallback((event: OttoEvent) => setPlay(state => observe(state, event)), [])
+  const onReaction = useCallback((event: OttoEvent, reaction: Reaction) => setPlay(state => observe(state, event, reaction)), [])
 
   // Smooth scroll and reveals start once the preloader has gone, so nothing animates behind it.
   useEffect(() => { if (loaded && root.current) return startScroll(root.current) }, [loaded])
