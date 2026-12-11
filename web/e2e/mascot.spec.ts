@@ -85,9 +85,10 @@ test('20 mount/unmount cycles leak no WebGL contexts and raise no errors', async
   if (webgl) expect(await createdContexts(page)).toBeGreaterThan(20) // the loop really did create contexts
   if (webgl) {
     const after = await programs()
-    // Each of our 20 mounts built the faces program, and every program made was deleted again on unmount.
+    // Each of our 20 mounts built the faces program, and the programs were deleted again on unmount. The page's own
+    // persistent mascot may still hold its two programs (base and faces), so allow those; a per-cycle leak would leave 20+.
     expect(after.faces - playground.faces, 'faces programs built by our loop').toBeGreaterThanOrEqual(20)
-    expect(after.deleted, `programs created ${after.created}`).toBe(after.created)
+    expect(after.created - after.deleted, `programs created ${after.created}, deleted ${after.deleted}`).toBeLessThanOrEqual(2)
   }
 })
 
