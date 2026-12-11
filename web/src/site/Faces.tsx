@@ -56,6 +56,8 @@ export default function Faces() {
   const [face, setFace] = useState<RobotExpression>('happy')
   const [pose, setPose] = useState<RobotPose>('idle')
   const [touched, setTouched] = useState(false)
+  // Focus inside the mood map stops the auto-cycle for good (WCAG 2.2.2). Not `touched`: that also turns on announcements.
+  const [paused, setPaused] = useState(false)
   const [visible, setVisible] = useState(false)
   const [tab, setTab] = useState<Tab>('faces')
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
@@ -71,10 +73,10 @@ export default function Faces() {
   }, [])
 
   useEffect(() => {
-    if (!visible || touched || reducedMotion()) return
+    if (!visible || touched || paused || reducedMotion()) return
     const id = setInterval(() => setFace(f => ROBOT_EXPRESSIONS[(ROBOT_EXPRESSIONS.indexOf(f) + 1) % ROBOT_EXPRESSIONS.length]), 2400)
     return () => clearInterval(id)
-  }, [visible, touched])
+  }, [visible, touched, paused])
 
   const pickFace = (f: RobotExpression) => { setTouched(true); setFace(f); playSite('faceChange') }
   const pickPose = (p: RobotPose) => { setPose(p); playSite('tick') }
@@ -104,7 +106,7 @@ export default function Faces() {
       </div>
       <div className="faces__panel" role="tabpanel" id="faces-panel" aria-labelledby={`faces-tab-${tab}`} tabIndex={0}>
         {tab === 'faces' && <>
-          <MoodMap face={face} onPick={pickFace} />
+          <MoodMap face={face} onPick={pickFace} onInteract={() => setPaused(true)} />
           <div className="faces__row faces__row--faces" role="group" aria-label="Otto's status faces">
             <span className="faces__label">States, not feelings</span>
             {STATUS_FACES.map(f => (

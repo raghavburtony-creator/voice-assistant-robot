@@ -116,6 +116,38 @@ test('faces: mood map options, status chips, keyboard and caption', async ({ pag
   await expect(caption).toContainText('audio or video plays')
 })
 
+test('faces: focusing the mood map stops the auto-cycle and keys act from the focused option', async ({ page }) => {
+  await open(page)
+  const map = page.getByRole('listbox', { name: "Otto's faces by mood" })
+  // The site is hidden until the preloader leaves; a focus before that is dropped by the browser.
+  await expect(page.locator('.site-preloader')).toHaveCount(0, { timeout: 10_000 })
+  await map.scrollIntoViewIfNeeded()
+  // The scroll reveal fades the chapter in (autoAlpha, 0.9 s); focus given while it still runs is dropped by the browser.
+  await page.waitForTimeout(2000)
+  await expect(page.locator('#faces .site-chapter__visual')).toHaveCSS('opacity', '1')
+  // The cycle also visits status faces that are not on the map, so "selected" may be none; read it all in one step.
+  const state = () => page.evaluate(() => ({
+    selected: document.querySelector('[role="listbox"] [aria-selected="true"]')?.getAttribute('data-mood-face') ?? null,
+    focused: (document.activeElement as HTMLElement | null)?.dataset.moodFace ?? null,
+    tabbable: document.querySelector('[role="listbox"] [role="option"][tabindex="0"]')?.getAttribute('data-mood-face') ?? null,
+  }))
+  // Focus by keyboard, with no click: the visitor has not picked anything.
+  await page.evaluate(() => document.querySelector<HTMLElement>('[role="listbox"] [role="option"][tabindex="0"]')!.focus())
+  const at = await state()
+  expect(at.focused).not.toBeNull()
+  // Longer than two 2.4 s cycle steps: nothing may move on its own.
+  await page.waitForTimeout(5500)
+  expect(await state()).toEqual(at)
+  // Not announced: the live line stays empty until the visitor picks.
+  await expect(page.locator('.faces > p.moodmap__sr[aria-live="polite"]')).toHaveText('')
+  // An arrow acts from the focused option: it lands where a key from that face lands, not from a cycled face.
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await state()).selected).not.toBe(at.selected)
+  const after = await state()
+  expect(after.focused).toBe(after.selected)
+  expect(after.focused).not.toBe(at.focused)
+})
+
 test.describe('faces, reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('does not auto-change', async ({ page }) => {
