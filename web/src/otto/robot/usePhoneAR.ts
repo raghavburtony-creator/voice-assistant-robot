@@ -333,6 +333,8 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
  * Phone AR is an opt-in presentation path. The existing WebGL2 robot remains the source image and all robot state
  * remains in the existing kit; only the image is placed on a viewer-relative WebXR plane.
  */
+const LOST_HIT_NOTICE = 'No valid surface or target pose was detected. Aim again and retry.'
+
 export function usePhoneAR(): PhoneARControls {
   const [supported, setSupported] = useState<boolean | null>(null)
   const [phase, setPhaseState] = useState<PhoneARPhase>('idle')
@@ -436,6 +438,9 @@ export function usePhoneAR(): PhoneARControls {
     if (hasPlacementHitRef.current === next) return
     hasPlacementHitRef.current = next
     setHasPlacementHit(next)
+    // The lost-hit notice says "aim again": once a hit is back it would contradict "Target found", so it goes.
+    // This runs only on a miss-to-hit change, never per frame, so it adds no announcements while the phone moves.
+    if (next) setPlacementNotice(current => current === LOST_HIT_NOTICE ? null : current)
   }, [])
 
   const clearPlacement = useCallback(() => {
@@ -840,7 +845,7 @@ export function usePhoneAR(): PhoneARControls {
               setPlacementHit(false)
               if (placeRequestedRef.current) {
                 placeRequestedRef.current = false
-                setPlacementNotice('No valid surface or target pose was detected. Aim again and retry.')
+                setPlacementNotice(LOST_HIT_NOTICE)
               }
             }
           } else if (placedRef.current && localSpace) {

@@ -605,6 +605,9 @@ test('phone AR tells the visitor in the overlay when a placement loses its hit, 
   await page.evaluate(() => { (window as unknown as { __hitAvailable: { on: boolean } }).__hitAvailable.on = true })
   const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
   await expect(place).toBeEnabled()
+  // Once the hit is back, the "aim again" notice is gone before the visitor presses anything (it would contradict "Target found").
+  await expect(page.locator('.otto-ar-overlay__reticle')).toHaveAttribute('data-hit', 'true')
+  await expect(overlay.getByRole('status')).not.toContainText('No valid surface')
   await place.click()
   await expect(overlay.getByRole('status')).not.toContainText('No valid surface')
   await expect(overlay.getByRole('status')).toHaveCount(1)
