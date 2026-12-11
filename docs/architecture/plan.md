@@ -16,7 +16,7 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
 E3 Multimodal ──► E5 Environmental intelligence (D-30)
-E6 Spatial / AR (independent; Android phone WebXR target named in #12): AR-01 to AR-03 code merged; AR-04 to AR-06 open
+E6 Spatial / AR (independent; Android phone WebXR target named in #12): AR-01 to AR-05 code merged; AR-06 open
 Memory and durable work: 0.6 personal memory (D-34) ──► 0.9 durable tasks, approvals and delivery
                          0.7 extensions and MCP (independent)
 ```
@@ -76,15 +76,15 @@ D-30 answers Q-10. Environmental observations may propose only a bounded `attent
 
 Issue [#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12) names the target: Android phones whose browser reports WebXR `immersive-ar` support (ARCore), with iPhone/iOS deferred to the normal 2D experience. Per D-28, the work is a separate presentation adapter (`web/src/otto/robot/usePhoneAR.ts`) that samples the existing WebGL canvas and reuses `robot.ts` and `gestures.ts`; D-12 stays current and there is no second robot state machine. Behaviour is in the README's ["Android phone AR (first slice)"](../../README.md#android-phone-ar-first-slice) section and [frontend.md](frontend.md#robot-and-presentation).
 
-No real-device validation has been recorded yet. The code for AR-01 to AR-03 has merged, but their issues stay open until the physical Android device/browser checks are done.
+No real-device validation has been recorded yet. The code for AR-01 to AR-05 has merged (PRs #216, #222, #225, #233, #234), but their issues stay open until the physical Android device/browser checks are done.
 
 | Slice | Outcome | Status |
 |---|---|---|
 | **AR-01** ([#214](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/214)) | Otto floating in front of the visitor in an immersive-AR session, with the 2D fallback | code merged in [PR #216](https://github.com/raghavburtony-creator/voice-assistant-robot/pull/216); issue open for the real-device smoke test |
 | **AR-02** ([#217](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/217)) | Hit-test placement, room anchors (best-effort) and visitor-selected target attachment | code merged in [PR #222](https://github.com/raghavburtony-creator/voice-assistant-robot/pull/222); issue open for real-device checks, after AR-01's |
 | **AR-03** ([#218](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/218)) | Touch controls, and hand interaction only where the session grants `hand-tracking` | code merged in [PR #225](https://github.com/raghavburtony-creator/voice-assistant-robot/pull/225); issue open for real-device checks |
-| **AR-04** ([#219](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/219)) | Capability-gated depth occlusion | open |
-| **AR-05** ([#220](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/220)) | Best-effort persistence of visitor-placed anchors | open |
+| **AR-04** ([#219](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/219)) | Capability-gated depth occlusion | code merged in [PR #233](https://github.com/raghavburtony-creator/voice-assistant-robot/pull/233); issue open for the real-device check and hardware performance |
+| **AR-05** ([#220](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/220)) | Best-effort persistence of visitor-placed anchors | code merged in [PR #234](https://github.com/raghavburtony-creator/voice-assistant-robot/pull/234); issue open for the real-device check |
 | **AR-06** ([#221](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/221)) | Compatibility, performance and fallbacks validated on real devices | open |
 
 ## Memory and durable work
