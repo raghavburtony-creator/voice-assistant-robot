@@ -1,4 +1,5 @@
 import { test, expect } from './helpers'
+import { installAndroidUserAgent, installFakeXRBasics } from './fakeXR'
 
 test('the lab loads with no console errors', async ({ page }) => {
   await page.goto('/lab.html')
@@ -211,12 +212,9 @@ test('the microphone check reports which processing the browser applied and the 
 
 
 test('an XR session ending during WebGL setup prevents later setup and releases the session', async ({ page }) => {
+  await installAndroidUserAgent(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, '__xrSetup', { value: { ended: 0, referenceSpaceRequested: 0 }, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     let endListener: ((event: Event) => void) | undefined
     const session = {
       addEventListener: (_type: string, listener: (event: Event) => void) => { endListener = listener },
@@ -263,12 +261,9 @@ test('an XR session ending during WebGL setup prevents later setup and releases 
 })
 
 test('pagehide exits phone AR even when the session request resolves late', async ({ page }) => {
+  await installAndroidUserAgent(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, '__xrEnded', { value: 0, writable: true, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
       value: {
@@ -314,15 +309,12 @@ test('phone AR keeps the 2D Otto experience when WebXR immersive AR is unavailab
 })
 
 test('Android WebXR permission denial reports an error and leaves the voice panel usable', async ({ page }) => {
+  await installAndroidUserAgent(page)
   await page.addInitScript(() => {
     const calls: string[] = []
     const options: unknown[] = []
     Object.defineProperty(window, '__xrRequests', { value: calls, configurable: true })
     Object.defineProperty(window, '__xrOptions', { value: options, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
       value: {
@@ -351,29 +343,12 @@ test('Android WebXR permission denial reports an error and leaves the voice pane
 
 
 test('a supported Android WebXR session presents the existing Otto canvas and exits on touch', async ({ page }) => {
+  await installFakeXRBasics(page, { observeDraws: true })
   await page.addInitScript(() => {
     const stats = { arDraws: 0, ended: 0, requests: 0, mode: '', requiredFeatures: [] as string[] }
     Object.defineProperty(window, '__arStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
+    Object.defineProperty(window, '__onARDraw', { value: () => { stats.arDraws += 1 }, configurable: true })
 
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-        const draw = (context as WebGL2RenderingContext).drawArrays.bind(context)
-        Object.defineProperty(context, 'drawArrays', {
-          value: (mode: number, first: number, count: number) => {
-            stats.arDraws += 1
-            draw(mode, first, count)
-          },
-        })
-      }
-      return context
-    }
 
     const matrix = new Float32Array([
       1, 0, 0, 0,
@@ -381,12 +356,6 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
       0, 0, 1, 0,
       0, 0, 0, 1,
     ])
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
 
     const listeners = new Set<(event: Event) => void>()
     let nextFrame = 0
@@ -447,13 +416,10 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
 
 
 test('phone AR places Otto on a visitor-confirmed hit-test pose, supports repositioning and returns to floating', async ({ page }) => {
+  await installFakeXRBasics(page)
   await page.addInitScript(() => {
     const stats = { requests: 0, requiredFeatures: [] as string[], optionalFeatures: [] as string[], hitTestRequests: 0, anchors: 0, anchorDeletes: 0, sourceCancels: 0, ended: 0 }
     Object.defineProperty(window, '__placementStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
     const matrix = new Float32Array([
       1, 0, 0, 0,
       0, 1, 0, 0,
@@ -518,20 +484,6 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
         },
       }
     }
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-      }
-      return context
-    }
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
       value: {
@@ -555,6 +507,8 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   const reticle = page.locator('.otto-ar-overlay__reticle')
   await expect(reticle).toBeVisible()
   await expect(reticle).toHaveAttribute('data-hit', 'true')
+  // An ordinary phone session grants no hand tracking: touch is the whole interface and says so.
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Use the buttons to place Otto.')
   const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
   await expect(place).toBeEnabled()
   await place.click()
@@ -586,7 +540,7 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
   expect(stats).toMatchObject({
     requests: 2,
     requiredFeatures: ['dom-overlay'],
-    optionalFeatures: ['local', 'hit-test', 'anchors'],
+    optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking'],
     hitTestRequests: 2,
     anchors: 3,
     anchorDeletes: 3,
@@ -596,19 +550,10 @@ test('phone AR places Otto on a visitor-confirmed hit-test pose, supports reposi
 
 
 test('phone AR falls back to viewer-relative floating when hit testing is unavailable', async ({ page }) => {
+  await installFakeXRBasics(page)
   await page.addInitScript(() => {
     const stats = { optionalFeatures: [] as string[], ended: 0 }
     Object.defineProperty(window, '__placementFallbackStats', { value: stats, configurable: true })
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true,
-      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/132.0.0.0 Mobile Safari/537.36',
-    })
-    class MockXRWebGLLayer {
-      framebuffer = null
-      constructor(_session: unknown, _context: unknown, _options: unknown) {}
-      getViewport() { return { x: 0, y: 0, width: 300, height: 150 } }
-    }
-    Object.defineProperty(window, 'XRWebGLLayer', { value: MockXRWebGLLayer, configurable: true })
     const listeners = new Set<(event: Event) => void>()
     const session = {
       addEventListener: (_type: string, listener: (event: Event) => void) => listeners.add(listener),
@@ -621,14 +566,6 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
         stats.ended += 1
         for (const listener of listeners) listener(new Event('end'))
       },
-    }
-    const originalGetContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      const context = originalGetContext.call(this, type, ...args)
-      if (this.classList.contains('otto-ar-render-surface') && type === 'webgl2' && context) {
-        Object.defineProperty(context, 'makeXRCompatible', { value: async () => {}, configurable: true })
-      }
-      return context
     }
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
@@ -651,6 +588,518 @@ test('phone AR falls back to viewer-relative floating when hit testing is unavai
   await expect(page.locator('.otto-ar-overlay__placement')).toHaveCount(0)
   expect(await page.evaluate(() => (window as Window & { __placementFallbackStats: {
     optionalFeatures: string[]
-  } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors'])
+  } }).__placementFallbackStats.optionalFeatures)).toEqual(['local', 'hit-test', 'anchors', 'hand-tracking'])
   await page.locator('.otto-ar-overlay__exit').click()
+})
+
+
+test('phone AR accepts a hand pinch only when hand tracking is granted, and touch keeps working', async ({ page }) => {
+  await installFakeXRBasics(page)
+  await page.addInitScript(() => {
+    const stats = { ended: 0, listenersLeft: 0 }
+    Object.defineProperty(window, '__handStats', { value: stats, configurable: true })
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    const hit = { getPose: () => ({ transform: { matrix } }) }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => [hit],
+      getPose: () => ({ transform: { matrix } }),
+    }
+    const listeners = new Map<string, Set<(event: Event) => void>>()
+    const inputSources: { hand?: object }[] = []
+    const emit = (type: string, extra: object = {}) => {
+      for (const listener of listeners.get(type) ?? []) listener(Object.assign(new Event(type), extra))
+    }
+    Object.defineProperty(window, '__emitXR', { value: emit, configurable: true })
+    Object.defineProperty(window, '__setHandSources', {
+      value: (present: boolean) => { inputSources.length = 0; if (present) inputSources.push({ hand: {} }); emit('inputsourceschange') },
+      configurable: true,
+    })
+    let frameId = 0
+    const timers = new Map<number, number>()
+    const session = {
+      enabledFeatures: new Set(['local', 'hit-test', 'hand-tracking']),
+      inputSources,
+      addEventListener: (type: string, listener: (event: Event) => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(listener)
+      },
+      removeEventListener: (type: string, listener: (event: Event) => void) => { listeners.get(type)?.delete(listener) },
+      updateRenderState: () => {},
+      requestReferenceSpace: async () => ({}),
+      requestHitTestSource: async () => ({ cancel: () => {} }),
+      requestAnimationFrame: (callback: (time: number, frame: typeof frame) => void) => {
+        const id = ++frameId
+        timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 40))
+        return id
+      },
+      cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+      end: async () => {
+        stats.ended += 1
+        emit('end')
+        stats.listenersLeft = [...listeners.values()].reduce((n, set) => n + set.size, 0)
+      },
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: { isSessionSupported: async (mode: string) => mode === 'immersive-ar', requestSession: async () => session },
+    })
+  })
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  const group = page.getByRole('group', { name: 'Choose where Otto should appear' })
+  const place = group.getByRole('button', { name: 'Place Otto here' })
+  await expect(place).toBeEnabled()
+
+  // Requested but not present: still touch-only, and a hand-less select (a phone tap) must not place Otto.
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Use the buttons to place Otto.')
+  await page.evaluate(() => (window as unknown as { __emitXR: (t: string, e?: object) => void }).__emitXR('select', { inputSource: {} }))
+  await expect(group).toBeVisible()
+
+  // A hand input source appears: the pinch is offered as a shortcut and confirms the same placement.
+  await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(true))
+  await expect(page.locator('.otto-ar-overlay__input')).toContainText('Hand tracking is on: pinch confirms a placement.')
+  await page.evaluate(() => (window as unknown as { __emitXR: (t: string, e?: object) => void }).__emitXR('select', { inputSource: { hand: {} } }))
+  const placed = page.getByRole('group', { name: 'Otto placement controls' })
+  await expect(placed).toBeVisible()
+  await expect(placed).toBeFocused()
+  await expect(placed).toContainText('Otto stays at the selected pose')
+  // The live region is one persistent element, so the placed announcement is a text change, not a new node.
+  await expect(placed.getByRole('status')).toHaveCount(1)
+
+  // The hand drops out mid-session: touch still repositions and exits, and Exit releases every listener.
+  await page.evaluate(() => (window as unknown as { __setHandSources: (p: boolean) => void }).__setHandSources(false))
+  await expect(page.locator('.otto-ar-overlay__input')).toHaveCount(0)
+  await placed.getByRole('button', { name: 'Reposition Otto' }).click()
+  await expect(group).toBeFocused()
+  await group.getByRole('button', { name: 'Return to floating' }).click()
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeFocused()
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __handStats: { ended: number; listenersLeft: number } }).__handStats))
+    .toEqual({ ended: 1, listenersLeft: 0 })
+})
+
+
+test('phone AR hides a placed Otto behind nearer real surfaces only while usable depth arrives, and stops reading depth on exit (#219)', async ({ page }) => {
+  // Three sessions and three half-second depth gaps: give busy CI runners room.
+  test.setTimeout(60_000)
+  await installFakeXRBasics(page, { depthSensing: true, observeDepthMode: true })
+  await page.addInitScript(() => {
+    type Depth = 'valid' | 'none' | 'malformed' | 'throws'
+    const stats = {
+      requests: 0, optionalFeatures: [] as string[], depthSensing: null as unknown,
+      depthReads: 0, depth: 'valid' as Depth, ended: 0, listenersLeft: 0,
+    }
+    Object.defineProperty(window, '__depthStats', { value: stats, configurable: true })
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    // A 4x2 luminance-alpha buffer: a real surface 1 m away on the left half, 3 m away on the right.
+    const depthBuffer = () => new Uint8Array([
+      0xe8, 0x03, 0xe8, 0x03, 0xb8, 0x0b, 0xb8, 0x0b,
+      0xe8, 0x03, 0xe8, 0x03, 0xb8, 0x0b, 0xb8, 0x0b,
+    ]).buffer
+    const hit = { getPose: () => ({ transform: { matrix } }) }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => [hit],
+      getPose: () => ({ transform: { matrix } }),
+      getDepthInformation: () => {
+        stats.depthReads += 1
+        if (stats.depth === 'throws') throw new DOMException('Depth is not ready', 'InvalidStateError')
+        if (stats.depth === 'none') return null
+        return {
+          width: 4,
+          height: 2,
+          data: stats.depth === 'malformed' ? new ArrayBuffer(3) : depthBuffer(),
+          rawValueToMeters: 0.001,
+          normDepthBufferFromNormView: { matrix: identity },
+        }
+      },
+    }
+    const createSession = () => {
+      const listeners = new Map<string, Set<(event: Event) => void>>()
+      let frameId = 0
+      const timers = new Map<number, number>()
+      return {
+        enabledFeatures: new Set(['local', 'hit-test', 'depth-sensing']),
+        depthUsage: 'cpu-optimized',
+        depthDataFormat: 'luminance-alpha',
+        inputSources: [],
+        addEventListener: (type: string, listener: (event: Event) => void) => {
+          if (!listeners.has(type)) listeners.set(type, new Set())
+          listeners.get(type)!.add(listener)
+        },
+        removeEventListener: (type: string, listener: (event: Event) => void) => { listeners.get(type)?.delete(listener) },
+        updateRenderState: () => {},
+        requestReferenceSpace: async () => ({}),
+        requestHitTestSource: async () => ({ cancel: () => {} }),
+        requestAnimationFrame: (callback: (time: number, next: typeof frame) => void) => {
+          const id = ++frameId
+          timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 20))
+          return id
+        },
+        cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+        end: async () => {
+          stats.ended += 1
+          for (const listener of listeners.get('end') ?? []) listener(new Event('end'))
+          stats.listenersLeft = [...listeners.values()].reduce((n, set) => n + set.size, 0)
+        },
+      }
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async (_mode: string, init: { optionalFeatures?: string[]; depthSensing?: unknown }) => {
+          stats.requests += 1
+          stats.optionalFeatures = init.optionalFeatures ?? []
+          stats.depthSensing = init.depthSensing ?? null
+          return createSession()
+        },
+      },
+    })
+  })
+  type DepthStats = {
+    requests: number; optionalFeatures: string[]; depthSensing: unknown
+    depthReads: number; depth: string; ended: number; listenersLeft: number
+  }
+  const stats = () => page.evaluate(() => (window as unknown as { __depthStats: DepthStats }).__depthStats)
+  // The shader's occlusion switch, as last set on a draw: 0 off, 1 luminance-alpha occlusion.
+  const depthMode = () => page.evaluate(() => (window as Window & { __arDepthMode?: number }).__arDepthMode)
+  const setDepth = (mode: string) => page.evaluate(value => {
+    (window as unknown as { __depthStats: DepthStats }).__depthStats.depth = value
+  }, mode)
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  const depthLine = page.locator('.otto-ar-overlay__depth')
+
+  // Floating mode never asks for depth: a viewer-relative Otto is never hidden behind the room.
+  await panel.getByRole('button', { name: 'View Otto in AR' }).click()
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+  expect((await stats()).optionalFeatures).not.toContain('depth-sensing')
+  await expect.poll(depthMode).toBe(0)
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  // A placement mode asks for optional CPU depth because the browser exposes it.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  expect(await stats()).toMatchObject({
+    optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking', 'depth-sensing'],
+    depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
+  })
+  // Depth is read while aiming but says nothing until Otto is placed.
+  await expect.poll(async () => (await stats()).depthReads).toBeGreaterThan(0)
+  await expect(depthLine).toHaveCount(0)
+  await expect.poll(depthMode).toBe(0)
+  const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(depthLine).toHaveText('Depth is on: real objects in front of Otto can hide him.')
+  await expect(depthLine).toHaveAttribute('data-depth', 'active')
+  await expect.poll(depthMode).toBe(1)
+
+  // Depth stops arriving, arrives malformed, or the browser throws: after a short grace Otto is drawn in front again.
+  for (const gap of ['none', 'malformed', 'throws']) {
+    await setDepth(gap)
+    await expect(depthLine).toHaveAttribute('data-depth', 'paused')
+    await expect(depthLine).toHaveText('Depth is not ready, so Otto is drawn in front of everything.')
+    await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+    await expect.poll(depthMode).toBe(0)
+    await setDepth('valid')
+    await expect(depthLine).toHaveAttribute('data-depth', 'active')
+    await expect.poll(depthMode).toBe(1)
+  }
+
+  // Returning to floating turns occlusion off and stops reading depth.
+  await page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Return to floating' }).click()
+  await expect(depthLine).toHaveCount(0)
+  await expect.poll(depthMode).toBe(0)
+  const floatingReads = (await stats()).depthReads
+  await page.waitForTimeout(300)
+  expect((await stats()).depthReads).toBe(floatingReads)
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+
+  // Page hide ends a session that is reading depth; no frame, and so no depth read, runs after it.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(depthLine).toHaveAttribute('data-depth', 'active')
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+  const afterHide = await stats()
+  await page.waitForTimeout(300)
+  expect(await stats()).toMatchObject({ depthReads: afterHide.depthReads, listenersLeft: 0 })
+  expect(afterHide.ended).toBeGreaterThanOrEqual(3)
+})
+
+/**
+ * A fake runtime for saved placement (#220). The runtime's persistent-anchor map lives in sessionStorage, so it outlives a
+ * reload the way a device's map would. `fake-xr:persist` picks the runtime: 'supported' (the default), 'unsupported'
+ * (anchors for one session only, as on Chrome for Android today) or 'deny' (restoring is refused).
+ */
+async function installPersistentAnchorXR(page: import('@playwright/test').Page) {
+  await installFakeXRBasics(page)
+  await page.addInitScript(() => {
+    const MAP = 'fake-xr:persistent-anchors'
+    const runtime = () => sessionStorage.getItem('fake-xr:persist') ?? 'supported'
+    const readMap = (): string[] => JSON.parse(sessionStorage.getItem(MAP) ?? '[]')
+    const writeMap = (handles: string[]) => sessionStorage.setItem(MAP, JSON.stringify(handles))
+    const stats = { handles: 0, restores: 0, deletes: [] as string[], hitTestRequests: 0 }
+    Object.defineProperty(window, '__persistStats', { value: stats, configurable: true })
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    let next = 0
+    const makeAnchor = (persistent: boolean) => {
+      const anchor: Record<string, unknown> = { anchorSpace: {}, delete: () => {} }
+      if (persistent) {
+        anchor.requestPersistentHandle = async () => {
+          stats.handles += 1
+          next += 1
+          const handle = `0b7e4a2c-5d1f-4c3a-9e8b-${String(next).padStart(12, '0')}`
+          writeMap([...readMap(), handle])
+          return handle
+        }
+      }
+      return anchor
+    }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => [{
+        getPose: () => ({ transform: { matrix } }),
+        createAnchor: async () => makeAnchor(runtime() !== 'unsupported'),
+      }],
+      getPose: () => ({ transform: { matrix } }),
+    }
+    const createSession = () => {
+      const listeners = new Map<string, Set<(event: Event) => void>>()
+      const timers = new Map<number, number>()
+      let frameId = 0
+      const session: Record<string, unknown> = {
+        inputSources: [],
+        addEventListener: (type: string, listener: (event: Event) => void) => {
+          if (!listeners.has(type)) listeners.set(type, new Set())
+          listeners.get(type)!.add(listener)
+        },
+        removeEventListener: (type: string, listener: (event: Event) => void) => { listeners.get(type)?.delete(listener) },
+        updateRenderState: () => {},
+        requestReferenceSpace: async () => ({}),
+        requestHitTestSource: async () => {
+          stats.hitTestRequests += 1
+          return { cancel: () => {} }
+        },
+        requestAnimationFrame: (callback: (time: number, next: typeof frame) => void) => {
+          const id = ++frameId
+          timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 30))
+          return id
+        },
+        cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+        end: async () => { for (const listener of listeners.get('end') ?? []) listener(new Event('end')) },
+      }
+      if (runtime() !== 'unsupported') {
+        Object.defineProperty(session, 'persistentAnchors', { get: () => Object.freeze(readMap()) })
+        session.restorePersistentAnchor = async (handle: string) => {
+          stats.restores += 1
+          if (runtime() === 'deny') throw new DOMException('Not allowed', 'NotAllowedError')
+          if (!readMap().includes(handle)) throw new DOMException('Unknown handle', 'InvalidStateError')
+          return makeAnchor(true)
+        }
+        session.deletePersistentAnchor = async (handle: string) => {
+          stats.deletes.push(handle)
+          if (!readMap().includes(handle)) throw new DOMException('Unknown handle', 'InvalidStateError')
+          writeMap(readMap().filter(item => item !== handle))
+        }
+      }
+      return session
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async () => createSession(),
+      },
+    })
+  })
+}
+
+type PersistStats = { handles: number; restores: number; deletes: string[]; hitTestRequests: number }
+const persistStats = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => (window as unknown as { __persistStats: PersistStats }).__persistStats)
+const savedSpot = (page: import('@playwright/test').Page) => page.evaluate(() => localStorage.getItem('otto-kit:ar-placement'))
+const runtimeHandles = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem('fake-xr:persistent-anchors') ?? '[]') as string[])
+
+async function openARPanel(page: import('@playwright/test').Page) {
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  return page.getByRole('region', { name: 'Voice guide' })
+}
+
+test('phone AR remembers a placed spot only when asked, restores it after a reload, and forgets it on request (#220)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await installPersistentAnchorXR(page)
+  await page.goto('/lab.html')
+  let panel = await openARPanel(page)
+  const overlay = page.locator('.otto-ar-overlay__placement')
+  const actions = page.locator('.otto-ar-overlay__actions')
+  const reticle = page.locator('.otto-ar-overlay__reticle')
+
+  // Placing alone saves nothing: the anchor lives for this session until the visitor presses Remember.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(actions.getByRole('button', { name: 'Place Otto here' })).toBeEnabled()
+  await actions.getByRole('button', { name: 'Place Otto here' }).click()
+  await expect(overlay).toContainText('Otto is anchored to the surface you selected.')
+  expect(await savedSpot(page)).toBeNull()
+  expect((await persistStats(page)).handles).toBe(0)
+
+  await actions.getByRole('button', { name: 'Remember this spot' }).click()
+  await expect(overlay).toContainText('Spot saved.')
+  await expect(actions.getByRole('button', { name: 'Forget this spot' })).toBeFocused()
+  const handles = await runtimeHandles(page)
+  expect(handles).toHaveLength(1)
+  // Only the runtime's opaque handle, the mode and the time are kept: no pose, frame, depth, mesh or label.
+  const stored = JSON.parse((await savedSpot(page))!)
+  expect(Object.keys(stored).sort()).toEqual(['handle', 'mode', 'savedAt', 'v'])
+  expect(stored).toMatchObject({ v: 1, handle: handles[0], mode: 'surface' })
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toBeVisible()
+
+  // A new page load: the same mode brings Otto straight back, with no aiming and no new handle.
+  await page.reload()
+  panel = await openARPanel(page)
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(overlay).toContainText('Otto is back at the spot you saved.')
+  await expect(reticle).toHaveCount(0)
+  expect(await persistStats(page)).toMatchObject({ restores: 1, handles: 0 })
+
+  // Forget in the session: the runtime deletes the handle, this device keeps nothing, Otto stays for this session.
+  await actions.getByRole('button', { name: 'Forget this spot' }).click()
+  await expect(overlay).toContainText('The saved spot is forgotten. Otto stays here for this AR session only.')
+  await expect.poll(() => runtimeHandles(page)).toEqual([])
+  expect(await savedSpot(page)).toBeNull()
+  expect((await persistStats(page)).deletes).toEqual(handles)
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
+
+  // With nothing saved, the next placement aims as usual.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(reticle).toBeVisible()
+  expect((await persistStats(page)).restores).toBe(1)
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  // Forget outside a session: the device marks the handle, and the next session deletes it before anything else.
+  await page.evaluate(() => sessionStorage.setItem('fake-xr:persistent-anchors', JSON.stringify(['0b7e4a2c-5d1f-4c3a-9e8b-00000000beef'])))
+  await page.evaluate(() => localStorage.setItem('otto-kit:ar-placement',
+    JSON.stringify({ v: 1, handle: '0b7e4a2c-5d1f-4c3a-9e8b-00000000beef', mode: 'surface', savedAt: Date.now() })))
+  await page.reload()
+  panel = await openARPanel(page)
+  await panel.getByRole('button', { name: 'Forget the saved AR spot' }).click()
+  await expect(panel.getByRole('status').filter({ hasText: 'The saved AR spot is forgotten.' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
+  expect(JSON.parse((await savedSpot(page))!)).toMatchObject({ forget: true })
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(reticle).toBeVisible()
+  await expect.poll(() => runtimeHandles(page)).toEqual([])
+  expect(await savedSpot(page)).toBeNull()
+  expect((await persistStats(page)).restores).toBe(0)
+})
+
+test('phone AR opens floating and says why when a saved spot cannot come back, and offers no save without persistent anchors (#220)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await installPersistentAnchorXR(page)
+  const handle = '0b7e4a2c-5d1f-4c3a-9e8b-000000000123'
+  const seed = async (runtime: string, listed: string[], record: string | null) => {
+    await page.evaluate(({ runtime, listed, record }) => {
+      sessionStorage.setItem('fake-xr:persist', runtime)
+      sessionStorage.setItem('fake-xr:persistent-anchors', JSON.stringify(listed))
+      if (record === null) localStorage.removeItem('otto-kit:ar-placement')
+      else localStorage.setItem('otto-kit:ar-placement', record)
+    }, { runtime, listed, record })
+    await page.reload()
+    return openARPanel(page)
+  }
+  const record = JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: Date.now() })
+  const overlay = page.locator('.otto-ar-overlay__placement')
+  const actions = page.locator('.otto-ar-overlay__actions')
+  await page.goto('/lab.html')
+
+  // Chrome for Android today: anchors for one session only, so Remember is never offered.
+  let panel = await seed('unsupported', [], null)
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await actions.getByRole('button', { name: 'Place Otto here' }).click()
+  await expect(overlay).toContainText('Otto is anchored to the surface you selected.')
+  await expect(actions.getByRole('button', { name: 'Remember this spot' })).toHaveCount(0)
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  // Each failure opens floating, explains it, and clears the saved spot.
+  const cases: [string, string[], string][] = [
+    ['unsupported', [], 'This browser can no longer restore saved spots, so Otto opened in floating mode.'],
+    ['supported', [], 'The browser no longer has the spot you saved, so Otto opened in floating mode.'],
+    ['deny', [handle], 'The browser did not allow Otto to restore the spot you saved, so Otto opened in floating mode.'],
+  ]
+  for (const [runtime, listed, notice] of cases) {
+    panel = await seed(runtime, listed, record)
+    await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+    await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+    await expect(panel).toContainText(notice)
+    await expect(overlay).toHaveCount(0)
+    const left = await savedSpot(page)
+    if (runtime === 'unsupported') {
+      // This runtime can't delete the handle, so it is kept only as a mark for one that can, and never restored.
+      expect(JSON.parse(left!)).toMatchObject({ handle, forget: true })
+    } else {
+      expect(left, runtime).toBeNull()
+      expect(await runtimeHandles(page), runtime).toEqual([])
+    }
+    await page.locator('.otto-ar-overlay__exit').click()
+  }
+
+  // A malformed record is dropped; an expired one is deleted from the runtime too. Neither is restored.
+  const expired = JSON.stringify({ v: 1, handle, mode: 'surface', savedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 })
+  for (const [bad, handlesLeft] of [['{"v":1,"handle":"kitchen","mode":"surface","savedAt":1}', [handle]], [expired, []]] as const) {
+    panel = await seed('supported', [handle], bad)
+    await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Forget the saved AR spot' })).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+    await expect(page.locator('.otto-ar-overlay__reticle')).toBeVisible()
+    await expect.poll(() => runtimeHandles(page)).toEqual(handlesLeft)
+    expect(await savedSpot(page)).toBeNull()
+    expect((await persistStats(page)).restores).toBe(0)
+    await page.locator('.otto-ar-overlay__exit').click()
+  }
+
+  // A spot saved for surfaces is not used by target attachment.
+  panel = await seed('supported', [handle], record)
+  await panel.getByRole('button', { name: 'Attach Otto to a chosen target' }).click()
+  await expect(page.locator('.otto-ar-overlay__reticle')).toBeVisible()
+  expect((await persistStats(page)).restores).toBe(0)
+  expect(await savedSpot(page)).toBe(record)
+})
+
+test('the page reports a turn back to the server: playback start and finish, and an action it refused (D-38)', async ({ page }) => {
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  await panel.getByRole('button', { name: 'Start talking' }).click()
+  await panel.getByRole('button', { name: 'Use text only' }).click()
+  const input = panel.getByRole('textbox', { name: 'Type a question instead' })
+  await expect(input).toBeEnabled()
+  await input.fill('What can you do?')
+  await panel.getByRole('button', { name: 'Send' }).click()
+
+  const log = page.getByRole('region', { name: 'Simulated server' })
+  await expect(log).toContainText('telemetry playback_started')
+  await expect(log).toContainText('turn_complete', { timeout: 15_000 })
+  await expect(log).toContainText('telemetry playback_finished') // after the last chunk has played, not when it arrived
+
+  await page.getByRole('button', { name: 'Voice: start a task the page never offered' }).click()
+  await expect(log).toContainText('telemetry action_rejected')
 })

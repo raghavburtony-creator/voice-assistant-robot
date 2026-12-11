@@ -16,6 +16,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp -n .env
 | File | Owns |
 |---|---|
 | `main.py` | The FastAPI app, CORS middleware, `/api/v1/health`, mounting the voice router |
+| `telemetry.py` | Correlated telemetry (D-38): the allow-listed `event()`, turns and their spans, `otto.*` metrics, JSON logs, OTLP export of Otto's spans only. A leaf: no voice imports |
 | `config.py` | `settings`: the key (a `SecretStr`), `CORS_ORIGINS` (no wildcard, D-09), `max_session_seconds` / `max_sessions` (D-04), extensions, continuity, owner cookie (`OWNER_COOKIE_SECRET`, D-34) |
 | `voice/route.py` | The `/api/v1/voice/live` WebSocket. Its **docstring is the wire protocol** (both directions). Origin check, the busy check, the start timeout, `_active`, `_scrub` |
 | `voice/bridge.py` | The one entry point (D-22): the process-wide stores and hooks, `connect_adk` (the ADK `Runner.run_live` session, pinned compression/resumption config and agent) and `Bridge`: all per-session state, the `browser_to_model` dispatch, the model, outbox and output pumps, `avatar`, `_deliver`, `_start_task` (only the bridge reaches worker kinds), `close()`, and thin methods that delegate to `voice/session/` with the stores it owns |
@@ -69,6 +70,7 @@ When you change this flow, keep every rule in "Session caps" and "Async in the s
 | `test_tasks.py`, `test_task_start.py`, `test_task_cancel.py` | Task engine lifecycle, bounds, cancellation; starting a task by voice, its worker, its card, and the voice loop turning meanwhile; the visitor's `cancel_task` |
 | `test_privacy.py`, `test_memory_*.py`, `test_continuity*.py` | Storage, redaction, consent, forgetting, continuity |
 | `test_extensions.py`, `test_research.py`, `test_perception.py`, `test_environmental.py`, `test_avatar.py` | The capability layers |
+| `test_telemetry.py` | The telemetry allow-list, session and turn correlation across tasks, tool events, spans and metrics, browser reports and their budget |
 | `test_docs.py` | Decision numbering and index, labels and milestones vs CONTRIBUTING.md, the issue templates |
 
 Tests that run the route replace `route.connect_adk` with a fake (`monkeypatch.setattr(route, "connect_adk", ...)` in `test_voice.py`), so no test touches the network. `conftest.py` keeps the continuity store in a temp directory, outside the repo.

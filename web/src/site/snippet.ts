@@ -13,6 +13,13 @@ export function cleanHotkey(raw: string): string | null {
   return /^[A-Z0-9]$/.test(v) ? v : null
 }
 
+/** The install steps' fixed text, kept here so the page copies exactly what the tests check. */
+export const KIT_PATHS = ['web/src/otto/', 'web/src/otto.config.ts', 'web/public/otto/'] as const
+export const BUILD_CMD = 'cd web && npm run build:lib'
+export function setupLine(kind: 'html' | 'react'): string {
+  return kind === 'html' ? '<script type="module" src="/otto-mascot.js"></script>' : "import { OttoMascot } from 'otto-mascot/react'"
+}
+
 export const themeSound = (theme: ThemeName) => THEMES[theme].sound?.soundEnabled ?? true
 
 export function buildSnippet(o: SnippetOptions, kind: 'html' | 'react'): string {

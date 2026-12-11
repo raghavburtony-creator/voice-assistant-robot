@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
@@ -57,6 +58,12 @@ class Settings(BaseSettings):
     max_sessions_per_ip_per_hour: int = Field(default=12, ge=0)
     # Only behind one proxy you trust: then the right-most X-Forwarded-For address (the one it added) is the client IP.
     trust_proxy_headers: bool = False
+    # Telemetry (D-38). "json" writes one JSON object per log line, correlated by session and turn. Either way no user text
+    # is logged: app/telemetry.py allows identifiers, closed enums, counts and timings only.
+    log_format: Literal["text", "json"] = "text"
+    # OTLP trace and metric export of Otto's own spans (never ADK's). Needs opentelemetry-exporter-otlp-proto-http and the
+    # standard OTEL_EXPORTER_OTLP_ENDPOINT. Off: OpenTelemetry stays a no-op.
+    otel_enabled: bool = False
     # Cross-session continuity is disabled unless the deployment explicitly trusts a host/proxy boundary.
     # The browser cannot set these WebSocket handshake headers itself.
     continuity_trust_proxy: bool = False

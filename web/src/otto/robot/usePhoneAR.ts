@@ -1,57 +1,47 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { STORAGE_PREFIX } from '../../otto.config'
+import { readStoredText, useStoredValue, writeStoredText } from '../storage'
+import {
+  PHONE_AR_RESTORE_TIMEOUT_MS, canSavePhoneARPlacement, isPhoneARPlacementSaved, parsePhoneARSavedPlacement, phoneARRestoreFailureNotice,
+  phoneARRestorePlan, phoneARSavedPlacement, phoneARSaveFailureNotice, serializePhoneARSavedPlacement,
+  supportsPhoneARPersistence, type PhoneARSavedMode, type PhoneARSavedPlacement,
+  PHONE_AR_DEPTH_EDGE_METERS, PHONE_AR_DEPTH_MAX_STALE_FRAMES, PHONE_AR_FLOATING_MODEL, disposePhoneARResources,
+  isHandSelectEvent, isValidPhoneARPose, multiply4, phoneARDepthFormat, phoneARDepthMissingFrames,
+  phoneARDepthOcclusion, phoneARDepthSample, phoneARErrorMessage, phoneARHandInput, phoneARPlacementMatrix,
+  phoneARSessionInit, supportsPhoneAR, supportsPhoneARAnchors, supportsPhoneARHitTest,
+  type PhoneARDepthFormat, type PhoneARDepthOcclusion, type PhoneARDepthSample,
+  type PhoneARHandInput, type PhoneARPhase, type PhoneARPlacementMode, type XRAnchorLike,
+  type XRFrameCallback, type XRFrameLike, type XRHitTestResultLike, type XRHitTestSourceLike,
+  type XRReferenceSpaceLike, type XRSessionCoreLike, type XRSessionInitLike, type XRSupportProbeLike, type XRViewLike,
+  type XRWebGLLayerConstructor, type XRWebGLLayerLike,
+} from './phoneAR'
 
-type XRReferenceSpaceLike = object
-type XRTransformLike = { matrix: Float32Array }
-type XRPoseLike = { transform: XRTransformLike }
-type XRViewportLike = { x: number; y: number; width: number; height: number }
-type XRViewLike = { projectionMatrix: Float32Array; transform: { inverse: { matrix: Float32Array } } }
-type XRViewerPoseLike = { views: readonly XRViewLike[] }
-export type XRHitTestSourceLike = { cancel: () => void }
-export type XRAnchorLike = { anchorSpace: XRReferenceSpaceLike; delete?: () => void }
-export type XRHitTestResultLike = {
-  getPose(space: XRReferenceSpaceLike): XRPoseLike | null
-  createAnchor?: () => Promise<XRAnchorLike>
-}
-type XRFrameLike = {
-  getViewerPose(referenceSpace: XRReferenceSpaceLike): XRViewerPoseLike | null
-  getHitTestResults?: (source: XRHitTestSourceLike) => readonly XRHitTestResultLike[]
-  getPose?: (space: XRReferenceSpaceLike, baseSpace: XRReferenceSpaceLike) => XRPoseLike | null
-}
-type XRFrameCallback = (time: number, frame: XRFrameLike) => void
+// The pure rules live in phoneAR.ts (core, D-13); re-exported so existing imports keep working.
+export * from './phoneAR'
 
-export type XRSessionLike = {
-  enabledFeatures?: ReadonlySet<string>
-  requestReferenceSpace(type: 'viewer' | 'local'): Promise<XRReferenceSpaceLike>
-  requestHitTestSource?: (options: { space: XRReferenceSpaceLike }) => Promise<XRHitTestSourceLike>
-  updateRenderState(state: { baseLayer: XRWebGLLayerLike }): void
+export type XRSessionLike = XRSessionCoreLike & {
   requestAnimationFrame(callback: XRFrameCallback): number
-  cancelAnimationFrame(handle: number): void
-  addEventListener(type: 'end', listener: (event: Event) => void): void
-  removeEventListener(type: 'end', listener: (event: Event) => void): void
-  end(): Promise<void>
 }
-export type XRSystemLike = {
-  isSessionSupported(mode: 'immersive-ar'): Promise<boolean>
-  requestSession(mode: 'immersive-ar', init: {
-    requiredFeatures: string[]
-    optionalFeatures?: string[]
-    domOverlay: { root: HTMLElement }
-  }): Promise<XRSessionLike>
+export type XRSystemLike = XRSupportProbeLike & {
+  requestSession(mode: 'immersive-ar', init: XRSessionInitLike): Promise<XRSessionLike>
 }
-type XRWebGLLayerLike = {
-  framebuffer: WebGLFramebuffer | null
-  getViewport(view: XRViewLike): XRViewportLike | null
-}
-type XRWebGLLayerConstructor = new (
-  session: XRSessionLike,
-  context: WebGL2RenderingContext,
-  options: { alpha: boolean; antialias: boolean; depth: boolean; stencil: boolean; framebufferScaleFactor: number },
-) => XRWebGLLayerLike
 type XRNavigator = Navigator & { xr?: XRSystemLike }
 type XRCompatibleContext = WebGL2RenderingContext & { makeXRCompatible?: () => Promise<void> }
 
-export type PhoneARPhase = 'idle' | 'starting' | 'active' | 'error'
-export type PhoneARPlacementMode = 'floating' | 'surface' | 'object'
+/**
+ * Where a saved AR spot is kept (#220): only the runtime's opaque anchor handle, the mode and when it was saved. Never a
+ * pose, frame, depth, mesh, label or location. See `PhoneARSavedPlacement` for the retention rule.
+ */
+export const PHONE_AR_PLACEMENT_KEY = `${STORAGE_PREFIX}:ar-placement`
+
+/** The current placement and "Remember this spot": not offered, offered, being saved, or the saved spot. */
+export type PhoneARPlacementSave = 'unavailable' | 'available' | 'saving' | 'saved'
+
+const readSavedPlacement = () => parsePhoneARSavedPlacement(readStoredText(PHONE_AR_PLACEMENT_KEY), Date.now())
+const parseSavedPlacementText = (text: string) => parsePhoneARSavedPlacement(text, Date.now())
+const writeSavedPlacement = (record: PhoneARSavedPlacement | null) =>
+  writeStoredText(PHONE_AR_PLACEMENT_KEY, record ? serializePhoneARSavedPlacement(record) : null)
+
 export type PhoneARControls = {
   supported: boolean | null
   phase: PhoneARPhase
@@ -61,6 +51,19 @@ export type PhoneARControls = {
   hasPlacementHit: boolean
   placed: boolean
   placementNotice: string | null
+  handInput: PhoneARHandInput
+  /** Whether real surfaces can hide a placed Otto (#219). Depth stays in this tab's memory for one frame. */
+  depthOcclusion: PhoneARDepthOcclusion
+  /** The mode of the spot the visitor saved on this device, or null (#220). */
+  savedPlacement: PhoneARSavedMode | null
+  /** True while a saved spot is being restored: aiming is paused until it comes back or Otto opens floating (#220). */
+  restoringPlacement: boolean
+  /** Whether the current placement can be, is being, or has been saved (#220). */
+  placementSave: PhoneARPlacementSave
+  /** Saves the current placement's persistent anchor handle, after the visitor's press only. */
+  savePlacement: () => void
+  /** Forgets the saved spot, in or out of an AR session. */
+  forgetSavedPlacement: () => void
   canvasRef: RefObject<HTMLCanvasElement | null>
   overlayRootRef: RefObject<HTMLDivElement | null>
   captureRobotFrame: (source: HTMLCanvasElement) => void
@@ -71,65 +74,11 @@ export type PhoneARControls = {
   exit: () => void
 }
 
-export function isAndroidPhone(userAgent: string): boolean {
-  return /Android/i.test(userAgent) && /Mobile/i.test(userAgent)
-}
-
-export async function supportsPhoneAR(xr: XRSystemLike | undefined, userAgent: string): Promise<boolean> {
-  if (!xr || !isAndroidPhone(userAgent)) return false
-  try {
-    return await xr.isSessionSupported('immersive-ar')
-  } catch {
-    return false
-  }
-}
-
-export function phoneARErrorMessage(error: unknown): string {
-  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return 'AR permission was not granted. Allow camera and motion access for this site, then try again.'
-  }
-  if (name === 'NotSupportedError') {
-    return 'This Android browser could not start immersive AR. Otto is still available in 2D.'
-  }
-  if (name === 'InvalidStateError') {
-    return 'The AR session could not start because the browser is busy. Close other AR sessions and try again.'
-  }
-  return 'Otto could not start AR on this device. The regular 2D experience is still available.'
-}
-
-export function supportsPhoneARHitTest(session: Pick<XRSessionLike, 'requestHitTestSource'>): boolean {
-  return typeof session.requestHitTestSource === 'function'
-}
-
-export function supportsPhoneARAnchors(hit: Pick<XRHitTestResultLike, 'createAnchor'>): boolean {
-  return typeof hit.createAnchor === 'function'
-}
-
-export function isValidPhoneARPose(matrix: ArrayLike<number> | null | undefined): boolean {
-  if (!matrix || matrix.length !== 16) return false
-  for (let index = 0; index < 16; index += 1) {
-    if (!Number.isFinite(matrix[index])) return false
-  }
-  return true
-}
-
-export function disposePhoneARResources(
-  session: Pick<XRSessionLike, 'cancelAnimationFrame' | 'removeEventListener'> | null,
-  frameId: number | null,
-  onEnd: ((event: Event) => void) | null,
-  disposeRenderer: () => void,
-  hitTestSource: XRHitTestSourceLike | null = null,
-  anchor: XRAnchorLike | null = null,
-): void {
-  if (session && frameId !== null) session.cancelAnimationFrame(frameId)
-  if (session && onEnd) session.removeEventListener('end', onEnd)
-  try { hitTestSource?.cancel() } catch { /* session teardown may already have cancelled the source */ }
-  try { anchor?.delete?.() } catch { /* the browser may already have deleted the anchor */ }
-  disposeRenderer()
-}
+/** Depth for one frame: the granted format, and whether a placed Otto should be occluded this frame. */
+type PhoneARDepthInput = { format: PhoneARDepthFormat; occlude: boolean }
 
 type PhoneARRenderer = {
+  /** Draws one frame and returns the depth occlusion state it worked out ('unavailable' without depth input). */
   draw: (
     frame: XRFrameLike,
     referenceSpace: XRReferenceSpaceLike,
@@ -137,39 +86,25 @@ type PhoneARRenderer = {
     snapshot: HTMLCanvasElement,
     textureDirty: boolean,
     modelMatrix: Float32Array | null,
-  ) => void
+    depth: PhoneARDepthInput | null,
+  ) => PhoneARDepthOcclusion
   dispose: () => void
 }
 
-const MODEL = new Float32Array([
-  1, 0, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0,
-  0, -0.22, -1.45, 1,
-])
-const PLACEMENT_OFFSET = new Float32Array([
-  1, 0, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0,
-  0, 0.36, 0, 1,
-])
-
-function multiply4(a: Float32Array, b: Float32Array): Float32Array {
-  const out = new Float32Array(16)
-  for (let column = 0; column < 4; column += 1) {
-    for (let row = 0; row < 4; row += 1) {
-      out[column * 4 + row] =
-        a[row] * b[column * 4] +
-        a[4 + row] * b[column * 4 + 1] +
-        a[8 + row] * b[column * 4 + 2] +
-        a[12 + row] * b[column * 4 + 3]
-    }
+/** Reads one view's CPU depth, or null. The browser throws when depth is not ready for this frame; that is a gap, not an error. */
+function readDepth(frame: XRFrameLike, view: XRViewLike, format: PhoneARDepthFormat): PhoneARDepthSample | null {
+  if (typeof frame.getDepthInformation !== 'function') return null
+  try {
+    return phoneARDepthSample(frame.getDepthInformation(view), format)
+  } catch {
+    return null
   }
-  return out
 }
 
-export function phoneARPlacementMatrix(poseMatrix: Float32Array): Float32Array {
-  return multiply4(poseMatrix, PLACEMENT_OFFSET)
+/** True when the browser exposes the WebXR depth-sensing CPU interface the adapter reads. */
+function browserExposesDepthSensing(): boolean {
+  return typeof window !== 'undefined' &&
+    typeof (window as Window & { XRCPUDepthInformation?: unknown }).XRCPUDepthInformation === 'function'
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -191,17 +126,47 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
     '#version 300 es',
     'in vec3 aPosition;',
     'in vec2 aUv;',
-    'uniform mat4 uMvp;',
+    'uniform mat4 uProjection;',
+    'uniform mat4 uModelView;',
     'out vec2 vUv;',
-    'void main() { vUv = aUv; gl_Position = uMvp * vec4(aPosition, 1.0); }',
+    'out float vViewDepth;',
+    'void main() {',
+    '  vUv = aUv;',
+    '  vec4 viewPosition = uModelView * vec4(aPosition, 1.0);',
+    '  vViewDepth = -viewPosition.z;',
+    '  gl_Position = uProjection * viewPosition;',
+    '}',
   ].join('\n'))
   const fragment = compileShader(gl, gl.FRAGMENT_SHADER, [
     '#version 300 es',
     'precision highp float;',
     'uniform sampler2D uOtto;',
+    // Depth occlusion (#219). uDepthMode: 0 off, 1 luminance-alpha (16-bit little-endian), 2 float32.
+    'uniform sampler2D uDepth;',
+    'uniform int uDepthMode;',
+    'uniform float uRawToMeters;',
+    'uniform float uDepthEdge;',
+    'uniform mat4 uDepthUv;',
+    'uniform vec4 uViewport;',
     'in vec2 vUv;',
+    'in float vViewDepth;',
     'out vec4 outColor;',
-    'void main() { outColor = texture(uOtto, vUv); }',
+    'void main() {',
+    '  vec4 color = texture(uOtto, vUv);',
+    '  if (uDepthMode != 0) {',
+    '    vec2 view = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw;',
+    // Same sum as phoneARDepthUv: normalized view coordinates start at the top left, so y is flipped.
+    '    vec2 uv = (uDepthUv * vec4(view.x, 1.0 - view.y, 0.0, 1.0)).xy;',
+    '    if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {',
+    '      vec4 texel = texture(uDepth, uv);',
+    '      float raw = uDepthMode == 1 ? dot(texel.ra, vec2(255.0, 65280.0)) : texel.r;',
+    '      float real = raw * uRawToMeters;',
+    // Same curve as phoneARDepthVisibility: no reading (0) hides nothing.
+    '      if (real > 0.0) color.a *= smoothstep(-uDepthEdge, uDepthEdge, real - vViewDepth);',
+    '    }',
+    '  }',
+    '  outColor = color;',
+    '}',
   ].join('\n'))
   const program = gl.createProgram()
   if (!program) {
@@ -230,9 +195,11 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
   ])
   const buffer = gl.createBuffer()
   const texture = gl.createTexture()
-  if (!buffer || !texture) {
+  const depthTexture = gl.createTexture()
+  if (!buffer || !texture || !depthTexture) {
     if (buffer) gl.deleteBuffer(buffer)
     if (texture) gl.deleteTexture(texture)
+    if (depthTexture) gl.deleteTexture(depthTexture)
     gl.deleteProgram(program)
     throw new Error('Could not allocate the AR presentation resources.')
   }
@@ -252,17 +219,65 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]))
 
-  const mvpLocation = gl.getUniformLocation(program, 'uMvp')
+  // The depth texture lives on unit 1, nearest-sampled: depth must not be blended across an object's edge, and
+  // float textures are not filterable without an extension.
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D, depthTexture)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  // A 1x1 "no reading" (0) placeholder: the sampler is active on every draw, and an empty texture is not renderable.
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 1, 1, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0]))
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.bindTexture(gl.TEXTURE_2D, texture)
+
+  const projectionLocation = gl.getUniformLocation(program, 'uProjection')
+  const modelViewLocation = gl.getUniformLocation(program, 'uModelView')
   const textureLocation = gl.getUniformLocation(program, 'uOtto')
+  const depthLocation = gl.getUniformLocation(program, 'uDepth')
+  const depthModeLocation = gl.getUniformLocation(program, 'uDepthMode')
+  const rawToMetersLocation = gl.getUniformLocation(program, 'uRawToMeters')
+  const depthEdgeLocation = gl.getUniformLocation(program, 'uDepthEdge')
+  const depthUvLocation = gl.getUniformLocation(program, 'uDepthUv')
+  const viewportLocation = gl.getUniformLocation(program, 'uViewport')
   gl.useProgram(program)
   gl.uniform1i(textureLocation, 0)
+  gl.uniform1i(depthLocation, 1)
+  gl.uniform1i(depthModeLocation, 0)
+  gl.uniform1f(depthEdgeLocation, PHONE_AR_DEPTH_EDGE_METERS)
+
+  // The last uploaded depth, reused through a short gap so Otto does not flicker. Only this frame-loop holds it.
+  let depthLoaded: PhoneARDepthSample | null = null
+  let depthMissingFrames = PHONE_AR_DEPTH_MAX_STALE_FRAMES + 1
+  const uploadDepth = (sample: PhoneARDepthSample) => {
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, depthTexture)
+    // Depth rows are stored top row first and sampled with the buffer's own coordinates: no flip. Rows of a 2-byte
+    // format need not be 4-byte aligned.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    if (sample.format === 'float32') {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, sample.width, sample.height, 0, gl.RED, gl.FLOAT,
+        new Float32Array(sample.data))
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, sample.width, sample.height, 0, gl.LUMINANCE_ALPHA,
+        gl.UNSIGNED_BYTE, new Uint8Array(sample.data))
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1)
+    gl.activeTexture(gl.TEXTURE0)
+    depthLoaded = sample
+  }
   gl.enable(gl.BLEND)
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.disable(gl.DEPTH_TEST)
   gl.disable(gl.CULL_FACE)
 
   return {
-    draw(frame, referenceSpace, layer, snapshot, textureDirty, modelMatrix) {
+    draw(frame, referenceSpace, layer, snapshot, textureDirty, modelMatrix, depth) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
       gl.clearColor(0, 0, 0, 0)
       if (textureDirty && snapshot.width > 0 && snapshot.height > 0) {
@@ -271,26 +286,42 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, snapshot)
       }
       const pose = frame.getViewerPose(referenceSpace)
+      const samples = depth && pose ? pose.views.map(view => readDepth(frame, view, depth.format)) : []
+      depthMissingFrames = phoneARDepthMissingFrames(depthMissingFrames, samples.some(Boolean))
+      const occlusion = phoneARDepthOcclusion(depth?.format ?? null, depthMissingFrames)
+      if (occlusion !== 'active') depthLoaded = null
       if (!pose) {
         gl.clear(gl.COLOR_BUFFER_BIT)
-        return
+        return occlusion
       }
       gl.useProgram(program)
-      for (const view of pose.views) {
+      for (const [index, view] of pose.views.entries()) {
         const viewport = layer.getViewport(view)
         if (!viewport) continue
+        const sample = samples[index]
+        if (sample) uploadDepth(sample)
+        const occluding = occlusion === 'active' && depth?.occlude === true ? depthLoaded : null
+        gl.uniform1i(depthModeLocation, occluding ? (occluding.format === 'float32' ? 2 : 1) : 0)
+        if (occluding) {
+          gl.uniform1f(rawToMetersLocation, occluding.rawValueToMeters)
+          gl.uniformMatrix4fv(depthUvLocation, false, occluding.uvTransform)
+          gl.uniform4f(viewportLocation, viewport.x, viewport.y, viewport.width, viewport.height)
+        }
         gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height)
         gl.enable(gl.SCISSOR_TEST)
         gl.scissor(viewport.x, viewport.y, viewport.width, viewport.height)
         gl.clear(gl.COLOR_BUFFER_BIT)
         gl.disable(gl.SCISSOR_TEST)
-        const viewModel = multiply4(view.transform.inverse.matrix, modelMatrix ?? MODEL)
-        const mvp = multiply4(view.projectionMatrix, viewModel)
-        gl.uniformMatrix4fv(mvpLocation, false, mvp)
+        const viewModel = multiply4(view.transform.inverse.matrix, modelMatrix ?? PHONE_AR_FLOATING_MODEL)
+        gl.uniformMatrix4fv(projectionLocation, false, view.projectionMatrix)
+        gl.uniformMatrix4fv(modelViewLocation, false, viewModel)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       }
+      return occlusion
     },
     dispose() {
+      depthLoaded = null
+      gl.deleteTexture(depthTexture)
       gl.deleteTexture(texture)
       gl.deleteBuffer(buffer)
       gl.deleteProgram(program)
@@ -311,6 +342,16 @@ export function usePhoneAR(): PhoneARControls {
   const [hasPlacementHit, setHasPlacementHit] = useState(false)
   const [placed, setPlaced] = useState(false)
   const [placementNotice, setPlacementNotice] = useState<string | null>(null)
+  const [handInput, setHandInput] = useState<PhoneARHandInput>('unavailable')
+  const [depthOcclusion, setDepthOcclusionState] = useState<PhoneARDepthOcclusion>('unavailable')
+  const [storedPlacement] = useStoredValue<PhoneARSavedPlacement | null>(PHONE_AR_PLACEMENT_KEY, parseSavedPlacementText, null)
+  const [placementSave, setPlacementSaveState] = useState<PhoneARPlacementSave>('unavailable')
+  const placementSaveRef = useRef<PhoneARPlacementSave>('unavailable')
+  /** The persistent handle of the anchor Otto is on now, once saved or restored. */
+  const currentHandleRef = useRef<string | null>(null)
+  const [restoringPlacement, setRestoringPlacement] = useState(false)
+  const restoringRef = useRef(false)
+  const depthOcclusionRef = useRef<PhoneARDepthOcclusion>('unavailable')
   const phaseRef = useRef<PhoneARPhase>('idle')
   const placementModeRef = useRef<PhoneARPlacementMode>('floating')
   const hasPlacementHitRef = useRef(false)
@@ -379,6 +420,18 @@ export function usePhoneAR(): PhoneARControls {
     textureDirtyRef.current = true
   }, [ensureSnapshot])
 
+  // Called every frame; React state changes only when the state does, so the overlay is not re-rendered per frame.
+  const setDepthOcclusion = useCallback((next: PhoneARDepthOcclusion) => {
+    if (depthOcclusionRef.current === next) return
+    depthOcclusionRef.current = next
+    setDepthOcclusionState(next)
+  }, [])
+
+  const setPlacementSave = useCallback((next: PhoneARPlacementSave) => {
+    placementSaveRef.current = next
+    setPlacementSaveState(next)
+  }, [])
+
   const setPlacementHit = useCallback((next: boolean) => {
     if (hasPlacementHitRef.current === next) return
     hasPlacementHitRef.current = next
@@ -393,10 +446,12 @@ export function usePhoneAR(): PhoneARControls {
     const anchor = anchorRef.current
     anchorRef.current = null
     try { anchor?.delete?.() } catch { /* an ended session owns final cleanup */ }
+    currentHandleRef.current = null
+    setPlacementSave('unavailable')
     placedRef.current = false
     setPlaced(false)
     setPlacementHit(false)
-  }, [setPlacementHit])
+  }, [setPlacementHit, setPlacementSave])
 
   const confirmPlacement = useCallback(() => {
     if (placementModeRef.current !== 'floating' && hasPlacementHitRef.current && !placedRef.current) {
@@ -418,8 +473,78 @@ export function usePhoneAR(): PhoneARControls {
     localSpaceRef.current = null
     placementModeRef.current = 'floating'
     setPlacementMode('floating')
+    setDepthOcclusion('unavailable')
     setPlacementNotice('Otto is floating in front of you.')
-  }, [clearPlacement])
+  }, [clearPlacement, setDepthOcclusion])
+
+  const savePlacement = useCallback(() => {
+    const session = sessionRef.current
+    const anchor = anchorRef.current
+    const mode = placementModeRef.current
+    if (!session || !anchor || mode === 'floating' || !placedRef.current) return
+    if (placementSaveRef.current !== 'available' || !canSavePhoneARPlacement(anchor, session)) return
+    const generation = generationRef.current
+    const version = placementVersionRef.current
+    const current = () => generationRef.current === generation && placementVersionRef.current === version &&
+      sessionRef.current === session && anchorRef.current === anchor
+    setPlacementSave('saving')
+    void anchor.requestPersistentHandle!().then(async handle => {
+      const record = phoneARSavedPlacement(handle, mode, Date.now())
+      if (!current() || !record) {
+        // The visitor moved on, or the runtime gave an id that is not a handle: keep nothing on either side.
+        if (sessionRef.current === session) {
+          await session.deletePersistentAnchor!(handle).catch(() => {})
+        } else if (record && !readSavedPlacement()) {
+          // The session ended first, so it can't delete the handle: mark it for the next session that can.
+          writeSavedPlacement({ ...record, forget: true })
+        }
+        if (current()) {
+          setPlacementSave('available')
+          setPlacementNotice(phoneARSaveFailureNotice())
+        }
+        return
+      }
+      // One saved spot at a time. The new record is written first, so an exit mid-way never leaves the device pointing
+      // at a handle the runtime has already dropped; the earlier handle is then deleted from the runtime too.
+      const previous = readSavedPlacement()
+      writeSavedPlacement(record)
+      currentHandleRef.current = handle
+      if (previous && previous.handle !== handle) void session.deletePersistentAnchor!(previous.handle).catch(() => {})
+      setPlacementSave('saved')
+      setPlacementNotice(`Spot saved. Next time you choose ${mode === 'surface'
+        ? '"Place Otto on a surface"'
+        : '"Attach Otto to a chosen target"'} on this device, Otto will try to come back here.`)
+    }).catch(cause => {
+      if (!current()) return
+      setPlacementSave('available')
+      setPlacementNotice(phoneARSaveFailureNotice(cause))
+    })
+  }, [setPlacementSave])
+
+  const forgetSavedPlacement = useCallback(() => {
+    const stored = readSavedPlacement()
+    if (!isPhoneARPlacementSaved(stored)) {
+      writeSavedPlacement(null)
+      return
+    }
+    const session = sessionRef.current
+    if (session && phaseRef.current === 'active' && supportsPhoneARPersistence(session)) {
+      // deletePersistentAnchor also deletes the live anchor: Otto stays at the pose he has, for this session only.
+      if (currentHandleRef.current === stored.handle) {
+        anchorRef.current = null
+        currentHandleRef.current = null
+      }
+      void session.deletePersistentAnchor!(stored.handle).catch(() => {})
+      writeSavedPlacement(null)
+    } else {
+      // The runtime still holds the handle: mark it, so the next session that can deletes it and nothing restores it.
+      writeSavedPlacement({ ...stored, forget: true })
+    }
+    if (placementSaveRef.current === 'saved') {
+      setPlacementSave('unavailable')
+      setPlacementNotice('The saved spot is forgotten. Otto stays here for this AR session only.')
+    }
+  }, [setPlacementSave])
 
   const exit = useCallback(() => {
     const session = sessionRef.current
@@ -458,6 +583,8 @@ export function usePhoneAR(): PhoneARControls {
     placeRequestedRef.current = false
     staticPlacementRef.current = null
     currentHitResultRef.current = null
+    currentHandleRef.current = null
+    setPlacementSave('unavailable')
     setPlaced(false)
     setPlacementHit(false)
     setPlacementNotice(mode === 'floating'
@@ -472,18 +599,29 @@ export function usePhoneAR(): PhoneARControls {
     let renderer: PhoneARRenderer | null = null
     let frameId: number | null = null
     let endedListener: ((event: Event) => void) | null = null
+    let handListener: ((event: Event) => void) | null = null
+    let inputListener: ((event: Event) => void) | null = null
     let localSpace: XRReferenceSpaceLike | null = null
+    let restoreHandle: string | null = null
     let cleaned = false
 
     const cleanup = (next: 'idle' | 'error', message?: string) => {
       if (cleaned) return
       cleaned = true
+      if (session && handListener) session.removeEventListener('select', handListener)
+      if (session && inputListener) session.removeEventListener('inputsourceschange', inputListener)
+      handListener = null
+      inputListener = null
       disposePhoneARResources(session, frameId, endedListener, () => {
         renderer?.dispose()
         renderer = null
       }, hitTestSourceRef.current, anchorRef.current)
       hitTestSourceRef.current = null
       anchorRef.current = null
+      currentHandleRef.current = null
+      setPlacementSave('unavailable')
+      restoringRef.current = false
+      setRestoringPlacement(false)
       localSpaceRef.current = null
       staticPlacementRef.current = null
       currentHitResultRef.current = null
@@ -494,6 +632,8 @@ export function usePhoneAR(): PhoneARControls {
       setPlaced(false)
       setPlacementHit(false)
       setPlacementNotice(null)
+      setHandInput('unavailable')
+      setDepthOcclusion('unavailable')
       if (snapshotRef.current && snapshotContextRef.current) {
         snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
       }
@@ -508,6 +648,12 @@ export function usePhoneAR(): PhoneARControls {
       }
     }
 
+    // The saved spot can't come back: open floating, say why. Same as the visitor's own Return to floating.
+    const fallBackToFloating = (notice: string) => {
+      returnToFloating()
+      setPlacementNotice(notice)
+    }
+
     cleanupRef.current = cleanup
     ensureSnapshot()
     captureEnabledRef.current = true
@@ -518,8 +664,7 @@ export function usePhoneAR(): PhoneARControls {
     try {
       // requestSession is deliberately called before the first await, while the visitor's tap is still active.
       const pendingSession = xr.requestSession('immersive-ar', {
-        requiredFeatures: ['dom-overlay'],
-        ...(mode === 'floating' ? {} : { optionalFeatures: ['local', 'hit-test', 'anchors'] }),
+        ...phoneARSessionInit(mode, { depthSensing: browserExposesDepthSensing() }),
         domOverlay: { root: overlayRoot },
       })
       session = await pendingSession
@@ -599,6 +744,45 @@ export function usePhoneAR(): PhoneARControls {
         }
       }
 
+      if (placementModeRef.current !== 'floating') {
+        // A saved spot (#220): restored only on a runtime with persistent anchors, and only for the mode it was saved in.
+        const storedText = readStoredText(PHONE_AR_PLACEMENT_KEY)
+        const stored = parsePhoneARSavedPlacement(storedText, Date.now())
+        if (storedText !== null && stored === null) writeSavedPlacement(null) // expired or malformed: dropped
+        if (stored?.forget && supportsPhoneARPersistence(session)) {
+          await session.deletePersistentAnchor!(stored.handle).catch(() => {})
+          writeSavedPlacement(null)
+          if (generationRef.current !== attempt || cleaned) return
+        }
+        const plan = phoneARRestorePlan(stored, mode, session)
+        if (plan === 'restore' && stored) {
+          // Restored once the frame loop runs (below): a runtime may settle anchors only while frames are processed.
+          restoreHandle = stored.handle
+          restoringRef.current = true
+          setRestoringPlacement(true)
+          setPlacementNotice('Bringing Otto back to the spot you saved…')
+        } else if (plan === 'unsupported' || plan === 'missing') {
+          // The spot can't come back here: say so and open floating rather than guess a new place. A handle this runtime
+          // can't reach is marked, not dropped, so a runtime that can still deletes it; a missing one is already gone.
+          writeSavedPlacement(plan === 'unsupported' && stored ? { ...stored, forget: true } : null)
+          fallBackToFloating(phoneARRestoreFailureNotice(plan))
+        }
+      }
+
+      if (placementModeRef.current !== 'floating') {
+        // Hand input is a capability-gated shortcut for the same confirm action the touch button performs.
+        const active = session
+        const refreshHandInput = () => { if (!cleaned) setHandInput(phoneARHandInput(active)) }
+        inputListener = refreshHandInput
+        handListener = event => { if (isHandSelectEvent(event)) confirmPlacement() }
+        active.addEventListener('inputsourceschange', inputListener)
+        active.addEventListener('select', handListener)
+        refreshHandInput()
+      }
+
+      // Depth counts only in a placement mode that survived setup, and only in a format the renderer decodes.
+      const depthFormat = placementModeRef.current !== 'floating' ? phoneARDepthFormat(session) : null
+
       renderer = createPhoneARRenderer(gl)
       updatePhase('active')
 
@@ -606,7 +790,8 @@ export function usePhoneAR(): PhoneARControls {
         if (generationRef.current !== attempt || cleaned || !session || !renderer) return
         try {
           let modelMatrix: Float32Array | null = null
-          if (placementModeRef.current !== 'floating' && localSpace && hitTestSourceRef.current && !placedRef.current) {
+          if (placementModeRef.current !== 'floating' && localSpace && hitTestSourceRef.current && !placedRef.current &&
+            !restoringRef.current) {
             const hit = frame.getHitTestResults?.(hitTestSourceRef.current)[0] ?? null
             const hitPose = hit?.getPose(localSpace) ?? null
             const poseMatrix = hitPose?.transform.matrix
@@ -633,6 +818,8 @@ export function usePhoneAR(): PhoneARControls {
                       }
                       try { anchorRef.current?.delete?.() } catch { /* the previous anchor is already gone */ }
                       anchorRef.current = nextAnchor
+                      currentHandleRef.current = null
+                      setPlacementSave(canSavePhoneARPlacement(nextAnchor, session) ? 'available' : 'unavailable')
                       setPlacementNotice(mode === 'surface'
                         ? 'Otto is anchored to the surface you selected.'
                         : 'Otto is attached to the target pose you selected.')
@@ -662,6 +849,8 @@ export function usePhoneAR(): PhoneARControls {
               const anchorPose = frame.getPose?.(anchor.anchorSpace, localSpace) ?? null
               if (anchorPose && isValidPhoneARPose(anchorPose.transform.matrix)) {
                 modelMatrix = phoneARPlacementMatrix(anchorPose.transform.matrix)
+                // A restored spot has no hit-test pose behind it: keep its first tracked pose for frames without tracking.
+                staticPlacementRef.current ??= modelMatrix
               }
             }
             modelMatrix = modelMatrix ?? staticPlacementRef.current
@@ -671,8 +860,14 @@ export function usePhoneAR(): PhoneARControls {
           // Hit-test poses and anchors are expressed in localSpace. Use the same base space for the viewer pose
           // when drawing a placed Otto; floating mode remains viewer-relative.
           const renderSpace = modelMatrix && localSpace ? localSpace : viewerSpace
-          renderer.draw(frame, renderSpace, layer, snapshot, textureDirtyRef.current, modelMatrix)
+          // Depth keeps being read while aiming so it is ready, but only a placed Otto is hidden by the room: the
+          // floating plane is viewer-relative and must stay visible.
+          const depth = depthFormat && placementModeRef.current !== 'floating'
+            ? { format: depthFormat, occlude: modelMatrix !== null }
+            : null
+          const occlusion = renderer.draw(frame, renderSpace, layer, snapshot, textureDirtyRef.current, modelMatrix, depth)
           textureDirtyRef.current = false
+          setDepthOcclusion(occlusion)
           frameId = session.requestAnimationFrame(render)
         } catch (cause) {
           const message = phoneARErrorMessage(cause)
@@ -681,12 +876,52 @@ export function usePhoneAR(): PhoneARControls {
         }
       }
       frameId = session.requestAnimationFrame(render)
+
+      if (restoreHandle) {
+        const handle = restoreHandle
+        const live = () => generationRef.current === attempt && !cleaned && sessionRef.current === session
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('The saved spot did not come back in time.')), PHONE_AR_RESTORE_TIMEOUT_MS)
+        })
+        const restoring = session.restorePersistentAnchor!(handle)
+        try {
+          const anchor = await Promise.race([restoring, timeout])
+          if (!live()) {
+            try { anchor?.delete?.() } catch { /* the session is already gone */ }
+            return
+          }
+          if (!anchor || typeof anchor !== 'object' || !anchor.anchorSpace) throw new Error('The runtime returned no anchor.')
+          anchorRef.current = anchor
+          currentHandleRef.current = handle
+          placementVersionRef.current += 1
+          placedRef.current = true
+          setPlaced(true)
+          setPlacementHit(false)
+          setPlacementSave('saved')
+          setPlacementNotice('Otto is back at the spot you saved.')
+        } catch (cause) {
+          // A restore that settles after the timeout must not track an anchor nobody uses.
+          void restoring.then(anchor => { try { anchor?.delete?.() } catch { /* already gone */ } }, () => {})
+          if (!live()) return
+          writeSavedPlacement(null)
+          // Best effort: the runtime may still list a handle it could not restore.
+          void session.deletePersistentAnchor!(handle).catch(() => {})
+          fallBackToFloating(phoneARRestoreFailureNotice('restore', cause))
+        } finally {
+          clearTimeout(timer)
+          if (generationRef.current === attempt) {
+            restoringRef.current = false
+            setRestoringPlacement(false)
+          }
+        }
+      }
     } catch (cause) {
       const message = phoneARErrorMessage(cause)
       cleanup('error', message)
       if (session) void session.end().catch(() => {})
     }
-  }, [ensureSnapshot, setPlacementHit, supported, updatePhase])
+  }, [confirmPlacement, ensureSnapshot, returnToFloating, setDepthOcclusion, setPlacementHit, setPlacementSave, supported, updatePhase])
 
   useEffect(() => () => {
     const session = sessionRef.current
@@ -704,7 +939,9 @@ export function usePhoneAR(): PhoneARControls {
   }, [])
 
   return {
-    supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice,
-    canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
+    supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice, handInput,
+    depthOcclusion, canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
+    savedPlacement: isPhoneARPlacementSaved(storedPlacement) ? storedPlacement.mode : null,
+    restoringPlacement, placementSave, savePlacement, forgetSavedPlacement,
   }
 }

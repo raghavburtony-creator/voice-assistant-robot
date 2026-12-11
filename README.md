@@ -245,7 +245,13 @@ Colours (clay, visor, eyes) and the backdrop are `ROBOT_COLORS` and `ROBOT_BACKG
 
 On a compatible Android phone and browser, open the voice panel and choose **View Otto in AR**, **Place Otto on a surface**, or **Attach Otto to a chosen target**. Floating mode keeps the same live Otto on a transparent plane in front of the visitor. Surface and target modes request WebXR hit testing only after that explicit choice, show a centre reticle from the current hit result, and place Otto only after the visitor confirms **Place Otto here**. Target attachment uses the visitor's selected ray-hit pose; it does not recognise or label real-world objects. Where WebXR anchors are available, Otto follows the created anchor; otherwise the selected pose is held for the current AR session. Visitors can reposition, return to floating mode, or exit at any time.
 
-Voice, expressions, mouth animation and the existing gesture channel continue to drive the source robot. This is a separate local presentation adapter that samples the existing WebGL canvas; it does not add another robot state machine. Hit-test poses and anchors stay in browser memory and are not sent to the voice server. The entry point is shown only when the Android browser reports WebXR `immersive-ar` support. It needs a secure context (HTTPS or localhost) and browser permission. iPhones and unsupported browsers keep the normal 2D experience. Depth occlusion and guaranteed persistence across AR sessions remain later slices and require device-specific validation.
+Inside the session every action is a large touch button (at least 48 px): **Place Otto here**, **Reposition Otto**, **Return to floating** and **Exit AR**. Touch is the complete interface. Placement modes also ask the browser for the optional WebXR `hand-tracking` feature; hand input is enabled only when the session actually grants it and reports a hand input source, and then a pinch is a shortcut for **Place Otto here** (a phone tap is never treated as a pinch). The overlay says whether hand tracking is on or not available, and the buttons keep working either way. There is no camera-based hand-tracking fallback: the page processes no camera frames itself, any hand joint poses stay in browser memory, and no landmark, pose or frame is sent to the server.
+
+Voice, expressions, mouth animation and the existing gesture channel continue to drive the source robot. This is a separate local presentation adapter that samples the existing WebGL canvas; it does not add another robot state machine. Hit-test poses and anchors stay in browser memory and are not sent to the voice server. The entry point is shown only when the Android browser reports WebXR `immersive-ar` support. It needs a secure context (HTTPS or localhost) and browser permission. iPhones and unsupported browsers keep the normal 2D experience. Guaranteed persistence across AR sessions remains a later slice and requires device-specific validation.
+
+**Depth occlusion.** When the browser exposes the WebXR depth-sensing API, surface and target modes also ask for the optional `depth-sensing` feature (CPU-optimised, `luminance-alpha` or `float32` data). If the session grants it in one of those forms, real objects nearer than a placed Otto hide the parts of him behind them, with a soft edge; the overlay says "Depth is on". Floating mode never asks for depth, and Otto is not occluded while the visitor is still aiming. Missing, malformed or late depth keeps the last reading for about half a second, then Otto is drawn in front of everything again and the overlay says depth is not ready; occlusion resumes when usable depth returns. A browser without the API, a session that does not grant it, or a format the adapter does not decode simply gets the earlier, non-occluded presentation. Each depth buffer is checked, uploaded to a GPU texture for that frame and dropped: it is never sent to the server, stored or kept after the session. Occlusion has only been exercised against a mocked WebXR session; the exact behaviour on a phone, including the depth image's orientation, still needs a real-device check (#219, #221).
+
+**Saved placement.** Placement normally lasts for one AR session. Where the browser offers WebXR persistent anchors, a placed Otto shows "Remember this spot"; only after that press is the browser's opaque id for the spot kept in `localStorage`, with the mode and the time. The next time the visitor picks the same mode within 30 days, Otto comes back to that spot without aiming. If the spot can't be restored within 10 seconds (the browser lost it, no longer supports it or refuses), Otto opens in floating mode, says why and clears the saved spot. A spot older than 30 days is never restored; the browser's id is kept only as a mark to delete it, for at most 30 more days. "Forget this spot" in AR and "Forget the saved AR spot" in the voice panel delete it. Chrome for Android does not offer persistent anchors today, so on the tested phones nothing is saved and the button never appears. No pose, camera frame, depth, room mesh, label or location is ever stored (#220, #221).
 
 ### Gestures
 
@@ -612,11 +618,39 @@ Otto chirps: six tiny cues synthesised with Web Audio, no audio files (`web/src/
 
 ### Showcase website
 
-A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does. Its faces chapter puts the feeling faces on a mood map (`web/src/site/MoodMap.tsx`, a listbox for keyboard and screen readers) and the status faces in a strip under it. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
+A dark, scroll-driven showcase for Otto lives at `web/site.html` (code in `web/src/site/`, GSAP and Lenis as dev dependencies, used only by this page). It mounts the real `<Otto>` (walking robot and live chat panel) and walks through what he does, in this order: the chat, the features (in four clusters: Talk, Act, Guide, Extend), how it works (the authority chain, D-22), his faces, privacy, and the customiser, then a closing call to action. Its faces chapter puts the feeling faces on a mood map (`web/src/site/MoodMap.tsx`, a listbox for keyboard and screen readers; the arrow keys move on screen) with the status faces in a strip under it, and keeps poses and gestures behind a Faces | Poses | Gestures tablist. The page shows as soon as its fonts are ready (self-hosted with `@fontsource`, no request to Google); the WebGL robot fades in when its code arrives. A host's own "Talk to Otto" button can open the panel with the `panelControls` prop: pass a ref and it is set to `{ open(), close() }` (`PanelControls`, exported from `web/src/otto`).
 
 - **Run it**: `cd web && npm run dev`, then open http://localhost:5173/site.html. Start the voice server (see "Run it") for live chat.
-- **Offline**: when `GET /api/v1/health` fails, the chat falls back to a recorded session, labelled as an illustrative replay.
+- **Offline**: when `GET /api/v1/health` fails, the chat falls back to a recorded session, labelled as an illustrative replay, with Replay and Show all controls. The primary button then reads "Watch Otto in action" ("Watch the demo" in the nav) and scrolls to the replay instead of opening a panel that can't connect; "Try the live chat again" reruns the health check.
 - **Deploy**: `npm run build` emits `dist/site.html` as a static page. Set `VITE_API_URL` to the server origin at build time, and add the site's origin to the server's `CORS_ORIGINS`. A public server should also set its caps: `MAX_TURNS_PER_SESSION` (default 40), `MAX_SESSIONS_PER_IP` (2), `MAX_SESSIONS_PER_IP_PER_HOUR` (12; 0 turns a cap off) and `TRUST_PROXY_HEADERS` (default false; set it only behind a proxy you trust, so the real client IP is used).
+
+## Observability
+
+Every conversation gets a random `session` id and every visitor turn a `turn` id. Each event the server records carries both (D-38): `session.open`, `turn.start`, `tool.proposed`, `policy.decided`, `tool.finished`, `action.sent`, `turn.first_audio`, `turn.end`, `session.close`, and the browser's own reports for the same turn (`client.action_verified` or `client.action_rejected`, `client.playback_started`, `client.playback_finished`). With `LOG_FORMAT=json` one conversation looks like this:
+
+```json
+{"event":"session.open","session":"8f21c3a90b4e7d12","language":"en","detail":"short"}
+{"event":"turn.start","session":"8f21c3a90b4e7d12","turn":"5c0e…","input":"voice"}
+{"event":"tool.proposed","session":"8f21c3a90b4e7d12","turn":"5c0e…","tool":"navigate_to"}
+{"event":"policy.decided","session":"8f21c3a90b4e7d12","turn":"5c0e…","tool":"navigate_to","decision":"allow","risk":"low","request":"…"}
+{"event":"tool.finished","session":"8f21c3a90b4e7d12","turn":"5c0e…","tool":"navigate_to","decision":"allow","status":"returned","duration_ms":3.1}
+{"event":"action.sent","session":"8f21c3a90b4e7d12","turn":"5c0e…","action":"navigate"}
+{"event":"client.action_verified","session":"8f21c3a90b4e7d12","turn":"5c0e…","action":"navigate"}
+{"event":"turn.first_audio","session":"8f21c3a90b4e7d12","turn":"5c0e…","latency_ms":840.2}
+{"event":"turn.end","session":"8f21c3a90b4e7d12","turn":"5c0e…","outcome":"complete","duration_ms":2310.5}
+{"event":"client.playback_finished","session":"8f21c3a90b4e7d12","turn":"5c0e…"}
+```
+
+**What is never recorded.** Transcripts, tool arguments, page context, memory, cards, URLs and exception messages. This is enforced, not a convention: `server/app/telemetry.py` holds an allow-list of event names and of fields, each with a closed set, a fixed pattern or a bounded number, and drops anything else. A tool name the model invents is recorded as `unregistered`.
+
+**Traces and metrics.** One OpenTelemetry span per turn (not per conversation), and `otto.*` metrics: open sessions, refusals by reason, billed session time, turn duration, time to first audio, tool calls and duration, and browser reports. Metric labels are closed enums only, never a session or turn id, so the number of series stays bounded. Export is off by default. To send them to a collector:
+
+```bash
+.venv/bin/pip install opentelemetry-exporter-otlp-proto-http
+OTEL_ENABLED=true OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 .venv/bin/uvicorn app.main:app
+```
+
+Otto exports only its own spans, through providers of its own. ADK's spans can hold prompts and tool arguments, so they are never exported, and ADK's content capture is switched off as well. Prometheus, Grafana or an error tracker sit behind the collector and are your choice. If you add an error tracker, send it exception types, not messages, and tell visitors it exists.
 
 ## Deploying
 
