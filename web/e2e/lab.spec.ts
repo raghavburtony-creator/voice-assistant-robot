@@ -685,6 +685,161 @@ test('phone AR accepts a hand pinch only when hand tracking is granted, and touc
 })
 
 
+test('phone AR hides a placed Otto behind nearer real surfaces only while usable depth arrives, and stops reading depth on exit (#219)', async ({ page }) => {
+  // Three sessions and three half-second depth gaps: give busy CI runners room.
+  test.setTimeout(60_000)
+  await installFakeXRBasics(page, { depthSensing: true, observeDepthMode: true })
+  await page.addInitScript(() => {
+    type Depth = 'valid' | 'none' | 'malformed' | 'throws'
+    const stats = {
+      requests: 0, optionalFeatures: [] as string[], depthSensing: null as unknown,
+      depthReads: 0, depth: 'valid' as Depth, ended: 0, listenersLeft: 0,
+    }
+    Object.defineProperty(window, '__depthStats', { value: stats, configurable: true })
+    const matrix = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1.8, 1])
+    const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    // A 4x2 luminance-alpha buffer: a real surface 1 m away on the left half, 3 m away on the right.
+    const depthBuffer = () => new Uint8Array([
+      0xe8, 0x03, 0xe8, 0x03, 0xb8, 0x0b, 0xb8, 0x0b,
+      0xe8, 0x03, 0xe8, 0x03, 0xb8, 0x0b, 0xb8, 0x0b,
+    ]).buffer
+    const hit = { getPose: () => ({ transform: { matrix } }) }
+    const frame = {
+      getViewerPose: () => ({ views: [{ projectionMatrix: matrix, transform: { inverse: { matrix } } }] }),
+      getHitTestResults: () => [hit],
+      getPose: () => ({ transform: { matrix } }),
+      getDepthInformation: () => {
+        stats.depthReads += 1
+        if (stats.depth === 'throws') throw new DOMException('Depth is not ready', 'InvalidStateError')
+        if (stats.depth === 'none') return null
+        return {
+          width: 4,
+          height: 2,
+          data: stats.depth === 'malformed' ? new ArrayBuffer(3) : depthBuffer(),
+          rawValueToMeters: 0.001,
+          normDepthBufferFromNormView: { matrix: identity },
+        }
+      },
+    }
+    const createSession = () => {
+      const listeners = new Map<string, Set<(event: Event) => void>>()
+      let frameId = 0
+      const timers = new Map<number, number>()
+      return {
+        enabledFeatures: new Set(['local', 'hit-test', 'depth-sensing']),
+        depthUsage: 'cpu-optimized',
+        depthDataFormat: 'luminance-alpha',
+        inputSources: [],
+        addEventListener: (type: string, listener: (event: Event) => void) => {
+          if (!listeners.has(type)) listeners.set(type, new Set())
+          listeners.get(type)!.add(listener)
+        },
+        removeEventListener: (type: string, listener: (event: Event) => void) => { listeners.get(type)?.delete(listener) },
+        updateRenderState: () => {},
+        requestReferenceSpace: async () => ({}),
+        requestHitTestSource: async () => ({ cancel: () => {} }),
+        requestAnimationFrame: (callback: (time: number, next: typeof frame) => void) => {
+          const id = ++frameId
+          timers.set(id, window.setTimeout(() => { timers.delete(id); callback(performance.now(), frame) }, 20))
+          return id
+        },
+        cancelAnimationFrame: (id: number) => { window.clearTimeout(timers.get(id)); timers.delete(id) },
+        end: async () => {
+          stats.ended += 1
+          for (const listener of listeners.get('end') ?? []) listener(new Event('end'))
+          stats.listenersLeft = [...listeners.values()].reduce((n, set) => n + set.size, 0)
+        },
+      }
+    }
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async (_mode: string, init: { optionalFeatures?: string[]; depthSensing?: unknown }) => {
+          stats.requests += 1
+          stats.optionalFeatures = init.optionalFeatures ?? []
+          stats.depthSensing = init.depthSensing ?? null
+          return createSession()
+        },
+      },
+    })
+  })
+  type DepthStats = {
+    requests: number; optionalFeatures: string[]; depthSensing: unknown
+    depthReads: number; depth: string; ended: number; listenersLeft: number
+  }
+  const stats = () => page.evaluate(() => (window as unknown as { __depthStats: DepthStats }).__depthStats)
+  // The shader's occlusion switch, as last set on a draw: 0 off, 1 luminance-alpha occlusion.
+  const depthMode = () => page.evaluate(() => (window as Window & { __arDepthMode?: number }).__arDepthMode)
+  const setDepth = (mode: string) => page.evaluate(value => {
+    (window as unknown as { __depthStats: DepthStats }).__depthStats.depth = value
+  }, mode)
+
+  await page.goto('/lab.html')
+  await page.getByLabel('Use the real Otto').check()
+  await page.getByRole('button', { name: 'Talk to Otto' }).dispatchEvent('click')
+  const panel = page.getByRole('region', { name: 'Voice guide' })
+  const depthLine = page.locator('.otto-ar-overlay__depth')
+
+  // Floating mode never asks for depth: a viewer-relative Otto is never hidden behind the room.
+  await panel.getByRole('button', { name: 'View Otto in AR' }).click()
+  await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+  expect((await stats()).optionalFeatures).not.toContain('depth-sensing')
+  await expect.poll(depthMode).toBe(0)
+  await page.locator('.otto-ar-overlay__exit').click()
+
+  // A placement mode asks for optional CPU depth because the browser exposes it.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  expect(await stats()).toMatchObject({
+    optionalFeatures: ['local', 'hit-test', 'anchors', 'hand-tracking', 'depth-sensing'],
+    depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
+  })
+  // Depth is read while aiming but says nothing until Otto is placed.
+  await expect.poll(async () => (await stats()).depthReads).toBeGreaterThan(0)
+  await expect(depthLine).toHaveCount(0)
+  await expect.poll(depthMode).toBe(0)
+  const place = page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Place Otto here' })
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(depthLine).toHaveText('Depth is on: real objects in front of Otto can hide him.')
+  await expect(depthLine).toHaveAttribute('data-depth', 'active')
+  await expect.poll(depthMode).toBe(1)
+
+  // Depth stops arriving, arrives malformed, or the browser throws: after a short grace Otto is drawn in front again.
+  for (const gap of ['none', 'malformed', 'throws']) {
+    await setDepth(gap)
+    await expect(depthLine).toHaveAttribute('data-depth', 'paused')
+    await expect(depthLine).toHaveText('Depth is not ready, so Otto is drawn in front of everything.')
+    await expect(page.locator('.otto-ar-overlay__exit')).toBeVisible()
+    await expect.poll(depthMode).toBe(0)
+    await setDepth('valid')
+    await expect(depthLine).toHaveAttribute('data-depth', 'active')
+    await expect.poll(depthMode).toBe(1)
+  }
+
+  // Returning to floating turns occlusion off and stops reading depth.
+  await page.locator('.otto-ar-overlay__actions').getByRole('button', { name: 'Return to floating' }).click()
+  await expect(depthLine).toHaveCount(0)
+  await expect.poll(depthMode).toBe(0)
+  const floatingReads = (await stats()).depthReads
+  await page.waitForTimeout(300)
+  expect((await stats()).depthReads).toBe(floatingReads)
+  await page.locator('.otto-ar-overlay__exit').click()
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+
+  // Page hide ends a session that is reading depth; no frame, and so no depth read, runs after it.
+  await panel.getByRole('button', { name: 'Place Otto on a surface' }).click()
+  await expect(place).toBeEnabled()
+  await place.click()
+  await expect(depthLine).toHaveAttribute('data-depth', 'active')
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await expect(panel.getByRole('button', { name: 'Place Otto on a surface' })).toBeVisible()
+  const afterHide = await stats()
+  await page.waitForTimeout(300)
+  expect(await stats()).toMatchObject({ depthReads: afterHide.depthReads, listenersLeft: 0 })
+  expect(afterHide.ended).toBeGreaterThanOrEqual(3)
+})
+
 test('the page reports a turn back to the server: playback start and finish, and an action it refused (D-38)', async ({ page }) => {
   await page.goto('/lab.html')
   await page.getByLabel('Use the real Otto').check()
