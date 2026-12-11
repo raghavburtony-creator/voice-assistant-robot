@@ -10,7 +10,10 @@ type Props = { ar: PhoneARState }
 export function phoneARPlacementStatus(
   ar: Pick<PhoneARState, 'placementMode' | 'placed' | 'placementNotice'> & Partial<Pick<PhoneARState, 'restoringPlacement'>>,
 ): string {
-  if (ar.placed) return ar.placementNotice ?? 'Otto is placed at the pose you selected.'
+  // A notice is the newest thing the hook told the visitor (a lost hit, a fallback, a save result), so it wins over
+  // every stage line. It is set and cleared only by stage changes in usePhoneAR, never by hit-test flicker.
+  if (ar.placementNotice) return ar.placementNotice
+  if (ar.placed) return 'Otto is placed at the pose you selected.'
   if (ar.restoringPlacement) return 'Bringing Otto back to the spot you saved…'
   return ar.placementMode === 'surface'
     ? 'Move your phone slowly until a surface is detected, then place Otto.'
@@ -110,6 +113,10 @@ export default function PhoneARControls({ ar }: Props) {
           )}
         </div>
       </div>
+    )}
+    {/* Floating mode has no placement group, so a notice (the fallback, "Otto is floating") gets its own quiet status. */}
+    {active && !placing && ar.placementNotice && (
+      <div className="otto-ar-overlay__notice"><p role="status">{ar.placementNotice}</p></div>
     )}
     <button ref={exitRef} type="button" className="otto-ar-overlay__exit" onClick={ar.exit}>Exit AR</button>
   </>
