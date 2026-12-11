@@ -163,8 +163,18 @@ describe('the shader variant that draws what he wears', () => {
     }
     expect(fragSource(false)).toBe(fragSource(false, false))
     const dressed = preprocess(fragSource(true, true))
-    expect(dressed).toMatch(/propsHead\(p\)/)
+    expect(dressed).toMatch(/propsMarch\(ro, rd/)
     expect(dressed).toMatch(/glyphSD/) // with the faces code
+  })
+
+  it('keeps props out of the robot’s own field, so its shadows, occlusion and normals cost what they did', () => {
+    const body = (src: string, name: string) => { const i = src.indexOf(name); return src.slice(i, src.indexOf('\n}\n', i)) }
+    const plain = preprocess(fragSource(true)), dressed = preprocess(fragSource(true, true))
+    for (const fn of ['vec2 head(vec3 p, bool fine)', 'vec2 sceneD(vec3 ps, bool fine)', 'float softShadow(', 'float calcAO(']) {
+      expect(body(dressed, fn), fn).toBe(body(plain, fn))
+    }
+    // The props field is compiled into the march and the normal's loop only.
+    expect(dressed.match(/propsD\(/g)?.length).toBe(3) // its definition and those two calls
   })
 
   it('draws every prop the kit lists', () => {

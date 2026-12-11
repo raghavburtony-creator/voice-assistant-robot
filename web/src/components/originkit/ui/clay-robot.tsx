@@ -1128,10 +1128,13 @@ void main() {
 /* Otto: the props variant's shader code (OTTO_PROPS): what Otto wears, as parts of the robot's field, their paints and
    the overlays. It is spliced into FRAG only when that variant is built (PROPS_PATCHES), so the default and faces
    variants compile exactly the robot's own source text, at the robot's own cost. */
-const PROPS_GLSL = `/* Otto: what Otto wears. Each prop is clay in the robot's own field, in head space (eyes and head slots, so it turns,
-   tips and squashes with the head) or body space (neck slot), scaled by its slot's pop about the slot's anchor. Paints
-   are material ids from 3 up (propPaint). Lenses, the helmet's glass and the halo's glow are not in the field: they
-   are laid over the finished pixel (propOverlay). Ids are the indices of PROPS in otto/robot/robot.ts + 1. */
+const PROPS_GLSL = `/* Otto: what Otto wears. Each prop is clay in its own field (propsD), in head space (eyes and head slots, so it turns,
+   tips and squashes with the head) or body space (neck slot), scaled by its slot's pop about the slot's anchor. It is
+   marched on its own, after the robot (propsMarch), and never enters the robot's field (sceneD): the robot's shadows,
+   occlusion and normals cost what they always did, and the props code is compiled into two places only (the march and
+   propN), not into every probe. Props are lit, shaded and occluded by the robot, and cast no shadow of their own.
+   Paints are material ids from 3 up (propPaint). Lenses, the helmet's glass and the halo's glow are not in the field:
+   they are laid over the finished pixel (propOverlay). Ids are the indices of PROPS in otto/robot/robot.ts + 1. */
 #define PM_DARK 3.0
 #define PM_GOLD 4.0
 #define PM_RED 5.0
@@ -1364,11 +1367,10 @@ vec2 headProp(vec3 p, int id) {
     return r;
 }
 
-// Otto: the eyes and head slots, popped, in head space (the head's own field adds them). The shadow and sky probes
-// (coarse) leave the eyes props out: they sit on the screen, and cast nothing worth tracing.
-vec2 propsHead(vec3 p, bool fine) {
+// Otto: the eyes and head slots, popped, in head space.
+vec2 propsHead(vec3 p) {
     vec2 r = vec2(1e5, PM_DARK);
-    if (fine && uProp.x > 0.5 && uPop.x > 0.01) {
+    if (uProp.x > 0.5 && uPop.x > 0.01) {
         vec2 e = eyesProp((p - EYES_A) / uPop.x + EYES_A, int(uProp.x + 0.5));
         r = pU(r, e.x * uPop.x, e.y);
     }
@@ -1516,6 +1518,47 @@ void propOverlay(vec3 o, vec3 d, float tHit, float fp, inout vec3 mul, inout vec
 }
 `
 
+/* Otto: the props' own field, normal and march, after the robot's (they need its toBody and toHead). */
+const PROPS_MARCH_GLSL = `// Otto: every prop worn, at a world point: distance (world units) and paint.
+vec2 propsD(vec3 p) {
+    float kq = min(uSq.x, uSq.y);
+    vec3 pr = toBody(uW2S * p);
+    vec2 r = propsHead(toHead(pr));
+    vec2 n = neckProp(pr);
+    if (n.x < r.x) r = n;
+    return vec2(r.x * kq * uScale, r.y);
+}
+
+// Otto: the props' normal from four probes in a loop (iq's tetrahedron), so the field is compiled once here, not four
+// times; the bound reads a uniform so the compiler cannot unroll it.
+vec3 propN(vec3 p, float e) {
+    vec3 n = vec3(0.0);
+    for (int i = min(uSamples, 0); i < 4; i++) {
+        vec3 k = 2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0;
+        n += k * propsD(p + k * e).x;
+    }
+    return normalize(n);
+}
+
+/* Otto: sphere-traces the props from t0 to t1 (no further than the robot's own hit). Returns the hit's t, or -1 for
+   none; hd gets the hit's distance and paint, rmin the ray's closest approach in pixels (for the edge test). */
+float propsMarch(vec3 ro, vec3 rd, float t0, float t1, float pxk, float hitAt, int steps, out vec2 hd, out float rmin) {
+    float t = t0;
+    rmin = 1e9;
+    hd = vec2(0.0, PM_DARK);
+    for (int i = 0; i < 80; i++) {
+        if (i >= steps) break;
+        vec2 dd = propsD(ro + rd * t);
+        float fp = pxk * t;
+        if (dd.x < hitAt * fp) { hd = dd; return t; }
+        rmin = min(rmin, dd.x / fp);
+        t += dd.x;
+        if (t > t1) break;
+    }
+    return -1.0;
+}
+`
+
 /** Otto: where the props code goes into FRAG: each anchor occurs once in it, and is replaced by its text. */
 export const PROPS_PATCHES: readonly (readonly [string, string])[] = [
     [`uniform vec4 uFx;
@@ -1529,54 +1572,39 @@ uniform vec3 uPropB;
 `],
     [`/* head space: origin at the helmet's centre`, `${PROPS_GLSL}
 /* head space: origin at the helmet's centre`],
-    [`    if (!fine) return vec2(sh, 1.0);
-`, `    vec2 pd = propsHead(p, fine); // Otto: what he wears on the eyes and head
-    if (!fine) return vec2(min(sh, pd.x), 1.0);
-`],
-    [`    return sh < scr ? vec2(sh, 1.0) : vec2(scr, 2.0);
-`, `    vec2 hr = sh < scr ? vec2(sh, 1.0) : vec2(scr, 2.0);
-    return pd.x < hr.x ? pd : hr; // Otto
-`],
-    [`    float bh = sdBox(ph, HEAD_B) * kq;
-    float bb = sdBox(pr - BODY_C, BODY_B) * kq;
-    float far = min(bh, bb);
-`, `    // Otto: the head's box, or the box round the eyes and head props if nearer; the neck slot has its own.
-    float bh = min(sdBox(ph, HEAD_B), sdBox(ph - uPropC, uPropB)) * kq;
-    float bb = sdBox(pr - BODY_C, BODY_B) * kq;
-    float bn = uProp.z > 0.5 ? sdBox(pr - NECK_C, NECK_B) * kq : 1e5;
-    float far = min(min(bh, bb), bn);
-`],
-    [`            if (h.x < res.x) res = h;
-        }
-    }
-    return res;
-`, `            if (h.x < res.x) res = h;
-        }
-    }
-    // Otto: the neck slot.
-    if (bn < res.x) {
-        vec2 nd = neckProp(pr);
-        nd.x *= kq;
-        if (nd.x < res.x) res = nd;
-    }
-    return res;
-`],
+    [`float mapD(vec3 p) { return sceneD(uW2S * p, true).x * uScale; }
+`, `float mapD(vec3 p) { return sceneD(uW2S * p, true).x * uScale; }
+${PROPS_MARCH_GLSL}`],
     [`    float idC = 0.0, tWarm = 0.0;
 `, `    float idC = 0.0, tWarm = 0.0;
-    // Otto: the centre ray in head space and where it met the robot, for the overlays.
+    // Otto: the centre ray in head space and where it met the robot or a prop, for the overlays.
     vec3 dhC = vec3(0.0, 0.0, -1.0);
     float tC = 1e9;
-`],
-    [`        span = spanWith(span, slab(ohd, uHead * db, vec3(0.0), HEAD_B + 0.02));
-`, `        span = spanWith(span, slab(ohd, uHead * db, vec3(0.0), HEAD_B + 0.02));
-        if (uProp.x + uProp.y > 0.5) span = spanWith(span, slab(ohd, uHead * db, uPropC, uPropB + 0.02)); // Otto: the props' box
-        if (uProp.z > 0.5) span = spanWith(span, slab(ob, db, NECK_C, NECK_B + 0.02)); // Otto: the neck slot
 `],
     [`            if (s == 0 && hit && rmin >= 1.5) tWarm = t;
         }
 `, `            if (s == 0 && hit && rmin >= 1.5) tWarm = t;
         }
-        if (s == 0) { dhC = uHead * db; tC = hit ? t : 1e9; } // Otto
+        // Otto: what he wears, marched in its own boxes up to the robot's hit; a prop hit nearer is the sample's. A ray
+        // that only brushes past a prop counts as an edge, so prop outlines are supersampled like the robot's.
+        bool propHit = false;
+        if (uProp.x + uProp.y + uProp.z > 0.5) {
+            vec2 ps = vec2(1e9, -1e9);
+            if (uProp.x + uProp.y > 0.5) ps = spanWith(ps, slab(ohd, uHead * db, uPropC, uPropB + 0.02));
+            if (uProp.z > 0.5) ps = spanWith(ps, slab(ob, db, NECK_C, NECK_B + 0.02));
+            float pEnd = min(ps.y, hit ? t : tf);
+            if (pEnd > max(ps.x, 0.0)) {
+                vec2 pd;
+                float prm;
+                float tp = propsMarch(ro, rd, max(ps.x, 0.0), pEnd, pxk, hitAt, s == 0 ? 80 : 40, pd, prm);
+                if (tp > 0.0) { hit = true; propHit = true; t = tp; hitD = pd; }
+                else { near = min(near, prm); rmin = min(rmin, prm); }
+            }
+        }
+        if (s == 0) { dhC = uHead * db; tC = hit ? t : 1e9; }
+`],
+    [`                n = calcN(p, hitD.x, max(pxk * t * 0.5, 0.0015 * uScale));
+`, `                n = propHit ? propN(p, max(pxk * t * 0.5, 0.0015 * uScale)) : calcN(p, hitD.x, max(pxk * t * 0.5, 0.0015 * uScale)); // Otto
 `],
     [`                vec3 alb = id > 1.5 ? uVisor : uClay;
 `, `                // Otto: a prop's own paint, gloss and glow.
@@ -2244,8 +2272,6 @@ export default function ClayRobot({
             if (variant >= 1 && facesPack === null && !(variant === 2 && propsPack)) facesPack = buildProgram(g, true) ?? false
             const pack = (variant === 2 && propsPack) || (variant >= 1 && facesPack) || basePack
             const dressed = !!propsPack && pack === propsPack
-            // Otto: an eyes or head prop grows the head's box (and the scene's, for a hat).
-            const wearsUp = dressed && !!ctl && (ctl.propEyes > 0 || ctl.propHead > 0)
             if (pack) { program = pack.prog; uni = pack.uni }
             g.useProgram(program)
             g.uniform2f(uni.uRes, W, H)
@@ -2263,7 +2289,7 @@ export default function ClayRobot({
             g.uniformMatrix3fv(uni.uHead, false, mHead)
             g.uniform4f(uni.uEye, eyeX.x + eyeOffX, eyeY.x + eyeOffY, open, joy)
             g.uniform3f(uni.uBoxMin, walkX - 3.25, -0.05, -2.7)
-            g.uniform3f(uni.uBoxMax, walkX + 3.25, (wearsUp ? 7.75 : 6.55) + lift + Math.max(0, -sq) * 6, 2.7) // Otto: + a hat
+            g.uniform3f(uni.uBoxMax, walkX + 3.25, 6.55 + lift + Math.max(0, -sq) * 6, 2.7)
             g.uniform3f(uni.uSun, sunX, sunY, sunZ)
             g.uniform3f(uni.uSunCol, SUN[0] * ss, SUN[1] * ss, SUN[2] * ss)
             g.uniform3f(uni.uSky, SKY[0] * sk, SKY[1] * sk, SKY[2] * sk)
