@@ -29,7 +29,7 @@ type Props = {
   pose: RobotPose
   /** The face its owner wants (a voice session's, a host's); passing moods from events show over it for a moment. */
   expression: RobotExpression
-  /** What he wears, chosen by the host; an event's passing prop (the awareness overlay) shows over it. */
+  /** What he wears, chosen by the host; a slot set by an avatar `prop` event (the awareness overlay) takes over until a later event changes it. */
   worn?: PropSet
   say?: string
   mouth?: MouthSource
@@ -142,7 +142,7 @@ export default function OttoStage({
   // A question to the visitor (permission) shows even in a conversation: it is the one thing the voice's face must not hide.
   const face = asleep ? 'resting' : aware.asking ? 'alert' : conversing ? expression : aware.face ?? expression
   // A long task: think hard, if nothing else has a pose for him.
-  // What he wears: the host's choice with an event's passing prop laid over it (never per frame: it changes with the overlay).
+  // What he wears: the host's choice with the avatar's props laid over it, slot by slot (never per frame: it changes with the overlay).
   const shownWorn = useMemo(() => wearing(worn ?? NO_PROPS, aware.worn), [worn, aware.worn])
   const shownPose = pose === 'idle' && aware.thinking && !conversing ? 'thinking' : pose
 

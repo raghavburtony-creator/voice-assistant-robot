@@ -68,7 +68,7 @@ type Props = {
   config?: OttoConfig
   /** Lets your code show things on the page (`guide.show('save')`, `guide.startTask(...)`). Optional; keep the same object. */
   guide?: OttoGuide
-  /** What Otto wears, one prop (or none) per slot (robot.ts: PROPS). Passing props from app events show over it for a moment. */
+  /** What Otto wears, one prop (or none) per slot (robot.ts: PROPS). A prop sent by an avatar `prop` event takes over its slot and stays until a later event changes it. */
   worn?: PropSet
   /** For tests and the lab: a stand-in for the server's WebSocket. */
   createSocket?: (url: string) => WebSocket
