@@ -4,6 +4,6 @@
 - [Idle lifecycle](idle-lifecycle.md) - Idle rules; useIdleLifecycle (verified)
 - [Movement stage](movement-stage.md) - Where Otto stands on the page; useStage (verified)
 - [Otto component](otto-component.md) - Session lifecycle; OttoStage, OttoDock (verified)
-- [Faces, gestures and mouth](robot-faces-gestures.md) - 34 faces with eye glyphs and effects, gestures; mouth.ts lip-sync (D-07) (verified)
+- [Faces, gestures and mouth](robot-faces-gestures.md) - 34 faces with eye glyphs and effects, 20 props, gestures; mouth.ts lip-sync (D-07) (verified)
 - [Robot renderer](robot-renderer.md) - Vendored WebGL shader robot (D-10, D-12); ClayScene, clay-robot.tsx (verified)
 - [Sound cues](sound-cues.md) - Synthesised, gesture-gated sound (D-11); soundCues, useGestureSounds (verified)

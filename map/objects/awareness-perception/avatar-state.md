@@ -3,8 +3,8 @@ type: object
 cluster: awareness-perception
 universe: live
 status: verified
-verified: 2026-12-10
-commit: bd7a809
+verified: 2026-12-11
+commit: 799f12a
 entity: server/app/voice/avatar.py
 description: The avatar message server side and awareness/avatar.ts client side
 ---
@@ -19,11 +19,12 @@ An avatar event says what is happening, never what Otto should decide. It reuses
 
 ## Shape
 
-- Server kinds and clean-up: [`server/app/voice/avatar.py:16`](../../../server/app/voice/avatar.py), [`server/app/voice/avatar.py:78`](../../../server/app/voice/avatar.py); kinds match the browser: [`server/tests/test_avatar.py:22`](../../../server/tests/test_avatar.py).
+- Server kinds and clean-up: [`server/app/voice/avatar.py:16`](../../../server/app/voice/avatar.py), [`server/app/voice/avatar.py:85`](../../../server/app/voice/avatar.py) (including the `prop` kind: a slot and a prop name of that slot, or `null` to take it off); kinds match the browser: [`server/tests/test_avatar.py:22`](../../../server/tests/test_avatar.py).
 - Only server code can send it; it is not a tool: [`server/app/voice/bridge.py:708`](../../../server/app/voice/bridge.py).
-- Browser kinds and `parseAvatarEvent`: [`web/src/otto/awareness/avatar.ts:26`](../../../web/src/otto/awareness/avatar.ts), [`web/src/otto/awareness/avatar.ts:69`](../../../web/src/otto/awareness/avatar.ts).
-- `toOttoEvents` maps to existing events; `listening`, `speaking`, `interruption` map to nothing because session status already drives them: [`web/src/otto/awareness/avatar.ts:108`](../../../web/src/otto/awareness/avatar.ts).
-- Wired in `Otto.tsx`: [`web/src/otto/Otto.tsx:132`](../../../web/src/otto/Otto.tsx).
+- Browser kinds and `parseAvatarEvent`: [`web/src/otto/awareness/avatar.ts:27`](../../../web/src/otto/awareness/avatar.ts), [`web/src/otto/awareness/avatar.ts:72`](../../../web/src/otto/awareness/avatar.ts).
+- `toOttoEvents` maps to existing events; `listening`, `speaking`, `interruption` map to nothing because session status already drives them: [`web/src/otto/awareness/avatar.ts:117`](../../../web/src/otto/awareness/avatar.ts).
+- A `prop` event is state, not a reaction: `toOttoEvents` makes an `express` event with topic `prop`, `applyPropEvent` layers it into an overlay and `useAwareness` returns it as `worn`, kept until a later event and applied even while Otto talks or sleeps: [`web/src/otto/awareness/avatar.ts:154`](../../../web/src/otto/awareness/avatar.ts), [`web/src/otto/awareness/useAwareness.ts:159`](../../../web/src/otto/awareness/useAwareness.ts). The model cannot send it (D-02, D-16).
+- Wired in `Otto.tsx`: [`web/src/otto/Otto.tsx:135`](../../../web/src/otto/Otto.tsx).
 
 ## Connected to
 
