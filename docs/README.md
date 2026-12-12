@@ -20,7 +20,7 @@ If two current authoritative documents disagree, do not choose silently. Add a `
 
 | Retired area | Historical decisions and records |
 |---|---|
-| Sign-language pilot, adapter and personal BSL prototype (E4 retired; Q-09 dropped 2026-11-27) | D-21 and retained D-29; `web/src/otto/sign/`, `web/src/otto/signRecognition.ts`, `web/src/lab/fakeSignRecognizer.ts`, `web/e2e/sign.spec.ts`; completed history: [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92), [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123) |
+| Sign-language pilot and personal BSL prototype (E4 retired; Q-09 dropped 2026-11-27) | D-21 and historical D-29; dormant implementation and tests removed by D-41; completed history: [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92), [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123) |
 
 ## What to load for a task
 
