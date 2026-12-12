@@ -5,7 +5,7 @@
 > **Decisions:** D-02, D-14, D-16, D-19, D-22, D-30; Q-04, Q-10.
 > **Implementation:** server/app/voice/tool_registry.py; policy.py; tools.py; sink.py; bridge.py; web/src/otto/messages.ts; host App.tsx onAction.
 > **Tests:** server/tests/test_architecture.py; test_integration_chain.py; test_voice.py; test_environmental.py.
-> **Related:** A3–A5, A7–A8; tools-and-permissions and architecture-boundaries decisions; UML 02 and 05; map/processes/tool-call-chain.md and action-to-page.md.
+> **Related:** A3–A5, A7–A8; tools-and-permissions and architecture-boundaries decisions; UML 02 and 05.
 # A6 Tool execution and runtime authority
 
 ### Who decides at runtime
@@ -38,7 +38,7 @@ Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should b
 | Multimodal input and environmental intelligence (E3, E5) | the visitor starts the input; frames are data | the visitor (D-21); any action they lead to still goes through links 1 to 5 | No |
 | Spatial / AR (E6) | no new proposer | Otto, through the same robot state | No. The Android phone AR adapter (D-28) adds no tool or action, and its hit-test poses and anchors stay in the browser
 
-Engineering agents (`.claude/agents/`) have no runtime authority and no architectural authority. They work inside the decisions in [decision register](../decisions/README.md), and a person reviews their pull requests, except that the owner has authorised an agent to review and squash-merge a PR it opened for them under the gate in [CLAUDE.md](../../CLAUDE.md#review-and-merge); decisions, answers to a `Q-xx` and edits to that gate stay with a person.
+Contributors, human or automated, have no runtime authority and no architectural authority. They work inside the decisions in [decision register](../decisions/README.md), and the maintainer reviews and merges every pull request; decisions and answers to a `Q-xx` stay with the maintainer.
 
 ### Server-side tool policy (POL-01)
 
@@ -59,4 +59,3 @@ No prose, transcript, avatar state or model observation directly executes an act
 - New tool registration belongs in `tool_registry.py`; permission/risk semantics belong in `policy.py`; concrete behaviour belongs in `tools.py`; browser action delivery belongs in `sink.py` and the host callback.
 - Extension tools use the same registry and policy path; see [A8](extensions-and-tasks.md).
 - Environmental proposal validation is a separate input adapter into the existing awareness vocabulary, not a second action route.
-- The map's [tool call chain](../../map/processes/tool-call-chain.md), [action to page](../../map/processes/action-to-page.md) and effects index show implementation impact; the decision log and this specification remain authoritative.

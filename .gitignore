@@ -16,15 +16,14 @@ dist-lib/
 
 web/test-results/
 
-# Claude Code worktrees (one per task, see CLAUDE.md)
-.claude/worktrees/
+.claude/
+.mcp.json
 
 # Runtime data (the continuity store)
 server/data/
 
-# Local sign-language ML data and generated model artifacts
-ml/sign/data/
-ml/sign/runs/
-ml/sign/checkpoints/
-
 *.egg-info/
+
+# Tauri shell build output
+web/src-tauri/gen/
+web/src-tauri/target/

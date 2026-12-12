@@ -1,15 +1,6 @@
-Agents imported from ECC 2.2.3 (https://github.com/affaan-m/ECC):
-  .claude/agents/typescript-reviewer.md
-  .claude/agents/react-reviewer.md
-  .claude/agents/python-reviewer.md
-  .claude/agents/fastapi-reviewer.md (removed: merged into python-reviewer)
-  .claude/agents/security-reviewer.md
-  .claude/agents/performance-optimizer.md
-  .claude/agents/a11y-architect.md
-
 MIT License
 
-Copyright (c) 2026 Affaan Mustafa
+Copyright (c) 2026 Raghav Burtony
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

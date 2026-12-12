@@ -5,7 +5,7 @@
 > **Decisions:** D-01, D-02, D-04, D-09, D-22, D-27, D-33; Q-05 was dropped.
 > **Implementation:** server/app/main.py; config.py; voice/route.py, bridge.py, session/, model.py, tool_registry.py, policy.py, tools.py, sink.py.
 > **Tests:** server/tests/test_architecture.py; test_integration_chain.py; test_voice.py.
-> **Related:** A4–A6; architecture-boundaries and voice-and-sessions decisions; UML 02–03; map/objects/session-wire/ and tools-policy/.
+> **Related:** A4–A6; architecture-boundaries and voice-and-sessions decisions; UML 02–03.
 # A3 Backend architecture
 
 ## Service boundaries and dependency direction
@@ -68,4 +68,3 @@ This reflects the current code layout; it does not propose a new runtime orchest
 - Do not add a parallel agent, router, action path or event bus (D-19, D-22).
 - Do not infer a stronger server-layer rule from the web's D-13 test. Q-05 was explicitly dropped rather than adopting an unverified split.
 
-Implementation impact: [session-wire objects](../../map/objects/session-wire/_index.md), [tools-policy objects](../../map/objects/tools-policy/_index.md), [effects index](../../map/effects/CONTEXT.md).

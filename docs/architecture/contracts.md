@@ -5,7 +5,7 @@
 > **Decisions:** D-02, D-03, D-18, D-22, D-23; Q-08.
 > **Implementation:** server/app/voice/route.py; tool_registry.py; research.py; web/src/otto/messages.ts; web/src/otto/gemini/channels.ts.
 > **Tests:** server/tests/test_voice.py; test_integration_chain.py; test_research.py; web message-schema tests.
-> **Related:** A4, A6, A7; contracts-and-protocol and tools-and-permissions decisions; UML 04–05; map/objects/voice-client/message-schema.md and session-wire/wire-protocol.md.
+> **Related:** A4, A6, A7; contracts-and-protocol and tools-and-permissions decisions; UML 04–05.
 # A5 Protocol and result contracts
 
 ### Structured tool results (OBS-01)
@@ -48,4 +48,4 @@ The richer evidence/provenance contract in #57 may extend the basic registry res
 
 ## Traceability rule
 
-When a message type or field changes, update the server contract, browser schema, bridge handler, fake server and tests as one contract change. Route to implementation impact through [map/effects/CONTEXT.md](../../map/effects/CONTEXT.md#wire-schema-messages-between-browser-and-server).
+When a message type or field changes, update the server contract, browser schema, bridge handler, fake server and tests as one contract change.

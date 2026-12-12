@@ -5,7 +5,7 @@
 > **Decisions:** Q-01 (dropped); Q-05 (dropped).
 > **Implementation:** server/app/voice/bridge.py; model.py; web/src/otto/gemini/transports.ts; server/tests/test_voice.py.
 > **Tests:** No credential-backed Live smoke test is planned (Q-01 dropped); mocked tests do not establish live provider connectivity.
-> **Related:** A4, A9, A10; voice-and-sessions topic; UML 04; map/objects/session-wire/.
+> **Related:** A4, A9, A10; voice-and-sessions topic; UML 04.
 # A12 Risks and evidence gaps
 
 | Risk / gap | Current evidence | Disposition |

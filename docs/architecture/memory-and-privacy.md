@@ -5,7 +5,7 @@
 > **Decisions:** D-17, D-21, D-26, D-31, D-34, D-35, D-36; Q-03, Q-07, Q-12, Q-14, Q-15.
 > **Implementation:** server/app/voice/memory_service.py; memory_consent.py; forget.py; privacy.py; continuity.py; route.py; bridge.py; session/memory_panel.py; session/inbox.py; outbox.py; handoff.py; context_steward.py; web voice panel, context-pressure messages and visitor-selected task/decision handoff.
 > **Tests:** server/tests/test_memory_service.py; test_memory_consent.py; test_privacy.py; test_continuity.py; test_outbox.py; test_handoff.py; test_context_steward.py; durable-task integration tests; web message and lab reconnect tests.
-> **Related:** A4–A6, A8, A10; memory-and-privacy decision topic; UML 06–07; map/objects/memory-privacy/ and memory processes.
+> **Related:** A4–A6, A8, A10; memory-and-privacy decision topic; UML 06–07.
 # A7 Memory, privacy and visitor control
 
 ### Visitor-confirmed memory writes (MEM-01)
@@ -61,4 +61,3 @@ Memory is not a transcript store. The root README's Memory and Privacy sections 
 4. The server consumes the request once, applies policy and records the permitted outcome.
 5. The visitor can list and forget one item or request owner-wide forgetting; audit rows and withdrawal markers retain the separate semantics recorded above.
 
-Implementation map: [memory/privacy objects](../../map/objects/memory-privacy/_index.md), [memory proposal](../../map/processes/memory-proposal.md), [forget visitor](../../map/processes/forget-visitor.md), [effects index](../../map/effects/CONTEXT.md).
