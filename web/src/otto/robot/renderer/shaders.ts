@@ -12,6 +12,7 @@ export const VERTEX_SHADER = [
 ].join('\n')
 
 const PROPS_GLSL = String.raw\`
+// Otto: independently authored signed-distance fields for the robot's wardrobe.
 uniform vec3 uProp;
 uniform vec3 uPop;
 float propsD(vec3 p) {
