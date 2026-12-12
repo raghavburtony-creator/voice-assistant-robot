@@ -16,8 +16,8 @@
 
 ## D-10 The initial clay renderer was vendored, with marked changes (superseded by D-39)
 
-**Decision (historical):** The initial robot renderer was a third-party component, and Otto-specific additions were marked `Otto:` inside that source. This approach is retired; the third-party implementation has been removed from the repository.
-**Why (historical):** The host-specific changes once needed to be distinguishable from the separately sourced renderer. D-39 replaces that arrangement with an independently authored implementation owned by this repository.
+**Decision:** (historical) The initial robot renderer was a third-party component, and Otto-specific additions were marked `Otto:` inside that source. This approach is retired; the third-party implementation has been removed from the repository.
+**Why:** (historical) The host-specific changes once needed to be distinguishable from the separately sourced renderer. D-39 replaces that arrangement with an independently authored implementation owned by this repository.
 **Where:** Historical record only. The current renderer is governed by D-39.
 
 ## D-11 Sound is synthesised and waits for a gesture
