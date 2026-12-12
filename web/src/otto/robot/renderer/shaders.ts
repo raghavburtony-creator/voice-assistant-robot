@@ -345,6 +345,7 @@ vec3 facePaint(vec3 base, vec3 q) {
 }
 #endif
 
+// OTTO_PROPS_FUNCTIONS
 void main() {
   vec2 p = (vUv*2.0-1.0);
   p.x *= uRes.x/uRes.y;
@@ -386,7 +387,6 @@ void main() {
     col = pillPaint(col,hq);
 #endif
   }
-  // OTTO_PROPS_FUNCTIONS
   // OTTO_PROPS_MARCH
   // OTTO_PROPS_SHADE
   col = pow(max(col,vec3(0.0)),vec3(0.94));
