@@ -14,11 +14,11 @@
 **Why:** The mouth carries speech timing, and it moves only within the visor.
 **Where:** README, "How it works" and "Movement".
 
-## D-10 The clay robot is vendored, with marked changes
+## D-10 The initial clay renderer was vendored, with marked changes (superseded by D-39)
 
-**Decision:** `clay-robot.tsx` is Originkit's component, added with `npx originkit add clay-robot`. Every Otto change in it is marked `Otto:`.
-**Why:** Re-running the add command overwrites the file, so the changes must be easy to find and re-apply.
-**Where:** `web/src/components/originkit/ui/clay-robot.tsx`; README, "Otto's robot".
+**Decision:** (historical) The initial robot renderer was a third-party component, and Otto-specific additions were marked `Otto:` inside that source. This approach is retired; the third-party implementation has been removed from the repository.
+**Why:** (historical) The host-specific changes once needed to be distinguishable from the separately sourced renderer. D-39 replaces that arrangement with an independently authored implementation owned by this repository.
+**Where:** Historical record only. The current renderer is governed by D-39.
 
 ## D-11 Sound is synthesised and waits for a gesture
 
@@ -70,6 +70,13 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 **Where:** Existing capture limits and lifecycle: `web/src/otto/capture.ts`, `useScreenShare.ts`, `ScreenShare.tsx`, `useVoiceAssistant.ts` and `server/app/voice/bridge.py` (D-21). Existing text/session path: `useVoiceAssistant.ts`, `messages.ts`, `bridge.py` and the panel transcript in `VoiceAssistant.tsx`. The sign adapter and its tests are to be added by the SIG-02 implementation issue. Slice shipped, no model selected: the adapter boundary (`web/src/otto/sign/`) and a lab-only fake recognizer.
 
 **Retirement note (2026-11-27):** E4 and Q-09 were retired from the active roadmap when the project focus shifted to hand-gesture navigation. Q-09 is marked `dropped`, not answered: no community-confirmed language, pilot task or dataset decision was made. D-29 remains in the log as historical safety guidance if sign-language work is proposed again; it is not a commitment to continue implementation.
+
+## D-39 Otto's clay renderer is independently authored
+
+**Decision:** The robot renderer is written and maintained in this repository at `web/src/otto/robot/renderer/ClayRobot.tsx` and `web/src/otto/robot/renderer/shaders.ts`. It is an original WebGL 2 signed-distance-field implementation, with no third-party component source and no 3D library. The renderer preserves the scene's `ClayControl` contract, transparency, facial features, wardrobe hooks and three lazy shader variants (base, faces, and faces plus props). D-39 supersedes D-10.
+**Why:** The public MIT release must contain implementation code whose provenance and licensing are clear. An independently authored renderer avoids republishing a component whose licence grant is not recorded in the repository, while retaining the robot's existing host-facing behaviour and test contract.
+**Where:** `web/src/otto/robot/renderer/ClayRobot.tsx`, `web/src/otto/robot/renderer/shaders.ts`, `ClayScene.tsx`, `ClayScene.test.ts` and `props.test.ts`; README, "Otto's robot".
+
 ## Open questions
 
 | ID | Question | Blocks | Owner | Status |

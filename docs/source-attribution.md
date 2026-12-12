@@ -6,9 +6,8 @@ This register separates **code actually present in Otto** from **architectural r
 
 | Source | Otto location / use | Disposition | Licence and provenance status |
 |---|---|---|---|
-| Originkit Clay Robot | `web/src/components/originkit/ui/clay-robot.tsx` | Vendored component, then adapted for Otto. D-10 requires every Otto change to carry an `Otto:` marker. The component's own header describes its visual starting point as a still supplied by the user and says the character was recoloured and reshaped. | The repository does not include an Originkit licence grant in this file. Preserve the vendored attribution and verify the upstream package's licence/terms before republishing the component independently. |
 
-Otto and the earlier prototypes it grew from were written by Raghav Burtony. The rows above are the only third-party code in the repository; this table records what the repository currently establishes and does not replace upstream licence review.
+Otto and the earlier prototypes it grew from were written by Raghav Burtony. No third-party implementation component is currently vendored in Otto. The architectural references below are design references only, unless a row explicitly records a copied or adapted implementation.
 
 ## Architectural references from roadmap issues
 
