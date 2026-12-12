@@ -1,4 +1,3 @@
-/* Tailwind utilities for Originkit components, without its CSS reset (preflight), which would restyle the voice panel. */
+/* Tailwind theme and utilities for Otto's showcase and voice panel. */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
-@source "./components/originkit";

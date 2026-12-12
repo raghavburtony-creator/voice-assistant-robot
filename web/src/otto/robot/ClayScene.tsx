@@ -1,4 +1,4 @@
-// Otto as the Clay Robot (web/src/components/originkit/ui/clay-robot.tsx, from Originkit). Loaded on its own (OttoRobot
+// Otto as the Clay Robot (web/src/otto/robot/renderer/ClayRobot.tsx). Loaded on its own (OttoRobot
 // lazy-loads it). The robot keeps its own life (follows the cursor, blinks, glances, hops when tapped); this file drives it
 // from outside through its `control` hook, once per frame inside the robot's own loop:
 //   pose        -> listening leans in; thinking holds the thinkingHand gesture (GESTURE_SETTINGS.whileThinking)
@@ -14,7 +14,7 @@
 //                  at once under reduced motion. Nothing worn draws with the robot's cheapest program.
 
 import { useEffect, useMemo, useRef } from 'react'
-import ClayRobot, { type ClayControl } from '../../components/originkit/ui/clay-robot'
+import ClayRobot, { type ClayControl } from './renderer/ClayRobot'
 import { useOttoConfig } from '../useOttoConfig'
 import { MOUTH_BARS, type MouthSource } from '../mouth'
 import type { StageFrame } from '../movement/stage'

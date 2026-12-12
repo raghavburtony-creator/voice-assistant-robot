@@ -16,7 +16,7 @@ export default function Footer({ onInstall }: { onInstall: () => void }) {
       </div>
       <div className="site-end__meta">
         <a href={`${REPO}#readme`} rel="noopener noreferrer">Docs</a>
-        <p>Otto is a vendored Originkit Clay Robot, drawn with WebGL 2.</p>
+        <p>Otto's original clay robot is drawn with WebGL 2.</p>
       </div>
     </footer>
   )
