@@ -167,7 +167,7 @@ def _github_heading_anchors(text: str) -> set[str]:
         if not match:
             continue
         heading = html.unescape(match.group(1))
-        heading = re.sub(r"!?\\[([^]]+)\\]\\([^)]+\\)", r"\\1", heading)
+        heading = re.sub(r"!\[([^\]]+)\]\([^)]+\)", r"\1", heading)
         heading = heading.replace(chr(96), "").lower()
         slug = "".join(char for char in heading if char.isalnum() or char in " _-")
         slug = re.sub(r"\s+", "-", slug.strip())
