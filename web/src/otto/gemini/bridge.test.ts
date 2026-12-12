@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGeminiVoiceBridge, mapEvent, type VoiceBridgeTarget } from './bridge'
 import type { VadHandlers } from './vad'
-import { parseLiveMessage, parseProxyMessage, GEMINI_LIVE_ENDPOINT, type BridgeEvent } from './transports'
+import { parseProxyMessage, type BridgeEvent } from './transports'
 
 // --- fakes -------------------------------------------------------------------------------------------------------------
 const recorders: { onFrame: (pcm: ArrayBuffer) => void; stopped: boolean }[] = []
@@ -56,7 +56,6 @@ class FakeSocket {
   receive(data: unknown) { this.onmessage?.({ data }) }
 }
 const pcm = (n = 2400) => new Int16Array(n).fill(1000).buffer
-const b64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf)))
 
 function fakeOtto() {
   const calls: unknown[][] = []
@@ -114,36 +113,16 @@ describe('parseProxyMessage', () => {
   })
 })
 
-describe('parseLiveMessage ([verify] shapes)', () => {
-  it('maps setupComplete, audio parts, transcriptions, interrupted, turnComplete, toolCall', () => {
-    const audio = pcm(10)
-    expect(parseLiveMessage({ setupComplete: {} })).toEqual([{ type: 'ready' }])
-    const events = parseLiveMessage({ serverContent: {
-      modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: b64(audio) } }, { inlineData: { mimeType: 'audio/pcm;rate=16000', data: 'AAAA' } }, { text: 'x' }] },
-      outputTranscription: { text: 'Hello' },
-    } })
-    expect(events.map(e => e.type)).toEqual(['audio', 'text'])
-    expect(new Uint8Array((events[0] as { pcm: ArrayBuffer }).pcm)).toEqual(new Uint8Array(audio))
-    expect(parseLiveMessage({ serverContent: { inputTranscription: { text: 'hey' } } })).toEqual([{ type: 'userSpeech' }])
-    expect(parseLiveMessage({ serverContent: { interrupted: true } })).toEqual([{ type: 'interrupted' }])
-    expect(parseLiveMessage({ serverContent: { turnComplete: true } })).toEqual([{ type: 'turnComplete' }])
-    expect(parseLiveMessage({ toolCall: { functionCalls: [] } })).toEqual([{ type: 'thinking' }])
-    for (const bad of [null, 'x', [], { serverContent: 'x' }, { serverContent: { modelTurn: { parts: 'x' } } }, { serverContent: { interrupted: 'yes' } }])
-      expect(parseLiveMessage(bad)).toEqual([])
-  })
-})
-
 // --- the bridge --------------------------------------------------------------------------------------------------------
 describe('createGeminiVoiceBridge', () => {
-  it('refuses a raw API key', () => {
+  it('refuses raw API keys and key fields in proxy options', () => {
     const { otto } = fakeOtto()
-    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'live', token: 'AIzaSyA1234567890abcdefghijklmnop' } })).toThrow(/ephemeral token/)
-    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'live', token: 't', apiKey: 'k' } as never })).toThrow(/ephemeral token/)
-    expect(() => createGeminiVoiceBridge(otto, { apiKey: 'k' } as never)).toThrow(/ephemeral token/)
-    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'wss://x/?key=AIzaSyA1234567890abcdefghijklmnop' } })).toThrow(/ephemeral token/)
+    const rawKey = 'AIzaSyA1234567890abcdefghijklmnop'
+    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: `wss://voice.example/ws?key=${rawKey}` } })).toThrow(/API key/)
+    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'wss://voice.example/ws', apiKey: 'k' } as never })).toThrow(/API key/)
+    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'wss://voice.example/ws' }, apiKey: 'k' } as never)).toThrow(/API key/)
     expect(FakeSocket.made).toHaveLength(0)
   })
-
   it('proxy: starts the session, plays audio through one tap, streams text, and maps the lifecycle', async () => {
     const { otto, calls, names } = fakeOtto()
     const states: string[] = []
@@ -261,31 +240,6 @@ describe('createGeminiVoiceBridge', () => {
     bridge.close()
     await mic
     expect(recorders[0].stopped).toBe(true)
-  })
-
-  it('live: connects with the token, sends setup, maps a sample session, encodes mic audio', async () => {
-    const { otto, calls } = fakeOtto()
-    const bridge = createGeminiVoiceBridge(otto, { transport: { type: 'live', token: 'auth_tokens/abc' } })
-    const done = bridge.connect()
-    const ws = FakeSocket.made[0]
-    expect(ws.url).toBe(`${GEMINI_LIVE_ENDPOINT}?access_token=auth_tokens%2Fabc`)
-    ws.open()
-    expect(JSON.parse(ws.sent[0] as string).setup.model).toMatch(/^models\//)
-    ws.receive(new TextEncoder().encode('{"setupComplete":{}}').buffer)
-    await done
-    ws.receive(JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: b64(pcm()) } }] }, outputTranscription: { text: 'Hi' } } }))
-    expect(FakeContext.made[0].sources).toHaveLength(1)
-    expect(calls).toContainEqual(['speakText', 'Hi', expect.anything()])
-    ws.receive(JSON.stringify({ serverContent: { interrupted: true } }))
-    expect(calls).toContainEqual(['interrupt'])
-    ws.receive(JSON.stringify({ serverContent: { turnComplete: true } }))
-    expect(calls.at(-1)).toEqual(['setState', 'listening'])
-    bridge.sendText('hello')
-    expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'hello' }] }], turnComplete: true } })
-    await bridge.startMic()
-    recorders[0].onFrame(new Int16Array([1, 2]).buffer)
-    expect(JSON.parse(ws.sent.at(-1) as string).realtimeInput.audio).toEqual({ data: b64(new Int16Array([1, 2]).buffer), mimeType: 'audio/pcm;rate=16000' })
-    bridge.close()
   })
 
   it('vad: the end of speech stops the mic, ends the turn and makes Otto think; no speech goes back to idle', async () => {
@@ -423,43 +377,26 @@ describe('createGeminiVoiceBridge', () => {
     bridge.close()
   })
 
-  it('live: endTurn sends audioStreamEnd', async () => {
-    const { otto } = fakeOtto()
-    const bridge = createGeminiVoiceBridge(otto, { transport: { type: 'live', token: 'auth_tokens/abc' } })
-    const done = bridge.connect()
-    const ws = FakeSocket.made[0]
-    ws.open(); ws.receive(JSON.stringify({ setupComplete: {} })); await done
-    await bridge.startMic()
-    detectors[0].handlers.onSpeechEnd('silence')
-    expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({ realtimeInput: { audioStreamEnd: true } })
-    bridge.close()
-  })
-
   it('two channels: the bubble never shows code or URLs; they come to onVisual', async () => {
     const { otto, calls } = fakeOtto()
     const visual: unknown[] = []
-    const bridge = createGeminiVoiceBridge(otto, { onVisual: parts => visual.push(...parts) })
-    await bridge.connect()
-    const say = (text: string) => bridge.feed({ serverContent: { outputTranscription: { text } } })
+    const bridge = createGeminiVoiceBridge(otto, {
+      transport: { type: 'proxy', url: 'ws://localhost/ws' },
+      onVisual: parts => visual.push(...parts),
+    })
+    const done = bridge.connect()
+    const ws = FakeSocket.made[0]
+    ws.open(); ws.receive('{"type":"ready"}'); await done
+    const say = (text: string) => ws.receive(JSON.stringify({ type: 'transcript', role: 'assistant', text }))
     say('Run this: ```sh\nnpm ci\n``` and see https://example.com/docs ')
     say('for more.')
-    bridge.feed({ serverContent: { turnComplete: true } })
+    ws.receive('{"type":"turn_complete"}')
     const bubble = calls.filter(c => c[0] === 'speakText').map(c => c[1] as string)
     expect(bubble.at(-1)).toBe('Run this: and see for more.')
-    for (const line of bubble) expect(line).not.toMatch(/npm ci|https?:|```/)
+    for (const line of bubble) expect(line).not.toMatch(/npm ci|https?:|\`\`\`/)
     expect(visual).toEqual([{ kind: 'code', lang: 'sh', text: 'npm ci' }, { kind: 'link', url: 'https://example.com/docs' }])
     bridge.close()
   })
-
-  it('live: a systemInstruction goes in the setup message', () => {
-    const { otto } = fakeOtto()
-    const bridge = createGeminiVoiceBridge(otto, { transport: { type: 'live', token: 'auth_tokens/abc', systemInstruction: 'Be Otto.' } })
-    void bridge.connect().catch(() => {})
-    FakeSocket.made[0].open()
-    expect(JSON.parse(FakeSocket.made[0].sent[0] as string).setup.systemInstruction).toEqual({ parts: [{ text: 'Be Otto.' }] })
-    bridge.close()
-  })
-
   it('a connection that closes before ready rejects connect()', async () => {
     const { otto } = fakeOtto()
     const bridge = createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'ws://localhost/ws' } })
@@ -469,15 +406,4 @@ describe('createGeminiVoiceBridge', () => {
     expect(bridge.state).toBe('closed')
   })
 
-  it('transport-less: feed() drives Otto from @google/genai messages', async () => {
-    const { otto, calls, disconnect } = fakeOtto()
-    const bridge = createGeminiVoiceBridge(otto)
-    await bridge.connect()
-    bridge.feed({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: b64(pcm()) } }] } } })
-    expect(calls).toContainEqual(['setState', 'talking'])
-    await expect(bridge.startMic()).rejects.toThrow(/transport/)
-    bridge.close()
-    expect(disconnect).toHaveBeenCalledTimes(1)
-    expect(FakeSocket.made).toHaveLength(0)
-  })
 })

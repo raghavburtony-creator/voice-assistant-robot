@@ -204,7 +204,7 @@ def _card_text(value: object, cap: int, keep_lines: bool = False) -> str:
 
 
 # `follow_ups: list[str] = []`, not `list[str] | None`: the Optional form becomes an anyOf in the function schema, which the
-# Live API's function declarations may not accept (ASSUMPTION, unverified: Q-01). The default is never mutated.
+# pinned server-side ADK Live function declarations may not accept (separate server-schema assumption; not covered by D-40). The default is never mutated.
 def show_card(title: str, body: str, tool_context: ToolContext, code: str = "", follow_ups: list[str] = []) -> dict:  # noqa: B006
     """Put a card in the user's voice panel, for what is better read than heard: exact steps, a value to copy, code.
     title: a few words. body: plain text, at most a short paragraph (no markdown, no links). code: optional text to copy,
