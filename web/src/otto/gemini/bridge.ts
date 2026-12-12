@@ -10,7 +10,7 @@ import { SpeechPlayer, startRecorder, type Recorder } from '../audio'
 import { DEFAULT_VAD, VoiceActivityDetector, type VadSettings } from './vad'
 import type { VoiceDiagnostic } from '../speechGate'
 import { createChannelSplitter, type VisualPart } from './channels'
-import { openTransport, parseLiveMessage, assertNoApiKey, assertSecureProxyUrl, type BridgeEvent, type Transport, type TransportOptions } from './transports'
+import { openTransport, assertNoApiKey, assertSecureProxyUrl, type BridgeEvent, type Transport, type TransportOptions } from './transports'
 
 /** The part of Otto the bridge drives. */
 export type VoiceBridgeTarget = Pick<OttoController, 'connectAudioNode' | 'speakText' | 'interrupt' | 'playGesture' | 'playSound' | 'setFace' | 'setState'>
@@ -18,8 +18,8 @@ export type VoiceBridgeTarget = Pick<OttoController, 'connectAudioNode' | 'speak
 export type BridgeState = 'idle' | 'connecting' | 'open' | 'closed'
 
 export type GeminiVoiceBridgeOptions = {
-  /** Omit for transport-less mode: you run the session (e.g. @google/genai's ai.live.connect) and call feed(message). */
-  transport?: TransportOptions
+  /** Required host backend WebSocket. This is the only supported browser transport (D-40). */
+  transport: TransportOptions
   /** Open the microphone on connect() (call connect from a click). Default false. */
   microphone?: boolean
   /** Sent to the proxy in its start message. Default 'en'. */
@@ -46,8 +46,6 @@ export type GeminiVoiceBridgeOptions = {
 export type GeminiVoiceBridge = {
   /** Call from a click: audio and the microphone need a user gesture. Resolves once the session is ready. */
   connect(): Promise<void>
-  /** Hand the bridge one Gemini Live server message (transport-less mode). */
-  feed(message: unknown): void
   sendText(text: string): void
   startMic(): Promise<void>
   stopMic(): void
@@ -83,10 +81,10 @@ export function mapEvent(event: BridgeEvent, audible: boolean): OttoAction[] {
   }
 }
 
-export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: GeminiVoiceBridgeOptions = {}): GeminiVoiceBridge {
+export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: GeminiVoiceBridgeOptions): GeminiVoiceBridge {
   assertNoApiKey(options)
-  if (options.transport) assertNoApiKey(options.transport)
-  if (options.transport?.type === 'proxy') assertSecureProxyUrl(options.transport.url)
+  assertNoApiKey(options.transport)
+  assertSecureProxyUrl(options.transport.url)
   let state: BridgeState = 'idle'
   let transport: Transport | null = null
   let player: SpeechPlayer | null = null
@@ -217,7 +215,6 @@ export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: Gemini
       if (state !== 'idle') return Promise.reject(new Error(`connect() was already called (state: ${state}).`))
       setState('connecting')
       ensureAudio() // inside the click, before any await
-      if (!options.transport) { handle({ type: 'ready' }); return Promise.resolve() }
       const done = new Promise<void>((resolve, reject) => { settle = { resolve, reject } })
       try {
         transport = openTransport(options.transport, { language: options.language, page: options.page }, handle)
@@ -230,11 +227,6 @@ export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: Gemini
       return done
     },
 
-    feed(message) {
-      if (state === 'idle') { setState('connecting'); ensureAudio() }
-      parseLiveMessage(message).forEach(handle)
-    },
-
     sendText(text) {
       const clean = text.trim()
       if (!clean || !transport) return
@@ -243,7 +235,7 @@ export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: Gemini
     },
 
     async startMic() {
-      if (!transport) throw new Error('The microphone needs a transport (proxy or live).')
+      if (!transport) throw new Error('The microphone needs the proxy WebSocket to be connected.')
       if (recorder) return
       const attempt = ++micAttempt
       const created = await startRecorder(frame => {

@@ -1,20 +1,20 @@
 > **Section:** A4 · **Scope:** The production browser/server voice connection, model session and provider adapter seam.
 > **Responsibilities and boundaries:** The browser uses the app-owned WebSocket protocol. The server owns the API key, Gemini Live model connection, ADK bridge and session lifecycle. The optional direct Gemini package transport is separate and experimental.
 > **Relationships and contracts:** The route docstring defines inbound/outbound message shapes; PCM audio is binary and control/context are JSON. Output ordering and interruption are handled by the server writer.
-> **Status:** Production path is implemented in source. CTX-01 adds pinned ADK compression/resumption and visitor-approved ID-only task/decision handoff. Optional direct browser-to-Gemini transport is Experimental and unsupported; no compatibility claim is made. Q-01 is dropped as a scope decision, not a test result.
-> **Decisions:** D-01, D-04, D-05, D-08, D-09, D-33, D-35, D-37; Q-01 (dropped).
+> **Status:** Production path is implemented in source. CTX-01 adds pinned ADK compression/resumption and visitor-approved ID-only task/decision handoff. The optional `otto-mascot/gemini` bridge is proxy-only. The former direct browser-to-Gemini transport and raw SDK-message path were removed by D-40; no compatibility claim was made for them.
+> **Decisions:** D-01, D-04, D-05, D-08, D-09, D-33, D-35, D-37, D-40; Q-01 (dropped).
 > **Implementation:** server/app/voice/route.py; bridge.py; session/; context_steward.py; handoff.py; model.py; events.py; output.py; web/src/otto/messages.ts; web/src/otto/useVoiceAssistant.ts; web/src/otto/session/; web/src/otto/VoiceAssistant.tsx; web/src/otto/gemini/transports.ts.
 > **Tests:** server/tests/test_voice.py; test_voice_split.py; test_context_steward.py; web message and lab fake-server tests.
 > **Related:** A2, A3, A5, A6; voice-and-sessions and contracts-and-protocol decisions; UML 02–04.
 # A4 Voice session and provider boundary
 
-## Voice provider boundary (D-33)
+## Voice provider boundary (D-33, D-40)
 
 The first-party application uses Otto's `/api/v1/voice/live` WebSocket. The browser protocol is app-owned; the server owns the Gemini API key, ADK Live session, provider event translation and tool execution. This is the production path shown above.
 
-The optional `web/src/otto/gemini/transports.ts` `type: 'live'` transport is a separate direct-to-Gemini adapter for consumers of the optional mascot subpath. It is experimental and unsupported, not the app's production route or a compatibility promise: its v1alpha constrained-token assumptions differ from Google's current v1beta ephemeral-token guidance and the pinned Python SDK's documented v1alpha token support. It also does not implement a checked tool-response path, so it cannot replace the server path for Otto's actions.
+The optional `otto-mascot/gemini` subpath now accepts only the host backend's Otto-protocol WebSocket (`type: 'proxy'`). The former direct `type: 'live'` transport, Gemini SDK message parser and transport-less `feed()` path were removed by D-40. The former endpoint/auth handshake was never checked against a live endpoint, so no compatibility claim was made. The backend remains responsible for Gemini credentials, SDK messages, provider session management and the checked tool path.
 
-The intended replacement seam is the server's `LiveSession` adapter (`connect_adk` / `_AdkLiveSession` and `model.py`) producing app-owned `VoiceEvent` values for `Bridge` and `output.py`. **Current limitation:** `LiveSession.events()` still yields raw ADK event objects and `Bridge` translates them. That event-model leak must move inside the adapter before a second provider is added. The `ToolRegistry`, policy engine, checked tools and sink remain shared and provider-independent (D-02, D-19, D-22). Q-01 is dropped because the project is not pursuing a supported direct-browser provider path; this does not remove the typed-event prerequisite for any future second server-side provider.
+The intended replacement seam is the server's `LiveSession` adapter (`connect_adk` / `_AdkLiveSession` and `model.py`) producing app-owned `VoiceEvent` values for `Bridge` and `output.py`. **Current limitation:** `LiveSession.events()` still yields raw ADK event objects and `Bridge` translates them. That event-model leak must move inside the adapter before a second provider is added. The `ToolRegistry`, policy engine, checked tools and sink remain shared and provider-independent (D-02, D-19, D-22). Q-01 is dropped because the project is not pursuing a direct-browser provider path; D-40 removes the former package implementation. This does not remove the typed-event prerequisite for any future second server-side provider.
 
 In the web kit, **core** files hold the rules and **shell** files hold the adapters and React (D-13, enforced by `layers.test.ts`). The server has the same split (adapters `route.py` and `bridge.py`, checked actions in `tools.py`, app settings in `app_config.py`), but no test enforces it there (Q-05).
 
@@ -26,7 +26,7 @@ The session is bounded by `MAX_SESSION_SECONDS` and `MAX_SESSIONS` (D-04); conte
 
 ## Known seam and deferred verification
 
-The existing architecture records a current adapter limitation: `LiveSession.events()` still yields raw ADK event objects and the bridge translates them. The provider adapter is therefore not yet a fully provider-neutral typed-event boundary. Q-01 is dropped because the optional direct package adapter is not a supported product path and will not be live-verified under the current scope. Its endpoint/authentication and wire compatibility remain unknown; this is not evidence that the experimental transport works. Any future second server-side provider still needs the typed-event adapter boundary and the existing checked tool path.
+The existing architecture records a current adapter limitation: `LiveSession.events()` still yields raw ADK event objects and the bridge translates them. The provider adapter is therefore not yet a fully provider-neutral typed-event boundary. Q-01 is dropped because the former optional direct package adapter was retired under D-40 rather than live-verified. Its endpoint/authentication and wire compatibility remain unknown; no compatibility is claimed. Any future second server-side provider still needs the typed-event adapter boundary and the existing checked tool path.
 
 ## Traceability
 
