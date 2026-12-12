@@ -170,7 +170,7 @@ def _github_heading_anchors(text: str) -> set[str]:
         heading = re.sub(r"!\[([^\]]+)\]\([^)]+\)", r"\1", heading)
         heading = heading.replace(chr(96), "").lower()
         slug = "".join(char for char in heading if char.isalnum() or char in " _-")
-        slug = re.sub(r"\s+", "-", slug.strip())
+        slug = slug.strip().replace(" ", "-")
         count = seen.get(slug, 0)
         seen[slug] = count + 1
         anchors.add(slug if count == 0 else f"{slug}-{count}")
