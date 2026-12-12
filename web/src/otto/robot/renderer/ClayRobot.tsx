@@ -230,6 +230,8 @@ export default function ClayRobot({
     let hopAt = -10
     let cursorX = 0
     let cursorY = 0
+    let gazeX = 0
+    let gazeY = 0
     let glanceX = 0
     let glanceY = 0
     let nextGlance = 2.0
@@ -338,8 +340,13 @@ export default function ClayRobot({
       const resp = { ...DEFAULTS.response, ...props.response }
       const eye = ctl?.eyeColor ?? color3(col.eyes, DEFAULTS.colors.eyes)
       const aim = ctl?.aim
-      const ax = aim ? Math.max(-1, Math.min(1, ((aim.x - rect.left) / Math.max(1, rect.width) - 0.5) * 2)) : cursorX
-      const ay = aim ? Math.max(-1, Math.min(1, (0.5 - (aim.y - rect.top) / Math.max(1, rect.height)) * 2)) : cursorY
+      const targetX = aim ? Math.max(-1, Math.min(1, ((aim.x - rect.left) / Math.max(1, rect.width) - 0.5) * 2)) : cursorX
+      const targetY = aim ? Math.max(-1, Math.min(1, (0.5 - (aim.y - rect.top) / Math.max(1, rect.height)) * 2)) : cursorY
+      const follow = 1 - Math.exp(-Math.max(0.01, resp.followSpeed ?? 6) * dt)
+      gazeX += (targetX - gazeX) * follow
+      gazeY += (targetY - gazeY) * follow
+      const ax = gazeX
+      const ay = gazeY
       const look = ctl?.look ?? 1
       const headTurn = (resp.headTurn ?? 7) * 0.018
       const travel = ctl?.travel ?? 0
