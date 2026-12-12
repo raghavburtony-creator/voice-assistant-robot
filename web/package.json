@@ -2,6 +2,12 @@
   "name": "otto-voice-kit-web",
   "private": true,
   "version": "0.1.0",
+  "author": "Raghav Burtony",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/raghavburtony-creator/voice-assistant-robot.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

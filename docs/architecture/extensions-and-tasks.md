@@ -5,7 +5,7 @@
 > **Decisions:** D-16, D-19, D-20, D-21, D-22, D-30, D-35, D-36; Q-02, Q-10, Q-14.
 > **Implementation:** server/app/voice/tasks.py; task_store.py; work_db.py; outbox.py; handoff.py; context_steward.py; task_workers.py; extensions.py; bridge.py; session/background.py; session/inbox.py; session/handoff_flow.py; route.py; config.py; perception.py; environmental.py; web/src/otto/guidance/; web/src/otto/messages.ts; useVoiceAssistant.ts; VoiceAssistant.tsx; lab/fakeServer.ts.
 > **Tests:** server/tests/test_tasks.py; test_durable_tasks.py; test_outbox.py; test_handoff.py; test_context_steward.py; test_voice.py; test_privacy.py; test_task_start.py; test_task_cancel.py; test_extensions.py; test_environmental.py; web/src/otto/messages.test.ts; web/src/lab/fakeServer.test.ts; CI map link checker.
-> **Related:** A6–A7, A10–A12; extensions-and-tasks and tools-and-permissions decisions; UML 02, 05, 06; map/processes/background-task.md and guided-task-run.md.
+> **Related:** A6–A7, A10–A12; extensions-and-tasks and tools-and-permissions decisions; UML 02, 05, 06.
 # A8 Tasks, extensions and perception
 
 ## Long-running task engine
@@ -24,14 +24,14 @@ The runtime owner is the bridge. Extensions must not create a second agent, regi
 
 ## Perception and awareness
 
-Perception is a provider-independent, consent-aware attachment to the live session. The specialist specification is [perception.md](../perception.md); implementation navigation is `map/objects/awareness-perception/` and [camera-awareness](../../map/processes/camera-awareness.md). D-21 governs capture consent/retention; D-30 governs bounded environmental proposals. Observations do not directly execute host actions.
+Perception is a provider-independent, consent-aware attachment to the live session. The specialist specification is [perception.md](../perception.md). D-21 governs capture consent/retention; D-30 governs bounded environmental proposals. Observations do not directly execute host actions.
 
 ## Implementation and tests
 
 | Capability | Source | Tests / map |
 |---|---|---|
-| Long-running task lifecycle | `server/app/voice/tasks.py`, `task_workers.py`, bridge | `server/tests/test_tasks.py`, `test_task_start.py`, `test_task_cancel.py`; [background task](../../map/processes/background-task.md) |
+| Long-running task lifecycle | `server/app/voice/tasks.py`, `task_workers.py`, bridge | `server/tests/test_tasks.py`, `test_task_start.py`, `test_task_cancel.py` |
 | Durable result outbox | `server/app/voice/outbox.py`, `work_db.py`, bridge and route | `server/tests/test_outbox.py`; `web/src/otto/messages.test.ts`; `web/src/lab/fakeServer.test.ts`; D-36 |
 | Visitor-approved ID-only context handoff | `server/app/voice/handoff.py`, `context_steward.py`, bridge and route | `server/tests/test_handoff.py`; `test_context_steward.py`; `test_voice.py`; web message and lab tests; CTX-01 / D-37 |
-| Extensions and MCP | `server/app/voice/extensions.py`, `config.py`, bridge | `server/tests/test_extensions.py`; [extension packages](../../map/objects/tools-policy/extension-packages.md) |
+| Extensions and MCP | `server/app/voice/extensions.py`, `config.py`, bridge | `server/tests/test_extensions.py` |
 | Perception | `server/app/voice/perception.py`, `environmental.py`, web share path | `server/tests/test_environmental.py`, specialist [perception doc](../perception.md) |

@@ -547,9 +547,9 @@ Camera frames and hand landmarks are processed in the browser and are not sent t
 
 ### Retired sign-language prototype (archive)
 
-Sign-language support is retired from the active roadmap as of 2026-11-27; it is not a supported or planned Otto capability. The provider-neutral adapter and panel prototype in `web/src/otto/sign/`, lab fake, and offline personal BSL training workspace in `ml/sign/` are retained as historical source only. No production recognizer is bundled or connected, and no further sign capture, model training or integration is planned.
+Sign-language support is retired from the active roadmap as of 2026-11-27; it is not a supported or planned Otto capability. The provider-neutral adapter and panel prototype in `web/src/otto/sign/` and the lab fake are retained as historical source only. No production recognizer is bundled or connected, and no further sign capture, model training or integration is planned.
 
-The old implementation notes and contracts remain available in [D-29](docs/decisions/frontend-and-packaging.md), the [architecture archive](docs/architecture/overview.md#retired-sign-language-work-historical-d-29), [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123). The personal BSL workspace is not a production recognizer or evidence of broader signer support. Do not treat the retained code or local datasets as community-approved; any future revival requires a new roadmap proposal and renewed consent, rights and community review.
+The old implementation notes and contracts remain available in [D-29](docs/decisions/frontend-and-packaging.md), the [architecture archive](docs/architecture/overview.md#retired-sign-language-work-historical-d-29), [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123). Do not treat the retained code as community-approved; any future revival requires a new roadmap proposal and renewed consent, rights and community review.
 
 ### Themes and per-instance config
 
@@ -673,6 +673,12 @@ Otto exports only its own spans, through providers of its own. ADK's spans can h
 - **Owner cookie (D-34)**: set `OWNER_COOKIE_SECRET` (32+ characters; `python -c "import secrets;print(secrets.token_hex(32))"`) so each browser gets an anonymous, signed, HttpOnly owner cookie. Empty means off. It is only an identity: memory and task resume stay off for it until the visitor opts in. The cookie is `SameSite=Lax` by default (`OWNER_COOKIE_SAMESITE`), so the web page and the server must be deployed on the same site (for example `app.example.com` and `api.example.com`); across unrelated domains the browser will not send it.
 - **Web**: any static host. Set `VITE_API_URL` to the server's URL before `npm run build`.
 
-## Where it came from
+## Author and credits
 
-The voice guide, the panel and the robot wiring come from the NASA Earth Jukebox (2026 NASA Space Apps Challenge). The voice guide was first ported from the FinAssist voice assistant. The jukebox-only parts (player, sound map, data sets, weather and Planetary Computer tools) are left out. The [architecture and source-attribution register](docs/source-attribution.md) distinguishes these implemented origins from reference-only patterns and records the licence checks still required.
+Otto is written and maintained by **Raghav Burtony** ([@raghavburtony-creator](https://github.com/raghavburtony-creator)), with contributions from Shruti ([@shrutib220305](https://github.com/shrutib220305)). Third-party code and the licence checks behind it are listed in the [source-attribution register](docs/source-attribution.md).
+
+## Licence
+
+[MIT](LICENSE) © 2026 Raghav Burtony.
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md). Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

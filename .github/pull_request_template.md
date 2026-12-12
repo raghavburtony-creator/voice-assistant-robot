@@ -1,5 +1,5 @@
 <!--
-Fill in every section. Delete these comments. The workflow is in CONTRIBUTING.md; the rules are in CLAUDE.md.
+Fill in every section. Delete these comments. The workflow and the rules for code are in CONTRIBUTING.md.
 Title: the issue's title, e.g. "ENV-02: announce environmental attention to screen readers". Mention any decision the PR changes.
 -->
 

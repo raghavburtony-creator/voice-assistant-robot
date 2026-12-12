@@ -2,7 +2,7 @@
 
 This is the authoritative, indexed description of Otto's accepted architecture. It describes the system that exists and the accepted direction where clearly marked; it does not turn a proposed capability into an implemented one.
 
-**Authority.** Accepted decisions in [../decisions/README.md](../decisions/README.md) govern architectural choices. This specification explains their system-level consequences. The root [README](../../README.md) remains authoritative for user-facing behaviour, setup and the published kit surface. Source code and executable tests establish what is currently implemented; when they contradict an accepted decision or this specification, record the drift and resolve it rather than silently rewriting the design. [UML](../uml/README.md) illustrates this specification. [The system map](../../map/AGENTS.md) navigates implementation and impact; it is not another architecture specification.
+**Authority.** Accepted decisions in [../decisions/README.md](../decisions/README.md) govern architectural choices. This specification explains their system-level consequences. The root [README](../../README.md) remains authoritative for user-facing behaviour, setup and the published kit surface. Source code and executable tests establish what is currently implemented; when they contradict an accepted decision or this specification, record the drift and resolve it rather than silently rewriting the design. [UML](../uml/README.md) illustrates this specification.
 
 **Status vocabulary.** Use **Implemented**, **Tested**, **Documented**, **Proposed**, **Planned**, **Experimental**, **Retired** and **Not implemented**. An implementation claim cites code. A test claim cites a test and is only marked Tested when that test has actually been executed for the stated revision. The current migration does not claim test execution.
 
@@ -50,4 +50,3 @@ Load only the fragment relevant to the change. Each fragment names its implement
 - Add a decision before treating a contested architectural choice as accepted. Keep every D-/Q- ID in the decision index; never reuse an ID.
 - Update a diagram in the same change as the specification it illustrates. The specification and accepted decision take precedence.
 - Use relative Markdown links. Verify links, anchors, Mermaid parsing, the decision register and map links before merging.
-- Keep implementation navigation in `map/`; do not copy object cards or process descriptions into this folder.

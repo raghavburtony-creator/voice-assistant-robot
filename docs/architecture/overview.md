@@ -3,9 +3,9 @@
 > **Relationships and contracts:** Production voice, checked action and page-context paths.
 > **Status:** Existing architecture text retained as the source record; target and historical sections are not claims of current implementation.
 > **Decisions:** D-01–D-35 as applicable; see linked topics.
-> **Implementation:** README, server/app/voice/, web/src/otto/, map/objects/ and map/processes/.
+> **Implementation:** README, server/app/voice/, web/src/otto/.
 > **Tests:** server/tests/test_architecture.py; server/tests/test_integration_chain.py; web/src/otto/layers.test.ts.
-> **Related:** A2–A10; UML 01–03; map/CONTEXT.md.
+> **Related:** A2–A10; UML 01–03.
 # A1 System overview
 
 ## Today: one pipeline, three checkpoints
@@ -37,7 +37,7 @@ Each part of the kit has one job:
 
 ## Retired sign-language work (historical D-29)
 
-The sign-language initiative (E4) was retired on 2026-11-27 and is no longer an active product capability or roadmap commitment. The provider-neutral adapter, panel flow, lab fake and personal BSL training workspace remain in the repository as historical prototype work; they are not a supported production recognizer and no further capture, training or integration is planned under the current roadmap.
+The sign-language initiative (E4) was retired on 2026-11-27 and is no longer an active product capability or roadmap commitment. The provider-neutral adapter, panel flow and lab fake remain in the repository as historical prototype work (the personal BSL training workspace has been removed); they are not a supported production recognizer and no further capture, training or integration is planned under the current roadmap.
 
 D-29 is retained as historical safety guidance if this work is ever reconsidered: sign recognition must not reuse D-21's sparse still-frame feed; any future temporal capture would need separate visitor consent, visible status, a Stop lifecycle, bounded ephemeral processing, uncertainty handling and a text-only handoff. It must not create its own action path or event bus. Q-09 was dropped, not answered: no community-confirmed language, pilot task or dataset decision was made. See archived issues [#10](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/10), [#91](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/91), [#90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [#92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [#123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123).
 
@@ -114,4 +114,3 @@ Issue #6 refers to "D-01 to D-19". At the time of the review the log ended at D-
 - Memory and privacy: [A7](memory-and-privacy.md)
 - Long-running tasks and extensions: [A8](extensions-and-tasks.md)
 - Tests and deployment: [A9](testing.md), [A10](deployment.md)
-- Implementation impact: [system map](../../map/AGENTS.md)
