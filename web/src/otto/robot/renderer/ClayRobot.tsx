@@ -97,6 +97,8 @@ export interface ClayRobotProps {
   walkSpeed?: number
   wave?: boolean
   blink?: boolean
+  /** Keep low-rate frames while the scene's slow sleep-breathing controller is active. */
+  sleeping?: boolean
   advanced?: ClayRobotAdvanced
   style?: CSSProperties
   control?: ClayControl
@@ -201,6 +203,7 @@ export default function ClayRobot({
   response,
   glance = 4,
   blink = true,
+  sleeping = false,
   advanced,
   style,
   control,
@@ -210,7 +213,7 @@ export default function ClayRobot({
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const liveRef = useRef<LiveProps>({})
-  liveRef.current = { background, colors, scale, placement, response, glance, blink, advanced, style, control, transparent, onFrame }
+  liveRef.current = { background, colors, scale, placement, response, glance, blink, sleeping, advanced, style, control, transparent, onFrame }
   const wakeRef = useRef<() => void>(() => {})
 
   useEffect(() => {
@@ -223,6 +226,7 @@ export default function ClayRobot({
     let dead = false
     let raf = 0
     let blinkTimer = 0
+    let sleepTimer = 0
     let last = 0
     let elapsed = 0
     let nextBlink = 2.6
@@ -245,6 +249,7 @@ export default function ClayRobot({
 
     const wake = () => {
       if (dead || raf) return
+      if (sleepTimer) { window.clearTimeout(sleepTimer); sleepTimer = 0 }
       raf = requestAnimationFrame(draw)
     }
     wakeRef.current = wake
@@ -405,7 +410,9 @@ export default function ClayRobot({
       props.onFrame?.(canvas)
 
       if (moving || props.onFrame) wake()
-      else scheduleBlink()
+      else if (props.sleeping) {
+        sleepTimer = window.setTimeout(() => { sleepTimer = 0; wake() }, 1000 / 18)
+      } else scheduleBlink()
     }
     wake()
 
@@ -413,6 +420,7 @@ export default function ClayRobot({
       dead = true
       if (raf) cancelAnimationFrame(raf)
       if (blinkTimer) window.clearTimeout(blinkTimer)
+      if (sleepTimer) window.clearTimeout(sleepTimer)
       observer?.disconnect()
       window.removeEventListener('resize', size)
       window.removeEventListener('pointermove', pointerMove)
@@ -426,7 +434,7 @@ export default function ClayRobot({
     }
   }, [])
 
-  useEffect(() => { wakeRef.current() }, [control, background, colors, transparent, onFrame, scale, placement, response, glance, blink, advanced, style])
+  useEffect(() => { wakeRef.current() }, [control, background, colors, transparent, onFrame, scale, placement, response, glance, blink, sleeping, advanced, style])
 
   const bg = { ...DEFAULTS.background, ...background }
   const stops = 'linear-gradient(180deg, ' + bg.top + ', ' + bg.bottom + ')'

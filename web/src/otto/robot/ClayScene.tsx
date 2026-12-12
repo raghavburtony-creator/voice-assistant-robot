@@ -263,6 +263,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         transparent={background.transparent}
         onFrame={onFrame}
         blink={!asleep}
+        sleeping={asleep && !calm}
         background={{ top: background.top, bottom: background.bottom, shadow: background.shadow, shadowDepth: background.transparent ? 40 : 24 }}
         // Otto's own gestures do the waving; walking about would leave the dock.
         wave={false}
