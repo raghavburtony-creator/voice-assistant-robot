@@ -58,11 +58,11 @@ Q-03 is answered by D-26. The implementation starts with a narrow cross-session 
 
 ## Retired work: sign-language support (E4)
 
-E4 and its unresolved product question Q-09 were retired on 2026-11-27 after the project focus shifted to hand-gesture navigation. No language-specific recognizer, dataset expansion or sign-language release is planned. This is a roadmap retirement, not deletion of completed work or source history.
+E4 and its unresolved product question Q-09 were retired on 2026-11-27 after the project focus shifted to hand-gesture navigation. No language-specific recognizer, dataset expansion or sign-language release is planned. The dormant implementation was subsequently removed by D-41; completed issue records and D-29 safety history remain archived.
 
 - [E4 epic #10](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/10) and [Q-09 #91](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/91) are closed as not planned; Q-09 is marked dropped in [../decisions/README.md](../decisions/README.md).
 - Completed records remain for reference: [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123).
-- D-29 and the sign adapter/ML source remain as historical material, not an active product commitment. Any future revival needs a new roadmap issue and renewed privacy, rights and community review.
+- D-29 remains historical safety guidance; the dormant source implementation was removed by D-41. Any future revival needs a new roadmap issue and renewed privacy, rights and community review.
 
 ## E5 Environmental intelligence: first slice
 

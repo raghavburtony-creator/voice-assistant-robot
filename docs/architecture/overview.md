@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** Shows the browser/server/model chain and the role of each major area; component-level behaviour remains in specialist fragments.
 > **Relationships and contracts:** Production voice, checked action and page-context paths.
 > **Status:** Existing architecture text retained as the source record; target and historical sections are not claims of current implementation.
-> **Decisions:** D-01–D-35 as applicable; see linked topics.
+> **Decisions:** D-01–D-41 as applicable; see linked topics.
 > **Implementation:** README, server/app/voice/, web/src/otto/.
 > **Tests:** server/tests/test_architecture.py; server/tests/test_integration_chain.py; web/src/otto/layers.test.ts.
 > **Related:** A2–A10; UML 01–03.
@@ -32,12 +32,12 @@ Each part of the kit has one job:
 | Hand control | `gesture-control/`, `Otto.tsx`, `VoiceAssistant.tsx` | Visitor-started local camera, hand landmarks and filtered swipe-to-host-navigation intent; never enters the voice session | D-13, D-19, D-21, D-22, D-23, D-31 |
 | Avatar events | `awareness/avatar.ts`, `avatar.py`, `bridge.py` (`avatar`) | A backend tells Otto's character how things are going (working, asking permission, success...). Presentation only: it becomes ordinary awareness events, never a second bus, and carries no authority | D-19, D-22 |
 | Guidance | `guidance/` | The host says what to show, Otto decides how. Guided tasks follow observed progress | D-14, D-16 |
-| Body | `robot/`, `movement/`, `mouth.ts`, `sound.ts` | The robot: decorative, reduced-motion aware, synthesised sound | D-06, D-07, D-10, D-11, D-12 |
+| Body | `robot/`, `movement/`, `mouth.ts`, `sound.ts` | The robot: decorative, reduced-motion aware, synthesised sound | D-06, D-07, D-11, D-12, D-39 |
 | Packaging | `element/`, `react/`, `gemini/` | `<otto-mascot>` and its optional adapters | D-12, D-15 |
 
 ## Retired sign-language work (historical D-29)
 
-The sign-language initiative (E4) was retired on 2026-11-27 and is no longer an active product capability or roadmap commitment. The provider-neutral adapter, panel flow and lab fake remain in the repository as historical prototype work (the personal BSL training workspace has been removed); they are not a supported production recognizer and no further capture, training or integration is planned under the current roadmap.
+The sign-language initiative (E4) was retired on 2026-11-27 and is no longer an active product capability or roadmap commitment. The remaining dormant prototype implementation in the panel, adapter, lab and browser-test paths was removed from the repository by D-41. No sign-recognition capability is shipped or active; only the historical decision and completed issue records remain.
 
 D-29 is retained as historical safety guidance if this work is ever reconsidered: sign recognition must not reuse D-21's sparse still-frame feed; any future temporal capture would need separate visitor consent, visible status, a Stop lifecycle, bounded ephemeral processing, uncertainty handling and a text-only handoff. It must not create its own action path or event bus. Q-09 was dropped, not answered: no community-confirmed language, pilot task or dataset decision was made. See archived issues [#10](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/10), [#91](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/91), [#90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [#92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [#123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123).
 

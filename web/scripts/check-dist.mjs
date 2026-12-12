@@ -55,11 +55,6 @@ for (const [f, src] of gemini) {
   if (src.includes('customElements')) fail(`${f} references customElements`)
 }
 
-// The lab's scripted sign reader (D-29) must not reach any published file. A string literal survives minification.
-for (const f of readdirSync(dist).filter(n => n.endsWith('.js'))) {
-  if (read(f).includes('the lab simulator (no camera is used)')) fail(`${f} contains the lab-only fake sign recognizer`)
-}
-
 for (const f of ['react', 'gemini', 'element'].map(n => `types/otto/${n}/index.d.ts`)) {
   if (!existsSync(resolve(dist, f))) fail(`${f} is missing (run tsc -p tsconfig.lib.json)`)
 }
