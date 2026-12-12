@@ -1,9 +1,11 @@
 """The indexed topic-based decision register, labels, milestones and issue templates stay consistent."""
 from __future__ import annotations
 
+import html
 import json
 import re
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 import yaml
@@ -133,6 +135,98 @@ def test_contributing_documents_exactly_the_defined_labels_and_milestones():
     assert documented == {label["name"]: label["description"] for label in LABELS}
     milestones = {row[0]: row[1] for row in _table(_section(CONTRIBUTING, "## Milestones"))}
     assert milestones == {m["title"]: m["description"] for m in MILESTONES}
+
+
+def _markdown_without_fenced_code(text: str) -> str:
+    """Remove fenced code blocks before checking links and headings."""
+    kept: list[str] = []
+    fence_char: str | None = None
+    fence_size = 0
+    for line in text.splitlines():
+        fence_pattern = " {0,3}(" + chr(96) + "{3,}|~{3,})"
+        match = re.match(fence_pattern, line)
+        if fence_char is None:
+            if match:
+                marker = match.group(1)
+                fence_char, fence_size = marker[0], len(marker)
+                continue
+            kept.append(line)
+            continue
+        if match and match.group(1)[0] == fence_char and len(match.group(1)) >= fence_size:
+            fence_char, fence_size = None, 0
+    return "\n".join(kept)
+
+
+def _github_heading_anchors(text: str) -> set[str]:
+    """Build GitHub-style automatic heading ids, including duplicate suffixes."""
+    source = _markdown_without_fenced_code(text)
+    seen: dict[str, int] = {}
+    anchors: set[str] = set()
+    for line in source.splitlines():
+        match = re.match(r" {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if not match:
+            continue
+        heading = html.unescape(match.group(1))
+        heading = re.sub(r"!?\\[([^]]+)\\]\\([^)]+\\)", r"\\1", heading)
+        heading = heading.replace(chr(96), "").lower()
+        slug = "".join(char for char in heading if char.isalnum() or char in " _-")
+        slug = re.sub(r"\s+", "-", slug.strip())
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        anchors.add(slug if count == 0 else f"{slug}-{count}")
+    return anchors
+
+
+def test_tracked_markdown_links_and_heading_anchors_resolve():
+    """Every relative Markdown link/image and local heading anchor must resolve."""
+    root = ROOT.resolve()
+    markdown_files = sorted(
+        path for path in root.rglob("*.md")
+        if not any(part in {".git", "node_modules", ".venv", "dist", "dist-lib"} for part in path.parts)
+    )
+    documents = {path: path.read_text(encoding="utf-8") for path in markdown_files}
+    anchor_cache = {path: _github_heading_anchors(text) for path, text in documents.items()}
+    link_pattern = re.compile(r"!?\[[^]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))")
+    reference_pattern = re.compile(r"(?m)^ {0,3}\[[^]]+\]:\s*(?:<([^>]+)>|([^\s]+))")
+    failures: list[str] = []
+
+    for source, raw in documents.items():
+        visible = _markdown_without_fenced_code(raw)
+        visible = re.sub(r"\x60+[^\n]*?\x60+", "", visible)
+        targets = [
+            match.group(1) or match.group(2)
+            for match in link_pattern.finditer(visible)
+        ]
+        targets.extend(
+            match.group(1) or match.group(2)
+            for match in reference_pattern.finditer(visible)
+        )
+        for target in targets:
+            parsed = urlsplit(target)
+            if parsed.scheme or parsed.netloc or target.startswith("//"):
+                continue
+            relative_path = unquote(parsed.path)
+            destination = (
+                (root / relative_path.lstrip("/"))
+                if relative_path.startswith("/")
+                else (source.parent / relative_path)
+            ).resolve()
+            if not destination.is_relative_to(root):
+                failures.append(f"{source.relative_to(root)}: link escapes repository: {target}")
+                continue
+            if not destination.exists():
+                failures.append(f"{source.relative_to(root)}: missing target: {target}")
+                continue
+            if parsed.fragment and destination.is_file() and destination.suffix.lower() == ".md":
+                anchors = anchor_cache.get(destination)
+                if anchors is None:
+                    anchors = _github_heading_anchors(destination.read_text(encoding="utf-8"))
+                    anchor_cache[destination] = anchors
+                fragment = unquote(parsed.fragment)
+                if fragment not in anchors:
+                    failures.append(f"{source.relative_to(root)}: missing anchor #{fragment} in {destination.relative_to(root)}")
+
+    assert not failures, "Broken Markdown links/anchors:\n" + "\n".join(failures)
 
 
 @pytest.mark.parametrize("template", TEMPLATES, ids=lambda p: p.name)
