@@ -11,7 +11,7 @@ export const VERTEX_SHADER = [
   '}',
 ].join('\n')
 
-const PROPS_GLSL = String.raw\`
+const PROPS_GLSL = String.raw`
 // Otto: independently authored signed-distance fields for the robot's wardrobe.
 uniform vec3 uProp;
 uniform vec3 uPop;
@@ -94,15 +94,15 @@ vec2 propsMarch(vec3 ro, vec3 rd) {
   }
   return vec2(1e4, 1e4);
 }
-\`
+`
 
 export const PROPS_PATCHES: readonly (readonly [string, string])[] = [
   ['// OTTO_PROPS_FUNCTIONS', PROPS_GLSL],
-  ['// OTTO_PROPS_MARCH', String.raw\`// Otto: wardrobe geometry is marched separately from the robot field.
+  ['// OTTO_PROPS_MARCH', String.raw`// Otto: wardrobe geometry is marched separately from the robot field.
   vec2 propHit = propsMarch(ro, rd);
   bool propSurface = propHit.x < t && propHit.x < 12.0;
-  if (propSurface) { t = propHit.x; hit = ro + rd * t; mat = 17.0; }\`],
-  ['// OTTO_PROPS_SHADE', String.raw\`// Otto: shade the selected wardrobe layer after the robot has been lit.
+  if (propSurface) { t = propHit.x; hit = ro + rd * t; mat = 17.0; }`],
+  ['// OTTO_PROPS_SHADE', String.raw`// Otto: shade the selected wardrobe layer after the robot has been lit.
   if (propSurface) {
     float localD = propsD(hit);
     vec3 wardrobe = vec3(0.92, 0.70, 0.30);
@@ -110,10 +110,10 @@ export const PROPS_PATCHES: readonly (readonly [string, string])[] = [
     if (uProp.y > 0.5) wardrobe = mod(uProp.y + 1.0, 3.0) < 1.0 ? vec3(0.96, 0.68, 0.28) : vec3(0.76, 0.61, 0.96);
     if (uProp.z > 0.5) wardrobe = vec3(0.85, 0.32, 0.48);
     col = mix(wardrobe * 0.82, wardrobe * 1.18, clamp(0.5 - localD * 4.0, 0.0, 1.0));
-  }\`],
+  }`],
 ]
 
-export const FRAGMENT_SHADER = String.raw\`#version 300 es
+export const FRAGMENT_SHADER = String.raw`#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vUv;
@@ -393,7 +393,7 @@ void main() {
   col = pow(max(col,vec3(0.0)),vec3(0.94));
   fragColor = vec4(col,1.0);
 }
-\`
+`
 
 /** The face program adds glyphs and effects; the wardrobe program adds its own independent SDF pass. */
 export function fragSource(faces: boolean, props = false): string {
