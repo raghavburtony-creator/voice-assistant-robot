@@ -48,3 +48,14 @@ From the repository root:
 - Other workflows, including sign-language ML and label sync, are retained.
 
 A test file is not proof that a capability passed tests. Record the exact command, environment and result before labelling a feature **Tested**.
+
+## Lab scenarios
+
+To try the robot without a key or a server, open http://localhost:5173/lab.html. Otto stands along the bottom of the page there, as in an app, and you can test each part on its own:
+- **Movement**: walk left, centre, right or home, to a target, away from it, turn toward it, look at it, follow a moving dot, stop mid-walk, and dodge a simulated panel. Speed and a reduced-motion snap are adjustable, and every departure and arrival is logged.
+- **Idle and sleep**: skip ahead to idle or to sleep, or wake him. Short timeouts are on by default.
+- **Body**: every pose, all 34 faces and every gesture.
+- **Mouth and sound**: the mouth from a fake voice or any audio file, with a meter of the five bands, and each sound cue.
+- **Awareness and themes**: send any event at any importance and place, long tasks, floods of events; each decision is logged with why, next to what Otto knows now. Switch theme presets live.
+- **A simulated voice session**: "Run a conversation" plays the lifecycle gestures through the same rules as the app.
+- **The real Otto against a simulated Gemini server**: the panel, streamed synthetic speech through the real speech player, the bubble in step with the audio, and barge-in from either side.
