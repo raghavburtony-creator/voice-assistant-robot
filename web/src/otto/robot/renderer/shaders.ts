@@ -327,13 +327,6 @@ vec3 facePaint(vec3 base, vec3 q) {
     float on = 1.0-smoothstep(0.0,0.035,bar);
     col = mix(col, uEyeCol, on*uMouthOn);
   }
-  for (int i = 0; i < 5; i++) {
-    float x = (float(i)-2.0)*0.105;
-    float h = 0.035 + uMouth[i]*0.19;
-    float bar = sdRoundRect2(q.xy-vec2(x,-0.29),vec2(0.025,h),0.022);
-    float on = 1.0-smoothstep(0.0,0.035,bar);
-    col = mix(col, uEyeCol, on*uMouthOn);
-  }
   vec2 mp = q.xy - vec2(0.0,-0.29);
   float rest = 1.0-smoothstep(0.005,0.04,mouthGlyph(mp,uMouthShape));
   col = mix(col, uEyeCol, rest*(1.0-uMouthOn)*uFace.y);
