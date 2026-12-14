@@ -2,7 +2,7 @@
 // as base64 so they can be read from the job log. Not merged.
 import { chromium } from '@playwright/test'
 
-const targets = [['old', 'http://localhost:5301/lab.html'], ['new', 'http://localhost:5302/lab.html']]
+const targets = [['old', 'http://localhost:5301/lab.html'], ['new', 'http://localhost:5302/lab.html'], ['tuned', 'http://localhost:5303/lab.html']]
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 for (const [name, url] of targets) {
   const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 3 })

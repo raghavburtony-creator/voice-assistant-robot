@@ -15,11 +15,13 @@ jobs:
         working-directory: web
       - run: npx playwright install --with-deps chromium
         working-directory: web
-      - run: git worktree add ../old 5a6ff67 && cd ../old/web && npm ci
+      - run: git worktree add ../old 5a6ff67 && (cd ../old/web && npm ci)
+      - run: git worktree add ../tuned origin/otto-look-closer && (cd ../tuned/web && npm ci)
       - name: Start both dev servers
         run: |
           (cd ../old/web && nohup npm run dev -- --port 5301 --strictPort > /tmp/old.log 2>&1 &)
           (cd web && nohup npm run dev -- --port 5302 --strictPort > /tmp/new.log 2>&1 &)
-          for p in 5301 5302; do for i in $(seq 1 60); do curl -sf http://localhost:$p/lab.html >/dev/null && break; sleep 1; done; done
+          (cd ../tuned/web && nohup npm run dev -- --port 5303 --strictPort > /tmp/tuned.log 2>&1 &)
+          for p in 5301 5302 5303; do for i in $(seq 1 60); do curl -sf http://localhost:$p/lab.html >/dev/null && break; sleep 1; done; done
       - run: cp ../.github/scripts/render-compare.mjs ./render-compare.mjs && node render-compare.mjs
         working-directory: web
