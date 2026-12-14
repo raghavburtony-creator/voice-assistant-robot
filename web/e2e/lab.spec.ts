@@ -408,6 +408,8 @@ test('a supported Android WebXR session presents the existing Otto canvas and ex
   await expect.poll(() => page.evaluate(() => (window as Window & { __arStats: { arDraws: number } }).__arStats.arDraws)).toBeGreaterThan(0)
   expect(await page.evaluate(() => (window as Window & { __arStats: { requests: number; mode: string; requiredFeatures: string[] } }).__arStats))
     .toMatchObject({ requests: 1, mode: 'immersive-ar', requiredFeatures: ['dom-overlay'] })
+  // The lab times XR frames for device measurement (#221); one fake frame is not enough to summarise yet.
+  await expect(page.getByTestId('otto-ar-frames')).toHaveText('Measuring frames…')
 
   await page.locator('.otto-ar-overlay__exit').click()
   await expect(panel.getByRole('button', { name: 'View Otto in AR' })).toBeVisible()

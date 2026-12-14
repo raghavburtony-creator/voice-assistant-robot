@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { phoneARTouchActions, type PhoneARControls as PhoneARState, type PhoneARTouchActionId } from './usePhoneAR'
+import { phoneARFrameLine, phoneARTouchActions, type PhoneARControls as PhoneARState, type PhoneARTouchActionId } from './usePhoneAR'
 
 type Props = { ar: PhoneARState }
 
@@ -117,6 +117,10 @@ export default function PhoneARControls({ ar }: Props) {
     {/* Floating mode has no placement group, so a notice (the fallback, "Otto is floating") gets its own quiet status. */}
     {active && !placing && ar.placementNotice && (
       <div className="otto-ar-overlay__notice"><p role="status">{ar.placementNotice}</p></div>
+    )}
+    {/* Lab only (#221): frame timing for measuring a device. The app never turns it on, so frameSummary stays null there. */}
+    {active && ar.frameTiming && (
+      <p className="otto-ar-overlay__frames" data-testid="otto-ar-frames">{phoneARFrameLine(ar.frameSummary)}</p>
     )}
     <button ref={exitRef} type="button" className="otto-ar-overlay__exit" onClick={ar.exit}>Exit AR</button>
   </>

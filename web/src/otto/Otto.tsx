@@ -75,6 +75,8 @@ type Props = {
   createSocket?: (url: string) => WebSocket
   /** Ordered host-owned destinations for local hand-swipe navigation (D-31). */
   gestureNavigation?: GestureNavigation
+  /** For the lab: show frame timing in the phone AR overlay, to measure a device (#221). Off in an app. */
+  phoneARFrameTiming?: boolean
   /** For the lab: set to the idle lifecycle's controls. */
   idleControls?: { current: IdleControls | null }
   /** Set to controls that open and close the panel, for a host's own "Talk to Otto" button. */
@@ -98,13 +100,13 @@ export default function Otto({ config = OTTO_CONFIG, ...props }: Props) {
   return <OttoConfigProvider config={config}><OttoInner {...props} /></OttoConfigProvider>
 }
 
-function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls, panelControls, onReaction }: Omit<Props, 'config'>) {
+function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls, panelControls, onReaction, phoneARFrameTiming = false }: Omit<Props, 'config'>) {
   const ownChannel = useMemo(createGestureChannel, [])
   const channel = gestures ?? ownChannel
   const ownEvents = useMemo(createOttoEvents, [])
   const otto = events ?? ownEvents
   const config = useOttoConfig()
-  const phoneAR = usePhoneAR()
+  const phoneAR = usePhoneAR({ frameTiming: phoneARFrameTiming })
   const ottoStage = useOwnStage(stage, config)
   const SHORTCUT_KEY = config.hotkey
   // A new page is a new section: Otto notices (a curious glance, at most).

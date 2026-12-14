@@ -5,6 +5,7 @@ import {
   PHONE_AR_RESTORE_TIMEOUT_MS, canSavePhoneARPlacement, isPhoneARPlacementSaved, parsePhoneARSavedPlacement, phoneARRestoreFailureNotice,
   phoneARRestorePlan, phoneARSavedPlacement, phoneARSaveFailureNotice, serializePhoneARSavedPlacement,
   supportsPhoneARPersistence, type PhoneARSavedMode, type PhoneARSavedPlacement,
+  createPhoneARFrameTimer, type PhoneARFrameSummary, type PhoneARFrameTimer,
   PHONE_AR_DEPTH_EDGE_METERS, PHONE_AR_DEPTH_MAX_STALE_FRAMES, PHONE_AR_FLOATING_MODEL, disposePhoneARResources,
   isHandSelectEvent, isValidPhoneARPose, multiply4, phoneARDepthFormat, phoneARDepthMissingFrames,
   phoneARDepthOcclusion, phoneARDepthSample, phoneARErrorMessage, phoneARHandInput, phoneARPlacementMatrix,
@@ -64,6 +65,10 @@ export type PhoneARControls = {
   savePlacement: () => void
   /** Forgets the saved spot, in or out of an AR session. */
   forgetSavedPlacement: () => void
+  /** Frame timing of the running session, refreshed about once a second; null unless `frameTiming` was asked for (#221). */
+  frameSummary: PhoneARFrameSummary | null
+  /** Whether this hook times frames at all (`frameTiming`), so the overlay shows the readout only in the lab. */
+  frameTiming: boolean
   canvasRef: RefObject<HTMLCanvasElement | null>
   overlayRootRef: RefObject<HTMLDivElement | null>
   captureRobotFrame: (source: HTMLCanvasElement) => void
@@ -335,7 +340,20 @@ function createPhoneARRenderer(gl: WebGL2RenderingContext): PhoneARRenderer {
  */
 const LOST_HIT_NOTICE = 'No valid surface or target pose was detected. Aim again and retry.'
 
-export function usePhoneAR(): PhoneARControls {
+export type PhoneAROptions = {
+  /** Time each XR frame for device measurement (#221). The lab turns this on; the app leaves it off. */
+  frameTiming?: boolean
+}
+
+/** How often the frame summary is copied into React state, so timing never re-renders every frame. */
+const FRAME_SUMMARY_EVERY_MS = 1000
+
+export function usePhoneAR({ frameTiming = false }: PhoneAROptions = {}): PhoneARControls {
+  const frameTimerRef = useRef<PhoneARFrameTimer | null>(null)
+  if (frameTiming && !frameTimerRef.current) frameTimerRef.current = createPhoneARFrameTimer()
+  if (!frameTiming) frameTimerRef.current = null
+  const frameSummaryAtRef = useRef(0)
+  const [frameSummary, setFrameSummary] = useState<PhoneARFrameSummary | null>(null)
   const [supported, setSupported] = useState<boolean | null>(null)
   const [phase, setPhaseState] = useState<PhoneARPhase>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -592,6 +610,9 @@ export function usePhoneAR(): PhoneARControls {
     setPlacementSave('unavailable')
     setPlaced(false)
     setPlacementHit(false)
+    frameTimerRef.current?.reset()
+    frameSummaryAtRef.current = 0
+    setFrameSummary(null)
     setPlacementNotice(mode === 'floating'
       ? null
       : mode === 'surface'
@@ -638,6 +659,8 @@ export function usePhoneAR(): PhoneARControls {
       setPlacementHit(false)
       setPlacementNotice(null)
       setHandInput('unavailable')
+      frameTimerRef.current?.reset()
+      setFrameSummary(null)
       setDepthOcclusion('unavailable')
       if (snapshotRef.current && snapshotContextRef.current) {
         snapshotContextRef.current.clearRect(0, 0, snapshotRef.current.width, snapshotRef.current.height)
@@ -791,8 +814,16 @@ export function usePhoneAR(): PhoneARControls {
       renderer = createPhoneARRenderer(gl)
       updatePhase('active')
 
-      const render: XRFrameCallback = (_time, frame) => {
+      const render: XRFrameCallback = (time, frame) => {
         if (generationRef.current !== attempt || cleaned || !session || !renderer) return
+        const timer = frameTimerRef.current
+        if (timer) {
+          timer.add(time)
+          if (time - frameSummaryAtRef.current >= FRAME_SUMMARY_EVERY_MS) {
+            frameSummaryAtRef.current = time
+            setFrameSummary(timer.summary())
+          }
+        }
         try {
           let modelMatrix: Float32Array | null = null
           if (placementModeRef.current !== 'floating' && localSpace && hitTestSourceRef.current && !placedRef.current &&
@@ -947,6 +978,6 @@ export function usePhoneAR(): PhoneARControls {
     supported, phase, error, capturing, placementMode, hasPlacementHit, placed, placementNotice, handInput,
     depthOcclusion, canvasRef, overlayRootRef, captureRobotFrame, start, confirmPlacement, reposition, returnToFloating, exit,
     savedPlacement: isPhoneARPlacementSaved(storedPlacement) ? storedPlacement.mode : null,
-    restoringPlacement, placementSave, savePlacement, forgetSavedPlacement,
+    restoringPlacement, placementSave, savePlacement, forgetSavedPlacement, frameSummary, frameTiming,
   }
 }
