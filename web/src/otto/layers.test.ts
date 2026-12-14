@@ -37,8 +37,6 @@ const CORE = [
   'soundCues.ts',
   'speechGate.ts',
   'turnTelemetry.ts',
-  'sign/sign.ts',
-  'signRecognition.ts',
 ]
 
 const raw = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/*.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>

@@ -67,7 +67,7 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 - [Official Mauritian Sign Language online dictionary](https://swdmauritius.signsdiscovery.com/) and [INJS project history for the Mauritian Sign Language dictionary](https://www.injs-paris.fr/page/expertises-et-projets/cooperations-internationales/projet-de-developpement-de-la-langue-des-signes-mauricienne/): establish relevant MSL linguistic/community resources; they do not, by themselves, establish a licensed continuous-video ML training corpus.
 
 
-**Where:** Existing capture limits and lifecycle: `web/src/otto/capture.ts`, `useScreenShare.ts`, `ScreenShare.tsx`, `useVoiceAssistant.ts` and `server/app/voice/bridge.py` (D-21). Existing text/session path: `useVoiceAssistant.ts`, `messages.ts`, `bridge.py` and the panel transcript in `VoiceAssistant.tsx`. The sign adapter and its tests are to be added by the SIG-02 implementation issue. Slice shipped, no model selected: the adapter boundary (`web/src/otto/sign/`) and a lab-only fake recognizer.
+**Where:** Existing capture limits and lifecycle: `web/src/otto/capture.ts`, `useScreenShare.ts`, `ScreenShare.tsx`, `useVoiceAssistant.ts` and `server/app/voice/bridge.py` (D-21). Existing text/session path: `useVoiceAssistant.ts`, `messages.ts`, `bridge.py` and the panel transcript in `VoiceAssistant.tsx`. The sign adapter and its tests are to be added by the SIG-02 implementation issue. Slice shipped, no model selected: the adapter boundary (`web/src/otto/sign/`) and a lab-only fake recognizer. This is a historical implementation record; its panel integration, adapter, fake and associated tests were removed by D-41.
 
 **Retirement note (2026-11-27):** E4 and Q-09 were retired from the active roadmap when the project focus shifted to hand-gesture navigation. Q-09 is marked `dropped`, not answered: no community-confirmed language, pilot task or dataset decision was made. D-29 remains in the log as historical safety guidance if sign-language work is proposed again; it is not a commitment to continue implementation.
 
@@ -76,6 +76,12 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 **Decision:** The robot renderer is written and maintained in this repository at `web/src/otto/robot/renderer/ClayRobot.tsx` and `web/src/otto/robot/renderer/shaders.ts`. It is an original WebGL 2 signed-distance-field implementation, with no third-party component source and no 3D library. The renderer preserves the scene's `ClayControl` contract, transparency, facial features, wardrobe hooks and three lazy shader variants (base, faces, and faces plus props). D-39 supersedes D-10.
 **Why:** The public MIT release must contain implementation code whose provenance and licensing are clear. An independently authored renderer avoids republishing a component whose licence grant is not recorded in the repository, while retaining the robot's existing host-facing behaviour and test contract.
 **Where:** `web/src/otto/robot/renderer/ClayRobot.tsx`, `web/src/otto/robot/renderer/shaders.ts`, `ClayScene.tsx`, `ClayScene.test.ts` and `props.test.ts`; README, "Otto's robot".
+
+## D-41 The retired sign-language prototype is removed from the shipped source
+
+**Decision:** The retired E4 sign-language prototype is removed from the shipped source and supporting lab/test code. The voice panel no longer mounts sign input; the adapter contract, recognition rules, lab fake, related tests and browser scenario are deleted. The separate D-31 hand-gesture navigation feature remains active and unchanged. D-29 is retained as historical safety guidance; it does not authorise reintroducing capture or recognition.
+**Why:** Q-09 was dropped without selecting and validating a language, pilot task, model or dataset with signing-community partners. Keeping a dormant feature integrated in the public kit implied support and created maintenance obligations without a validated product scope. Removing it avoids presenting an unsupported prototype as a shipped capability, while preserving the separate visitor-controlled gesture-navigation feature.
+**Where:** Voice panel and lab wiring, the layer-boundary and distribution checks, and the README and architecture archive. The retained hand-gesture implementation is `web/src/otto/gesture-control/` (D-31).
 
 ## Open questions
 

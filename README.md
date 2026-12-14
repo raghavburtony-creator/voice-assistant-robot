@@ -547,9 +547,9 @@ Camera frames and hand landmarks are processed in the browser and are not sent t
 
 ### Retired sign-language prototype (archive)
 
-Sign-language support is retired from the active roadmap as of 2026-11-27; it is not a supported or planned Otto capability. The provider-neutral adapter and panel prototype in `web/src/otto/sign/` and the lab fake are retained as historical source only. No production recognizer is bundled or connected, and no further sign capture, model training or integration is planned.
+Sign-language support was retired from the active roadmap on 2026-11-27. Its dormant panel integration, provider adapter, lab simulator and associated tests were removed from the repository under D-41. No sign-language recognition capability is shipped or planned. D-29 remains a historical safety record, not a commitment to resume the feature.
 
-The old implementation notes and contracts remain available in [D-29](docs/decisions/frontend-and-packaging.md), the [architecture archive](docs/architecture/overview.md#retired-sign-language-work-historical-d-29), [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123). Do not treat the retained code as community-approved; any future revival requires a new roadmap proposal and renewed consent, rights and community review.
+The historical decision and completed issue records remain available in [D-29](docs/decisions/frontend-and-packaging.md), the [architecture archive](docs/architecture/overview.md#retired-sign-language-work-historical-d-29), [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123). Any future revival requires a new roadmap proposal and renewed consent, rights and community review.
 
 ### Themes and per-instance config
 
