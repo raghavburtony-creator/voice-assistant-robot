@@ -106,6 +106,9 @@ export interface ClayRobotProps {
   onFrame?: (canvas: HTMLCanvasElement) => void
 }
 
+/** How long a tap's hop lasts, in seconds. */
+const HOP_S = 0.36
+
 type Pack = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> }
 type LiveProps = ClayRobotProps
 
@@ -220,7 +223,7 @@ export default function ClayRobot({
     const host = hostRef.current
     const canvas = canvasRef.current
     if (!host || !canvas) return
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: true })
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: false })
     if (!gl) return
 
     let dead = false
@@ -239,16 +242,28 @@ export default function ClayRobot({
     let glanceX = 0
     let glanceY = 0
     let nextGlance = 2.0
-    const packs: Array<Pack | null | false> = [null, null, null]
-    const vao = gl.createVertexArray()
-    if (!vao) return
-    gl.bindVertexArray(vao)
-    gl.enable(gl.BLEND)
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    gl.clearColor(0, 0, 0, 0)
+    let lost = false
+    let packs: Array<Pack | null | false> = [null, null, null]
+    let vao: WebGLVertexArrayObject | null = null
+    // Context state, set up again after the browser restores a lost context.
+    const setup = (): boolean => {
+      vao = gl.createVertexArray()
+      if (!vao) return false
+      gl.bindVertexArray(vao)
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      gl.clearColor(0, 0, 0, 0)
+      return true
+    }
+    if (!setup()) return
+    // Reduced motion (D-07): no hop and no glancing about; the eyes still follow and blink.
+    const motionQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+    let reduceMotion = motionQuery?.matches ?? false
+    const onMotionChange = (event: MediaQueryListEvent) => { reduceMotion = event.matches; if (reduceMotion) { hopAt = -10; glanceX = 0; glanceY = 0 } }
+    motionQuery?.addEventListener?.('change', onMotionChange)
 
     const wake = () => {
-      if (dead || raf) return
+      if (dead || lost || raf) return
       if (sleepTimer) { window.clearTimeout(sleepTimer); sleepTimer = 0 }
       raf = requestAnimationFrame(draw)
     }
@@ -279,7 +294,27 @@ export default function ClayRobot({
     const pointerLeave = () => {
       if ((liveRef.current.response?.track ?? DEFAULTS.response.track) === 'cursor') { cursorX = 0; cursorY = 0; wake() }
     }
-    const activate = () => { hopAt = elapsed; wake() }
+    const activate = () => {
+      if (reduceMotion) return
+      if (elapsed - hopAt >= HOP_S) hopAt = elapsed
+      wake()
+    }
+    const onLost = (event: Event) => {
+      event.preventDefault() // ask the browser to restore the context
+      lost = true
+      if (raf) { cancelAnimationFrame(raf); raf = 0 }
+      if (sleepTimer) { window.clearTimeout(sleepTimer); sleepTimer = 0 }
+      packs = [null, null, null] // every program and the vertex array went with the context
+      vao = null
+    }
+    const onRestored = () => {
+      if (dead) return
+      lost = false
+      last = 0
+      if (setup()) wake()
+    }
+    canvas.addEventListener('webglcontextlost', onLost)
+    canvas.addEventListener('webglcontextrestored', onRestored)
     window.addEventListener('pointermove', pointerMove)
     host.addEventListener('pointerleave', pointerLeave)
     host.addEventListener('click', activate)
@@ -304,7 +339,7 @@ export default function ClayRobot({
 
     const draw = (stamp: number) => {
       raf = 0
-      if (dead) return
+      if (dead || lost) return
       size()
       const dt = last ? Math.min(0.05, Math.max(0, (stamp - last) / 1000)) : 1 / 60
       last = stamp
@@ -313,7 +348,7 @@ export default function ClayRobot({
       const ctl = props.control
       const moving = ctl?.update(dt) ?? false
       const lookAround = props.glance ?? 0
-      if (lookAround > 0 && elapsed >= nextGlance) {
+      if (lookAround > 0 && !reduceMotion && elapsed >= nextGlance) {
         glanceX = (Math.random() - 0.5) * 0.34
         glanceY = (Math.random() - 0.5) * 0.18
         nextGlance = elapsed + Math.max(2.0, 7.0 / lookAround)
@@ -355,8 +390,12 @@ export default function ClayRobot({
       const look = ctl?.look ?? 1
       const headTurn = (resp.headTurn ?? 7) * 0.018
       const travel = ctl?.travel ?? 0
-      const hop = elapsed - hopAt < 0.36 ? Math.sin(Math.PI * Math.max(0, elapsed-hopAt) / 0.36) * Math.max(0, resp.hop ?? 0) * 0.012 : 0
-      const blinking = props.blink && elapsed < blinkUntil ? 0.04 : 1
+      const hopping = elapsed - hopAt < HOP_S
+      const hop = hopping ? Math.sin(Math.PI * Math.max(0, elapsed-hopAt) / HOP_S) * Math.max(0, resp.hop ?? 0) * 0.012 : 0
+      const blinkShut = props.blink && elapsed < blinkUntil
+      const blinking = blinkShut ? 0.04 : 1
+      // The eyes ease toward the cursor over several frames; keep drawing until they arrive.
+      const gazeMoving = Math.abs(targetX - gazeX) > 1e-3 || Math.abs(targetY - gazeY) > 1e-3
       const gX = ax * (resp.eyeTravel ?? 6) * 0.012 * look + (ctl?.eyeX ?? 0) * 0.10 + glanceX
       const gY = ay * (resp.eyeTravel ?? 6) * 0.009 * look + (ctl?.eyeY ?? 0) * 0.08 + glanceY
 
@@ -409,7 +448,8 @@ export default function ClayRobot({
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       props.onFrame?.(canvas)
 
-      if (moving || props.onFrame) wake()
+      // Keep drawing through a blink (so the eyes open again), a hop and the eyes' easing, not only while the scene moves.
+      if (moving || props.onFrame || blinkShut || hopping || gazeMoving) wake()
       else if (props.sleeping) {
         sleepTimer = window.setTimeout(() => { sleepTimer = 0; wake() }, 1000 / 18)
       } else scheduleBlink()
@@ -427,8 +467,11 @@ export default function ClayRobot({
       host.removeEventListener('pointerleave', pointerLeave)
       host.removeEventListener('click', activate)
       wakeRef.current = () => {}
+      motionQuery?.removeEventListener?.('change', onMotionChange)
+      canvas.removeEventListener('webglcontextlost', onLost)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
       for (const pack of packs) if (pack) gl.deleteProgram(pack.program)
-      gl.deleteVertexArray(vao)
+      if (vao) gl.deleteVertexArray(vao)
       const context = gl
       queueMicrotask(() => { if (!canvas.isConnected) context.getExtension('WEBGL_lose_context')?.loseContext() })
     }

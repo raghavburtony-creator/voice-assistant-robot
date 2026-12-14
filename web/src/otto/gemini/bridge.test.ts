@@ -123,6 +123,15 @@ describe('createGeminiVoiceBridge', () => {
     expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'wss://voice.example/ws' }, apiKey: 'k' } as never)).toThrow(/API key/)
     expect(FakeSocket.made).toHaveLength(0)
   })
+  it('refuses a missing or retired transport with a clear error (D-40)', () => {
+    const { otto } = fakeOtto()
+    expect(() => createGeminiVoiceBridge(otto, undefined as never)).toThrow(/type: "proxy"/)
+    expect(() => createGeminiVoiceBridge(otto, {} as never)).toThrow(/type: "proxy"/)
+    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'live', token: 'auth_tokens/abc' } } as never)).toThrow(/removed \(D-40\)/)
+    expect(() => createGeminiVoiceBridge(otto, { transport: { type: 'proxy' } } as never)).toThrow(/type: "proxy"/)
+    expect(FakeSocket.made).toHaveLength(0)
+  })
+
   it('proxy: starts the session, plays audio through one tap, streams text, and maps the lifecycle', async () => {
     const { otto, calls, names } = fakeOtto()
     const states: string[] = []

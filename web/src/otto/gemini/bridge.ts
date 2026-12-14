@@ -10,7 +10,7 @@ import { SpeechPlayer, startRecorder, type Recorder } from '../audio'
 import { DEFAULT_VAD, VoiceActivityDetector, type VadSettings } from './vad'
 import type { VoiceDiagnostic } from '../speechGate'
 import { createChannelSplitter, type VisualPart } from './channels'
-import { openTransport, assertNoApiKey, assertSecureProxyUrl, type BridgeEvent, type Transport, type TransportOptions } from './transports'
+import { openTransport, assertNoApiKey, assertProxyTransport, assertSecureProxyUrl, type BridgeEvent, type Transport, type TransportOptions } from './transports'
 
 /** The part of Otto the bridge drives. */
 export type VoiceBridgeTarget = Pick<OttoController, 'connectAudioNode' | 'speakText' | 'interrupt' | 'playGesture' | 'playSound' | 'setFace' | 'setState'>
@@ -83,6 +83,7 @@ export function mapEvent(event: BridgeEvent, audible: boolean): OttoAction[] {
 
 export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: GeminiVoiceBridgeOptions): GeminiVoiceBridge {
   assertNoApiKey(options)
+  assertProxyTransport(options?.transport)
   assertNoApiKey(options.transport)
   assertSecureProxyUrl(options.transport.url)
   let state: BridgeState = 'idle'
