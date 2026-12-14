@@ -183,8 +183,8 @@ vec3 bodySpace(vec3 p) {
 // their numbers when the head's size changes. HEAD_SCALE turns a head-space distance back into a world distance.
 const float HEAD_SCALE = 1.15;
 const vec2 EYE_AT = vec2(0.27, -0.30);
-const vec2 VISOR_AT = vec2(0.0, -0.10);
-const vec2 VISOR_R = vec2(1.07, 0.96);
+const vec2 VISOR_AT = vec2(0.0, -0.08);
+const vec2 VISOR_R = vec2(0.99, 0.88);
 vec3 headSpace(vec3 p) {
   vec3 q = p - vec3(0.0, 0.50, 0.0);
   q = rotZ(q, uHead.z);
