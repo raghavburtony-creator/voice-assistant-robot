@@ -181,7 +181,7 @@ vec3 bodySpace(vec3 p) {
 }
 // Head units: the head is drawn 1.15 times larger than its own coordinates, so the face and the wardrobe keep
 // their numbers when the head's size changes. HEAD_SCALE turns a head-space distance back into a world distance.
-const float HEAD_SCALE = 1.10;
+const float HEAD_SCALE = 1.06;
 const vec2 EYE_AT = vec2(0.28, -0.22);
 const vec2 VISOR_AT = vec2(0.0, -0.14);
 const vec2 VISOR_R = vec2(0.92, 0.76);
@@ -205,12 +205,12 @@ float ellipse2(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 float windowSD(vec3 q) { return sdRoundRect2(q.xy - VISOR_AT, VISOR_R, VISOR_ROUND); }
 vec2 head(vec3 p, bool fine) {
   vec3 q = headSpace(p);
-  float shell = sdRoundBox(q, vec3(0.92, 0.78, 0.60), 0.40);
+  float shell = sdRoundBox(q, vec3(0.60, 0.46, 0.34), 0.72);
   float window = max(windowSD(q), 0.70 - q.z);
   shell = smaxK(shell, -window, 0.06);
   vec2 vn = (q.xy - VISOR_AT) / VISOR_R;
   float screen = max(max(sdRoundRect2(q.xy - VISOR_AT, VISOR_R - 0.05, VISOR_ROUND - 0.03), q.z - (0.80 - 0.07 * dot(vn, vn))), -q.z - 0.20);
-  vec3 e = vec3(abs(q.x) - 1.30, q.y + 0.02, q.z);
+  vec3 e = vec3(abs(q.x) - 1.36, q.y + 0.02, q.z);
   vec2 disc = vec2(length(e.yz) - 0.22, abs(e.x) - 0.04);
   float ear = length(max(disc, 0.0)) + min(max(disc.x, disc.y), 0.0) - 0.09;
   vec2 d = opU(vec2(shell, 1.0), vec2(screen, 2.0));
@@ -225,15 +225,15 @@ vec2 sceneD(vec3 ps, bool fine) {
   vec3 b = p - vec3(0.0, -1.30, 0.0);
   b = rotZ(b, sway * 0.5);
   b.x *= 1.0 - 0.10 * (b.y + 0.2);
-  float torso = sdRoundBox(b, vec3(0.26, 0.30, 0.16), 0.27);
+  float torso = sdRoundBox(b, vec3(0.30, 0.30, 0.18), 0.29);
   float footL = sdEllipsoid(b - vec3(-0.24, -0.60 + max(sway, 0.0) * 0.8, 0.07), vec3(0.20, 0.13, 0.25));
   float footR = sdEllipsoid(b - vec3( 0.24, -0.60 + max(-sway, 0.0) * 0.8, 0.07), vec3(0.20, 0.13, 0.25));
   torso = sminK(torso, min(footL, footR), 0.05);
   d = opU(d, vec2(torso, 1.0));
   float collar = length(vec2(length(p.xz * vec2(1.0, 1.25)) - 0.28, p.y + 0.80)) - 0.075;
   d = opU(d, vec2(collar, 3.0));
-  vec3 leftRoot = vec3(-0.52, -1.08, 0.02);
-  vec3 rightRoot = vec3(0.52, -1.08, 0.02);
+  vec3 leftRoot = vec3(-0.57, -1.08, 0.02);
+  vec3 rightRoot = vec3(0.57, -1.08, 0.02);
   vec3 leftEnd = leftRoot + rotZ(vec3(-0.10, -0.22, 0.0), uLimbs.x);
   vec3 rightEnd = rightRoot + rotZ(vec3(0.10, -0.22, 0.0), -uLimbs.z);
   leftEnd.y -= uLimbs.y * 0.10;
@@ -406,7 +406,7 @@ void main() {
   vec3 col = albedo*(0.22+0.14*sky+0.66*wrap*mix(0.60,1.0,shadow))*ao;
   col += albedo*rim*0.18 + pow(max(dot(reflect(-lightDir,n),-rd),0.0),18.0)*0.06;
   if (mat > 2.5 && abs(hq.x) > 1.2) {
-    vec3 e = vec3(abs(hq.x) - 1.30, hq.y + 0.02, hq.z);
+    vec3 e = vec3(abs(hq.x) - 1.36, hq.y + 0.02, hq.z);
     float ring = 1.0 - smoothstep(0.015, 0.045, abs(length(e.yz) - 0.15));
     col = mix(col, uEyeCol * (0.7 + 0.4 * uGlow), ring * smoothstep(0.08, 0.12, e.x));
   }
