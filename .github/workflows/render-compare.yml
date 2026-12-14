@@ -1,0 +1,25 @@
+# TEMPORARY: render comparison for #248. Not merged.
+name: Render compare
+on:
+  pull_request:
+    paths: ['.github/workflows/render-compare.yml', '.github/scripts/render-compare.mjs']
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: git worktree add ../old 5a6ff67 && cd ../old/web && npm ci
+      - name: Start both dev servers
+        run: |
+          (cd ../old/web && nohup npm run dev -- --port 5301 --strictPort > /tmp/old.log 2>&1 &)
+          (cd web && nohup npm run dev -- --port 5302 --strictPort > /tmp/new.log 2>&1 &)
+          for p in 5301 5302; do for i in $(seq 1 60); do curl -sf http://localhost:$p/lab.html >/dev/null && break; sleep 1; done; done
+      - run: cp ../.github/scripts/render-compare.mjs ./render-compare.mjs && node render-compare.mjs
+        working-directory: web
