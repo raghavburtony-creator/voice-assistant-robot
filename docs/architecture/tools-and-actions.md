@@ -116,7 +116,22 @@ The `prop` kind (`slot`: `eyes`, `head` or `neck`; `prop`: a name from that slot
 
 **What Otto notices by himself:** the visitor leaving the tab and coming back, the cursor resting on him or a click on him, and page changes in `<Otto>`. With awareness on, `useAwareness` also shows a few honest signals of the device (rules in `awareness/ambient.ts`, core; the battery in `awareness/battery.ts`): audible media playing on the page (musical, for as long as it plays), a low battery (a moment of the lowBattery face, announced as "Your battery is low") and a long quiet before he falls asleep (bored). The battery and boredom go through the usual reaction path as `express` events; an `express` event's `data.faceMs` holds its face for 0.5 to 8 seconds, and its `message` is announced to screen readers (and shown in the bubble for a big reaction) (D-06). Where `navigator.getBattery` is missing or refused, nothing happens.
 
+**Contextual props (`awareness.contextualProps`, default `true`):** Otto can wear a prop that fits the moment (`awareness/contextual.ts`, pure and tested; the device signals are read in `awareness/environmentalSignals.ts`). A dark colour scheme puts on sunglasses; a major `arrive` event a party hat for 12 s; a finished task a crown for 6 s, with a proud face; fast scrolling a space helmet and a nervous face; a live voice conversation a headset mic; a host-marked guided task (`data: { guided: true }` on the task event) a graduation cap. A prop chosen by the host or by a server `prop` avatar event always wins over a contextual one in the same slot. Set `contextualProps: false` in `awareness` to turn all of it off.
+
 **Your own rules:** `awareness.rules` in the config are functions of the event and what Otto knows. Return a reaction to react differently, for example by `topic`; the limits above still apply. The lab logs every decision with its reasons.
+
+## Interactions: Otto reacts to touch
+
+Otto notices how he is touched. The rules are a small state machine over pointer events (`web/src/otto/awareness/touch.ts`, core, pure and tested); `useTouch.ts` feeds it and turns each outcome into an `express` event, so it goes through the same reactor, cooldowns and damping as any app event. Everything is local: touch never reaches the model.
+
+| Touch | Otto does |
+|---|---|
+| **Pet**: slow back-and-forth stroking | shy face, `leanInto` gesture, `chirpPurr` |
+| **Tickle**: the same stroking, fast | giggle, `wiggle` gesture, `chirpGiggle` |
+| **Poke**: 5 fast clicks within 2 s | dizzy for 3 s (`wobble` gesture, `chirpDizzy`); a second burst within 10 s makes him angry for 2 s |
+| **Carry**: hold more than 200 ms, then drag | scared face, `dangle` gesture, `chirpSqueak`; the stage lifts him (`stage.carry(x)`, `StageFrame.carried`) and `stage.drop()` settles him clear of obstacles |
+
+Under reduced motion he snaps to the drop point instead of settling, and the mouth and sounds still work (D-07). A plain tap is still a click on him. To see touch decisions in your own code, pass `onReaction` to `<Otto>`: it is called with every `(event, reaction)` pair Otto decides on, with the reasons (the lab logs them, and the site's Play chapter reads them).
 
 ## Interactive guidance
 

@@ -40,6 +40,7 @@ const POSES: readonly RobotPose[] = ['idle', 'listening', 'talking', 'thinking']
 const GESTURE_LABEL: Record<(typeof GESTURE_NAMES)[number], string> = {
   welcomeWave: 'Wave hello', celebrate: 'Celebrate', nod: 'Nod', headShake: 'Shake head', thinkingHand: 'Think it over',
   goodbyeWave: 'Wave goodbye', lookAround: 'Look around', stretch: 'Stretch', pointLeft: 'Point left', pointRight: 'Point right',
+  wobble: 'Get dizzy', wiggle: 'Wiggle', dangle: 'Dangle', leanInto: 'Lean in',
 }
 const TABS = [{ id: 'faces', label: 'Faces' }, { id: 'poses', label: 'Poses' }, { id: 'gestures', label: 'Gestures' }, { id: 'wardrobe', label: 'Wardrobe' }] as const
 type Tab = (typeof TABS)[number]['id']

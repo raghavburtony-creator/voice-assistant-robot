@@ -13,6 +13,7 @@ export const SECTIONS: readonly SiteSection[] = [
   { id: 'features', label: 'What Otto can do', nav: 'Features', spot: 'right', face: 'happy', gesture: 'pointLeft' },
   { id: 'how', label: 'How Otto works', nav: 'How it works', spot: 'left', face: 'focused', gesture: 'thinkingHand' },
   { id: 'faces', label: "Otto's faces", nav: 'Faces', spot: 'right', face: 'curious', gesture: 'lookAround' },
+  { id: 'play', label: 'Play with Otto', nav: 'Play', spot: 'left', face: 'playful', gesture: 'wiggle' },
   { id: 'privacy', label: 'Private by design', nav: 'Privacy', spot: 'left', face: 'resting', gesture: 'nod' },
   { id: 'make', label: 'Make Otto yours', nav: 'Install', spot: 'center', face: 'excited', gesture: 'celebrate' },
 ]

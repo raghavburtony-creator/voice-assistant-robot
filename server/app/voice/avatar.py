@@ -62,7 +62,7 @@ PROPS = {
     "head": ("gradCap", "spaceHelmet", "partyHat", "crown", "topHat", "beanie", "chefHat", "cowboyHat", "halo", "antennaBobble", "flower"),
     "neck": ("bowTie", "scarf"),
 }
-GESTURES = ("welcomeWave", "celebrate", "nod", "headShake", "thinkingHand", "goodbyeWave", "lookAround", "stretch", "pointLeft", "pointRight")
+GESTURES = ("welcomeWave", "celebrate", "nod", "headShake", "thinkingHand", "goodbyeWave", "lookAround", "stretch", "pointLeft", "pointRight", "wobble", "wiggle", "dangle", "leanInto")
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
 TOPIC_CHARS = 60

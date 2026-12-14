@@ -15,13 +15,13 @@ function run(c: ReturnType<typeof createGestureController>, seconds: number, eac
 }
 
 describe('gesture definitions', () => {
-  it('has the six lifecycle gestures, the two idle ones and the two pointing ones', () => {
-    expect([...GESTURE_NAMES].sort()).toEqual(['celebrate', 'goodbyeWave', 'headShake', 'lookAround', 'nod', 'pointLeft', 'pointRight', 'stretch', 'thinkingHand', 'welcomeWave'])
+  it('has the lifecycle, idle, pointing and carry gestures', () => {
+    expect([...GESTURE_NAMES].sort()).toEqual(['celebrate', 'dangle', 'goodbyeWave', 'headShake', 'leanInto', 'lookAround', 'nod', 'pointLeft', 'pointRight', 'stretch', 'thinkingHand', 'welcomeWave', 'wiggle', 'wobble'])
     expect(isGestureName('nod')).toBe(true)
     expect(isGestureName('dance')).toBe(false)
   })
 
-  it.each(GESTURE_NAMES.filter(n => n !== 'thinkingHand'))('%s plays, stays finite and smooth, and returns exactly to rest', name => {
+  it.each(GESTURE_NAMES.filter(n => n !== 'thinkingHand' && n !== 'dangle'))('%s plays, stays finite and smooth, and returns exactly to rest', name => {
     const c = createGestureController()
     expect(c.play(name, { force: true })).toBe(true)
     let prev = values(c.update(0)), maxJump = 0
@@ -49,6 +49,34 @@ describe('gesture definitions', () => {
     const rest = run(c, 1)
     expect(Math.max(...values(rest).map(Math.abs))).toBeLessThan(1e-9)
     expect(c.busy()).toBe(false)
+  })
+})
+
+describe('carry gestures', () => {
+  it('dangle is held while carried, loops, and fades to rest on release', () => {
+    const c = createGestureController()
+    c.hold('dangle')
+    const held = run(c, 5) // past its 2 s duration: it loops
+    expect(held.active).toEqual(['dangle'])
+    expect(held.handL.raise).toBeGreaterThan(0.2)
+    expect(held.head.rx).toBeLessThan(0)
+    c.hold(null)
+    expect(Math.max(...values(run(c, 1)).map(Math.abs))).toBeLessThan(1e-9)
+    expect(c.busy()).toBe(false)
+  })
+
+  it('wobble sways the head both ways; leanInto tips it to the right and dips; wiggle swings both arms', () => {
+    const sample = (name: GestureName, seconds: number) => {
+      const c = createGestureController(); c.play(name, { force: true })
+      let minRz = 0, maxRz = 0, maxSwing = 0
+      run(c, seconds, f => { minRz = Math.min(minRz, f.head.rz); maxRz = Math.max(maxRz, f.head.rz); maxSwing = Math.max(maxSwing, Math.abs(f.handL.swing), Math.abs(f.handR.swing)) })
+      return { minRz, maxRz, maxSwing, end: run(c, 0.5) }
+    }
+    const w = sample('wobble', 3)
+    expect(w.minRz).toBeLessThan(-0.1); expect(w.maxRz).toBeGreaterThan(0.1)
+    const l = sample('leanInto', 2)
+    expect(l.minRz).toBeLessThan(-0.1); expect(l.maxRz).toBeLessThan(0.01)
+    expect(sample('wiggle', 1.6).maxSwing).toBeGreaterThan(0.2)
   })
 })
 

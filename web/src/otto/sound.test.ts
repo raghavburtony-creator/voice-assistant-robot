@@ -58,12 +58,29 @@ const make = (opts: { activated?: boolean; enabled?: boolean; volume?: number } 
 }
 
 describe('SoundController', () => {
-  it('has the six cues, each a short phrase', () => {
-    expect([...SOUND_CUES]).toEqual(['chirpConnect', 'chirpAcknowledge', 'chirpThinking', 'chirpNegative', 'chirpCelebration', 'chirpGoodbye'])
+  it('has the ten cues, each a short phrase', () => {
+    expect([...SOUND_CUES]).toEqual(['chirpConnect', 'chirpAcknowledge', 'chirpThinking', 'chirpNegative', 'chirpCelebration', 'chirpGoodbye', 'chirpPurr', 'chirpGiggle', 'chirpDizzy', 'chirpSqueak'])
+    const touch: Record<string, number> = { chirpPurr: 1, chirpGiggle: 1, chirpDizzy: 1.05, chirpSqueak: 0.3 }
     for (const cue of SOUND_CUES) {
       const end = Math.max(...CUE_NOTES[cue].map(n => n.at + n.dur))
-      expect(end).toBeLessThan(0.6)
+      expect(end).toBeLessThan(touch[cue] ?? 0.6) // the speech chirps stay under 0.6 s; the touch cues have their own cap
     }
+  })
+
+  it.each(['chirpPurr', 'chirpGiggle', 'chirpDizzy', 'chirpSqueak'] as const)('%s: nothing plays before a gesture, then it schedules its notes and frees every node', cue => {
+    const { sound, contexts, target } = make({ activated: false })
+    expect(sound.play(cue)).toBe(false)
+    expect(contexts).toHaveLength(0)
+    target.fire('pointerdown')
+    expect(sound.play(cue)).toBe(true)
+    const ctx = contexts[0]
+    expect(ctx.oscillators).toHaveLength(CUE_NOTES[cue].length)
+    for (const n of CUE_NOTES[cue]) expect(n.level).toBeLessThanOrEqual(0.7) // quiet: under the loudest existing chirp
+    ctx.oscillators.forEach(o => o.onended?.())
+    expect(ctx.oscillators.every(o => o.disconnected)).toBe(true)
+    expect(ctx.gains.slice(1).every(g => g.disconnected)).toBe(true)
+    sound.dispose()
+    expect(ctx.state).toBe('closed')
   })
 
   it('makes no AudioContext before the first click or key press, and drops cues until then', () => {

@@ -1197,11 +1197,12 @@ test.describe('what Otto wears', () => {
   const worn = (page: import('@playwright/test').Page) => page.locator('.otto-robot[data-worn]').first()
   const send = (page: import('@playwright/test').Page, event: Record<string, unknown>) =>
     page.evaluate(e => (window as unknown as Lab).__ottoLab.avatar(e), event)
-  const NONE = 'eyes:none head:none neck:none'
+  // An open conversation puts the headset on by itself (contextual props); a slot the avatar sets, even to null, beats that.
+  const LIVE = 'eyes:headsetMic head:none neck:none'
 
   test('an avatar prop event puts a prop on, takes it off, and an invalid one changes nothing', async ({ page }) => {
     await openFull(page)
-    await expect(worn(page)).toHaveAttribute('data-worn', NONE)
+    await expect(worn(page)).toHaveAttribute('data-worn', LIVE)
     expect(await send(page, { kind: 'prop', slot: 'eyes', prop: 'sunglasses' })).toBe(true)
     await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:sunglasses head:none neck:none')
     // A wrong slot for the prop, an unknown name, an unknown slot: nothing moves.
@@ -1237,7 +1238,7 @@ test.describe('what Otto wears', () => {
     await panel.getByRole('button', { name: 'Send' }).click()
     await expect(panel.getByRole('button', { name: 'Stop talking' })).toBeVisible() // speaking
     await send(page, { kind: 'prop', slot: 'head', prop: 'partyHat' })
-    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:none head:partyHat neck:none')
+    await expect(worn(page)).toHaveAttribute('data-worn', 'eyes:headsetMic head:partyHat neck:none')
   })
 
   // Asleep is only seen on the lab's own robot (the real Otto's status is not reported there), so this one goes onto the

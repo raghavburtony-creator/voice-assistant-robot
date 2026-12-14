@@ -173,6 +173,9 @@ function shape(event: OttoEvent, size: ReactionSize): Omit<Reaction, 'why'> {
   }
 }
 
+/** The topics awareness/useTouch.ts gives its express events. */
+const TOUCH_TOPICS = new Set(['pet', 'tickle', 'dizzy', 'angry', 'carry', 'drop'])
+
 const smaller = (size: ReactionSize): ReactionSize => SIZES[Math.max(0, SIZES.indexOf(size) - 1)]
 const atMost = (size: ReactionSize, cap: ReactionSize): ReactionSize => SIZES[Math.min(SIZES.indexOf(size), SIZES.indexOf(cap))]
 
@@ -291,13 +294,16 @@ export function createReactor(initial: AwarenessSettings): Reactor {
       }
       // 4. In a conversation.
       if (state.self.talking && SIZES.indexOf(size) > SIZES.indexOf('glance')) resize('glance', 'talking with the visitor')
+      // Touches are the visitor's own hands, already debounced by touch.ts (its own bursts and cooldowns): the repeat and
+      // cooldown dampers below would shrink a dizzy that follows a few taps to nothing, so they skip it.
+      const touched = event.type === 'express' && TOUCH_TOPICS.has(event.topic ?? '')
       // 5. Repeats.
       const key = (e: { type: OttoEventType; topic?: string }) => `${e.type}:${e.topic ?? ''}`
       const repeats = recent.filter(e => key(e) === key(event) && now - e.at < settings.repeatWindowMs).length
-      if (size !== 'none' && repeats >= 2) resize('none', `repeat x${repeats + 1}`)
-      else if (size !== 'none' && repeats === 1) resize(smaller(size), 'repeat')
+      if (!touched && size !== 'none' && repeats >= 2) resize('none', `repeat x${repeats + 1}`)
+      else if (!touched && size !== 'none' && repeats === 1) resize(smaller(size), 'repeat')
       // 6. Cooldowns: shrink until one fits.
-      while (size !== 'none' && now - last[size as Exclude<ReactionSize, 'none'>] < cooldown(size as Exclude<ReactionSize, 'none'>)) {
+      while (!touched && size !== 'none' && now - last[size as Exclude<ReactionSize, 'none'>] < cooldown(size as Exclude<ReactionSize, 'none'>)) {
         resize(smaller(size), `${size} cooldown`)
       }
       // 7. The gesture budget.

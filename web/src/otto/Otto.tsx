@@ -20,6 +20,7 @@ import { ASSISTANT_NAME, LANGUAGE, OTTO_CONFIG, STORAGE_PREFIX } from '../otto.c
 import { toOttoEvents, type AvatarEvent } from './awareness/avatar'
 import { busyContext, EMPTY_BUSY, nextBusy } from './awareness/busy'
 import { createOttoEvents, type OttoEvents } from './awareness/events'
+import type { ReactionListener } from './awareness/useAwareness'
 import type { OttoConfig } from './config'
 import { OttoConfigProvider, useOttoConfig } from './useOttoConfig'
 import type { StageController } from './movement/stage'
@@ -78,6 +79,8 @@ type Props = {
   idleControls?: { current: IdleControls | null }
   /** Set to controls that open and close the panel, for a host's own "Talk to Otto" button. */
   panelControls?: { current: PanelControls | null }
+  /** Every decision Otto makes on an event, with why (the lab logs them; the site's Play chapter reads touches). */
+  onReaction?: ReactionListener
 }
 
 export type PanelControls = { open(): void; close(): void }
@@ -95,7 +98,7 @@ export default function Otto({ config = OTTO_CONFIG, ...props }: Props) {
   return <OttoConfigProvider config={config}><OttoInner {...props} /></OttoConfigProvider>
 }
 
-function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls, panelControls }: Omit<Props, 'config'>) {
+function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls, panelControls, onReaction }: Omit<Props, 'config'>) {
   const ownChannel = useMemo(createGestureChannel, [])
   const channel = gestures ?? ownChannel
   const ownEvents = useMemo(createOttoEvents, [])
@@ -334,7 +337,7 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
     </div>
     {showRobot
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
-          events={otto} idleControls={idleControls} face={guideFace} worn={worn} onIdleState={state => { idleRef.current = state }} onTalk={open ? () => {} : openPanel}
+          events={otto} idleControls={idleControls} face={guideFace} worn={worn} onIdleState={state => { idleRef.current = state }} onReaction={onReaction} onTalk={open ? () => {} : openPanel}
           onRobotFrame={phoneAR.capturing ? phoneAR.captureRobotFrame : undefined} avoidPanel={phoneAR.phase !== 'active'} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
     <canvas ref={phoneAR.canvasRef} className="otto-ar-render-surface" aria-hidden="true" />

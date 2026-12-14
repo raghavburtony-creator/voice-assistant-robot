@@ -8,6 +8,7 @@ import { useOttoConfig } from './useOttoConfig'
 import type { MouthSource } from './mouth'
 import type { StageController } from './movement/stage'
 import OttoStage, { type IdleControls } from './OttoStage'
+import type { ReactionListener } from './awareness/useAwareness'
 import type { IdleState } from './idle'
 import type { GestureChannel } from './robot/gestures'
 import type { PropSet, RobotExpression, RobotPose } from './robot/robot'
@@ -32,6 +33,7 @@ type Props = {
   /** What he wears (the host's choice). */
   worn?: PropSet
   onIdleState?: (state: IdleState) => void
+  onReaction?: ReactionListener
   /** Optional local capture of Otto's existing WebGL canvas for phone AR. */
   onRobotFrame?: (canvas: HTMLCanvasElement) => void
   /** The voice panel is hidden in immersive AR, so its page-layout avoidance is temporarily unnecessary. */
@@ -48,11 +50,11 @@ export const expressionFor = (status: AssistantStatus): RobotExpression =>
 /** The voice panel, which Otto steps aside for. */
 const PANEL: readonly string[] = ['.voice-assistant']
 
-export default function OttoDock({ status, voiceOpen, line, mouth, speech, onTalk, gestures, stage, events, idleControls, face, worn, onIdleState, onRobotFrame, avoidPanel = true }: Props) {
+export default function OttoDock({ status, voiceOpen, line, mouth, speech, onTalk, gestures, stage, events, idleControls, face, worn, onIdleState, onReaction, onRobotFrame, avoidPanel = true }: Props) {
   const { name } = useOttoConfig()
   const session = status === 'connecting' || status === 'listening' || status === 'speaking'
   return (
-    <OttoStage className="otto-dock" stage={stage} pose={poseFor(status)} expression={face ?? expressionFor(status)} worn={worn} onIdleState={onIdleState}
+    <OttoStage className="otto-dock" stage={stage} pose={poseFor(status)} expression={face ?? expressionFor(status)} worn={worn} onIdleState={onIdleState} onReaction={onReaction}
       say={voiceOpen ? line : ''} mouth={mouth} speech={speech} gestures={gestures} events={events} onActivate={onTalk}
       busy={voiceOpen || session} conversing={session} obstacles={voiceOpen && avoidPanel ? PANEL : undefined} obstaclesKey={voiceOpen && avoidPanel} idleControls={idleControls}
       onRobotFrame={onRobotFrame}>

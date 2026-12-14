@@ -11,6 +11,7 @@
 //   stage.turnToward('#cart')             orient toward something without walking
 //   stage.lookAt('#cart')                 head and eyes on something (null: back to following the cursor)
 //   stage.stop()                          stop where he is
+//   stage.carry(x) / await stage.drop()   the visitor holds him (follows x, faces the viewer), then lets go (settles clear of obstacles)
 //
 // One destination ("intent") is kept until the next command, and obstacles (the voice panel, MOVEMENT_SETTINGS.avoid) only
 // bend it: when the panel opens over the destination Otto walks aside, and when it closes he walks back to it.
@@ -49,6 +50,8 @@ export type StageFrame = {
   /** A point to look at (stage px), or null to follow the cursor. */
   gaze: { x: number; y: number } | null
   hidden: boolean
+  /** Being carried by the visitor (carry/drop): off the ground, facing the viewer, not walking. */
+  carried: boolean
 }
 
 export type StageOptions = {
@@ -84,6 +87,10 @@ export type StageController = {
   goHome(): Promise<boolean>
   moveAwayFrom(place: StagePlace, distance?: number): Promise<boolean>
   stop(): void
+  /** The visitor holds Otto: he stands at this x (px, clamped to the stage), faces the viewer and does not walk. Call on every pointer move. */
+  carry(xPx: number): void
+  /** The visitor lets go: he settles at the dropped x, clear of obstacles. Resolves true once settled, false if superseded. */
+  drop(): Promise<boolean>
   /** Turn the body toward something for `seconds` (default 1.5) without walking. */
   turnToward(place: StagePlace, seconds?: number): void
   /** Head and eyes on something for `seconds` (default: until lookAt(null)). */
@@ -147,7 +154,7 @@ export function createStage(options: StageOptions = {}): StageController {
   let clock = 0
   let lastV = 0
 
-  const frame: StageFrame = { x: 0, v: 0, accel: 0, speed: 0, heading: 0, phase: 'idle', gaze: null, hidden: false }
+  const frame: StageFrame = { x: 0, v: 0, accel: 0, speed: 0, heading: 0, phase: 'idle', gaze: null, hidden: false, carried: false }
   const listeners = new Set<(event: StageEvent) => void>()
   const wakers = new Set<() => void>()
   if (options.onEvent) listeners.add(options.onEvent)
@@ -245,6 +252,7 @@ export function createStage(options: StageOptions = {}): StageController {
 
   /** Re-aims at the current intent. `fresh`: a new command (a walk starts even for a small gap). */
   function retarget(fresh: boolean) {
+    if (frame.carried) return // held by the visitor: nothing steers him
     const next = target()
     if (next === null) {
       // No room: hide where he is; the destination stays, for when room comes back.
@@ -276,10 +284,10 @@ export function createStage(options: StageOptions = {}): StageController {
   }
 
   /** Starts a new command: whatever was pending is superseded. */
-  function command(next: Intent): Promise<boolean> {
+  function command(next: Intent, allowDisabled = false): Promise<boolean> {
     if (pending.length) { emit({ type: 'cancel', x: frame.x, reason: 'superseded' }); settle(false) }
     // Movement off: Otto stays home, so a command to go anywhere else is refused (and home is kept).
-    if (!enabled && next.kind !== 'home') return Promise.resolve(false)
+    if (!enabled && next.kind !== 'home' && !allowDisabled) return Promise.resolve(false)
     intent = next
     const promise = new Promise<boolean>(resolve => pending.push({ resolve }))
     if (!bounds) return promise // resolved once the host gives the stage its size
@@ -309,8 +317,32 @@ export function createStage(options: StageOptions = {}): StageController {
     moveToElement: (p, o) => command({ kind: 'place', place: p, follow: o?.follow ?? false }),
     goHome: () => command({ kind: 'home' }),
     moveAwayFrom: (p, distance = 48) => command({ kind: 'away', place: p, distance }),
+    carry(xPx) {
+      if (pending.length) { emit({ type: 'cancel', x: frame.x, reason: 'superseded' }); settle(false) }
+      frame.carried = true
+      started = false
+      attention = null
+      intent = { kind: 'here' }
+      if (bounds && Number.isFinite(xPx)) {
+        const [lo, hi] = range()
+        frame.x = goal = clamp(xPx, lo, hi)
+        setHidden(false)
+      }
+      frame.v = frame.accel = frame.speed = 0
+      lastV = 0
+      frame.phase = 'idle'
+      if (snapping()) frame.heading = 0
+      wake()
+    },
+    drop() {
+      if (!frame.carried) return Promise.resolve(true)
+      frame.carried = false
+      // Settle where he was dropped (obstacles apply); allowed even with movement off, as he only steps clear.
+      return command({ kind: 'here' }, true)
+    },
     stop() {
       if (pending.length) { emit({ type: 'cancel', x: frame.x, reason: 'stopped' }); settle(false) }
+      if (frame.carried) return
       intent = { kind: 'here' }
       // Slow to a halt where he is (decelerating, not a dead stop), then face the viewer.
       if (bounds) {
@@ -348,6 +380,7 @@ export function createStage(options: StageOptions = {}): StageController {
         return
       }
       // A resize: standing still stays standing (snapped to the new spot); a walk carries on.
+      if (frame.carried) { const [lo, hi] = range(); frame.x = goal = clamp(frame.x, lo, hi); return }
       const resting = frame.phase === 'idle' && !started
       if (was && resting) {
         const t = target()
@@ -360,7 +393,7 @@ export function createStage(options: StageOptions = {}): StageController {
     },
     setReducedMotion(on) {
       reduced = on
-      if (on && bounds && goal !== null) snapTo(goal)
+      if (on && bounds && goal !== null && !frame.carried) snapTo(goal)
     },
     setEnabled(on) {
       enabled = on
@@ -369,7 +402,7 @@ export function createStage(options: StageOptions = {}): StageController {
     setSpeed(px) { speed = Math.max(1, px) },
 
     busy() {
-      return started || frame.phase !== 'idle' || Math.abs(frame.heading) > 1e-3 || attention !== null ||
+      return frame.carried || started || frame.phase !== 'idle' || Math.abs(frame.heading) > 1e-3 || attention !== null ||
         Math.abs(frame.v) > 1e-3 || (intent.kind === 'place' && intent.follow) || (gaze !== null && gaze.until !== Infinity)
     },
 
@@ -400,6 +433,16 @@ export function createStage(options: StageOptions = {}): StageController {
 
     // A followed element is re-measured every frame.
     if (intent.kind === 'place' && intent.follow) retarget(false)
+
+    if (frame.carried) {
+      // Held: he hangs where the pointer is, facing the viewer.
+      frame.v = frame.accel = frame.speed = 0
+      lastV = 0
+      frame.phase = 'idle'
+      if (snapping()) frame.heading = 0
+      else { const step = dt / turnTime; frame.heading += clamp(-frame.heading, -step, step) }
+      return true
+    }
 
     if (snapping()) {
       frame.heading = 0
