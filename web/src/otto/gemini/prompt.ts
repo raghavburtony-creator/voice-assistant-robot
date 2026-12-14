@@ -1,6 +1,6 @@
-// A system prompt for Otto, for hosts that run their own Gemini session (transport-less, or `live` with an ephemeral
-// token). Pure (core): a string from your app's description, nothing sent anywhere. This repo's own server builds its
-// prompt in server/app/voice/app_config.py (system_instruction), with the same rules.
+// A system prompt for Otto, for a host backend configuring its Gemini session. The browser package is proxy-only (D-40).
+// Pure (core): a string from your app's description, nothing sent anywhere. This repo's own server builds its prompt in
+// server/app/voice/app_config.py (system_instruction), with the same rules.
 //
 //   const systemInstruction = buildOttoSystemPrompt({ appName: 'Acme', description: 'an invoicing app', page: collectPageContext() })
 //

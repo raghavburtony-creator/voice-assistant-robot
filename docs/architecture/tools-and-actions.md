@@ -25,7 +25,7 @@ While the visitor has actively shared the camera in the current voice session, t
 
 The proposal cannot set a page location, selector, guidance target, help target, arbitrary data, or action. It cannot report success, failure, permission, task, expression, movement, or trigger navigation/page commands. Unknown, uncertain, malformed, stale, duplicate, over-rate, cross-session and post-Stop proposals are dropped. Stop, hidden-tab stop, session end, disconnect and consent withdrawal invalidate pending proposals. Camera consent and the visible indicator remain D-21's responsibility; screen sharing alone does not enable this first slice. No frames or derived visual data are retained. See D-30 in [decision register](../decisions/README.md).
 
-**Every action path has every link.** `otto-mascot/gemini` has no action path: its proxy transport drops `action` messages, and its live transport declares no tools. The live transport has no server between the model and the browser, so it can't gain a tool that acts until a decision says what replaces the server's check.
+**Every action path has every link.** `otto-mascot/gemini` has no action path: its proxy transport drops `action` messages, and the former direct browser transport was removed by D-40. Any future provider integration must use the server-owned checked tool path; the browser package does not introduce a second route around D-02 or D-22.
 
 Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should become one component, and D-22 keeps it a chain. A new capability adds a link to the chain or extends an existing one. It never adds a path around it. How each planned capability fits:
 

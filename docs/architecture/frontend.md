@@ -1,7 +1,7 @@
 > **Section:** A2 · **Scope:** The browser-side Otto kit, its package surfaces, user interface adapters and robot presentation.
 > **Responsibilities and boundaries:** The web kit separates core rules/data from shell adapters/React. Application composition is outside the kit; the dependency direction is enforced by the existing layer test.
 > **Relationships and contracts:** The browser consumes the server-owned WebSocket protocol, validates server messages and re-checks actions before passing them to the host callback.
-> **Status:** Core/shell and package rules are implemented in source; the optional direct-to-Gemini package adapter is Experimental under D-33.
+> **Status:** Core/shell and package rules are implemented in source; the optional Gemini package adapter is proxy-only under D-40; the former direct-to-Gemini path was retired without a compatibility claim.
 > **Decisions:** D-06, D-07, D-10–D-13, D-15, D-31.
 > **Implementation:** web/src/otto/; layers.test.ts; element/, react/, gemini/; web/package.json.
 > **Tests:** layers.test.ts; Vitest suite; package build/dist checks.
@@ -43,7 +43,7 @@ Support for persistent anchors was read from the WebXR Anchors Module and browse
 
 ## Package entry points
 
-The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The direct Gemini transport in `web/src/otto/gemini/transports.ts` is not the production app voice path; see [A4](voice-session.md) and D-33; it is experimental and unsupported (Q-01 dropped).
+The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The `otto-mascot/gemini` adapter connects only to the host backend's Otto-protocol WebSocket; it does not connect directly to Google or accept provider SDK messages (D-40). See [A4](voice-session.md).
 
 ## Local hand control (D-31)
 
