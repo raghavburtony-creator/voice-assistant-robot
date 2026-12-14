@@ -183,12 +183,12 @@ vec3 bodySpace(vec3 p) {
 // their numbers when the head's size changes. HEAD_SCALE turns a head-space distance back into a world distance.
 const float HEAD_SCALE = 1.06;
 const float FACE_Z = 0.86;
-const vec2 EYE_AT = vec2(0.42, 0.08);
-const float EYE_R = 0.17;
+const vec2 EYE_AT = vec2(0.40, 0.08);
+const float EYE_R = 0.185;
 const float MOUTH_Y = -0.24;
 const vec2 VISOR_AT = vec2(0.0, -0.02);
-const vec2 VISOR_R = vec2(1.06, 0.84);
-const float VISOR_ROUND = 0.34;
+const vec2 VISOR_R = vec2(0.98, 0.76);
+const float VISOR_ROUND = 0.40;
 vec3 headSpace(vec3 p) {
   vec3 q = p - vec3(0.0, 0.50, 0.0);
   q = rotZ(q, uHead.z);
@@ -208,18 +208,18 @@ float ellipse2(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 float windowSD(vec3 q) { return sdRoundRect2(q.xy - VISOR_AT, VISOR_R, VISOR_ROUND); }
 vec2 head(vec3 p, bool fine) {
   vec3 q = headSpace(p);
-  float shell = sdRoundBox(q, vec3(1.02, 0.78, 0.52), 0.34);
+  float shell = sdRoundBox(q, vec3(0.88, 0.64, 0.40), 0.48);
   float window = max(windowSD(q), FACE_Z - 0.10 - q.z);
   shell = smaxK(shell, -window, 0.04);
   vec2 vn = (q.xy - VISOR_AT) / VISOR_R;
   float screen = max(max(sdRoundRect2(q.xy - VISOR_AT, VISOR_R - 0.04, VISOR_ROUND - 0.03), q.z - (FACE_Z - 0.05 - 0.04 * dot(vn, vn))), -q.z);
   vec3 a = vec3(abs(q.x), q.y, q.z);
-  vec3 e = a - vec3(1.38, 0.06, -0.04);
-  vec2 disc = vec2(length(e.yz) - 0.27, abs(e.x) - 0.05);
-  vec2 hub = vec2(length(e.yz) - 0.15, abs(e.x - 0.08) - 0.05);
+  vec3 e = a - vec3(1.40, 0.12, -0.04);
+  vec2 disc = vec2(length(e.yz) - 0.28, abs(e.x - 0.02) - 0.06);
+  vec2 hub = vec2(length(e.yz) - 0.16, abs(e.x - 0.12) - 0.06);
   float ear = min(length(max(disc, 0.0)) + min(max(disc.x, disc.y), 0.0) - 0.04,
                   length(max(hub, 0.0)) + min(max(hub.x, hub.y), 0.0) - 0.03);
-  float antenna = min(sdCapsule(a, vec3(0.60, 1.00, -0.06), vec3(0.68, 1.22, -0.06), 0.055), length(a - vec3(0.69, 1.25, -0.06)) - 0.085);
+  float antenna = min(sdCapsule(a, vec3(0.58, 1.00, -0.06), vec3(0.67, 1.26, -0.06), 0.06), length(a - vec3(0.68, 1.29, -0.06)) - 0.10);
   vec2 d = opU(vec2(shell, 4.0), vec2(screen, 2.0));
   d = opU(d, vec2(min(ear, antenna), 3.0));
   d.x *= HEAD_SCALE;
@@ -240,13 +240,13 @@ vec2 sceneD(vec3 ps, bool fine) {
                    sdEllipsoid(b - vec3( 0.26, -0.74 + liftR, 0.08), vec3(0.20, 0.12, 0.24)));
   torso = sminK(torso, min(legs, feet), 0.06);
   d = opU(d, vec2(torso, 1.0));
-  vec3 leftRoot = vec3(-0.54, -0.86, 0.02);
-  vec3 rightRoot = vec3(0.54, -0.86, 0.02);
-  vec3 leftEnd = leftRoot + rotZ(vec3(-0.12, -0.28, 0.0), uLimbs.x);
-  vec3 rightEnd = rightRoot + rotZ(vec3(0.12, -0.28, 0.0), -uLimbs.z);
+  vec3 leftRoot = vec3(-0.60, -0.86, 0.02);
+  vec3 rightRoot = vec3(0.60, -0.86, 0.02);
+  vec3 leftEnd = leftRoot + rotZ(vec3(-0.16, -0.26, 0.0), uLimbs.x);
+  vec3 rightEnd = rightRoot + rotZ(vec3(0.16, -0.26, 0.0), -uLimbs.z);
   leftEnd.y -= uLimbs.y * 0.10;
   rightEnd.y -= uLimbs.w * 0.10;
-  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.115), sdCapsule(p, rightRoot, rightEnd, 0.115));
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.125), sdCapsule(p, rightRoot, rightEnd, 0.125));
   arms = sminK(arms, min(length(p - leftEnd) - 0.15, length(p - rightEnd) - 0.15), 0.06);
   d = opU(d, vec2(arms, 1.0));
   return d;
