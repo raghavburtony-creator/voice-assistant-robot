@@ -221,11 +221,11 @@ def test_counters_balance_with_telemetry_bound_when_the_browser_disconnects(env)
     client = TestClient(app)
     with open_ws(client) as ws:
         start(ws)
+        # The server reads "start" on its own thread and counts the session before it sends "ready". Checking the
+        # counter straight after sending "start" raced that thread and failed now and then on CI, so wait for "ready".
+        assert ws.receive_json()["type"] == "ready"
         assert route._active == 1
-    # leaving the context closes the socket without a stop message: the WebSocketDisconnect path
-    for _ in range(250):
-        if route._active == 0:
-            break
-        import time; time.sleep(0.02)
+    # Leaving the context closes the socket without a stop message. The test client only returns once the server's
+    # handler has ended, so its finally blocks have run by now and the counters can be checked without polling.
     assert route._ip_active == {} and route._active == 0
     assert telemetry.current() is None
