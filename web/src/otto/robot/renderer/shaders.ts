@@ -37,14 +37,14 @@ float propsD(vec3 p) {
     if (eyeId == 5) frame = min(glyphSD(a, 1, uTime), glyphSD(b, 1, uTime)) * 0.10;
     if (eyeId == 6) frame = min(leftFrame, rightFrame);
     if (eyeId == 2) frame = min(frame, min(sdRoundRect2(a, vec2(0.23, 0.15), 0.09), sdRoundRect2(b, vec2(0.23, 0.15), 0.09)));
-    frame = max(frame, abs(q.z - 0.86) - 0.045);
+    frame = max(frame, abs(q.z - 1.02) - 0.045);
     d = min(d, frame * HEAD_SCALE / max(uPop.x, 0.08));
   }
   if (uProp.y > 0.5 && uPop.y > 0.001) {
     int headId = int(uProp.y + 0.5);
     float hat = 1000.0;
     vec3 h = q;
-    h.y -= 1.12;
+    h.y -= 1.14;
     // gradCap
     if (headId == 1) hat = min(sdRoundBox(h - vec3(0.0, 0.02, 0.0), vec3(0.47, 0.09, 0.28), 0.06), sdRoundBox(h - vec3(0.0, 0.14, -0.02), vec3(0.27, 0.20, 0.23), 0.11));
     // spaceHelmet
@@ -71,7 +71,7 @@ float propsD(vec3 p) {
     d = min(d, hat * HEAD_SCALE / max(uPop.y, 0.08));
   }
   if (uProp.z > 0.5 && uPop.z > 0.001) {
-    vec3 n = p - vec3(0.0, -0.84, 0.30);
+    vec3 n = p - vec3(0.0, -0.84, 0.36);
     int neckId = int(uProp.z + 0.5);
     float neck = sdRoundBox(n, vec3(0.42, 0.10, 0.12), 0.08);
     // bowTie
@@ -181,10 +181,11 @@ vec3 bodySpace(vec3 p) {
 }
 // Head units: the head is drawn 1.15 times larger than its own coordinates, so the face and the wardrobe keep
 // their numbers when the head's size changes. HEAD_SCALE turns a head-space distance back into a world distance.
-const float HEAD_SCALE = 1.15;
-const vec2 EYE_AT = vec2(0.27, -0.30);
-const vec2 VISOR_AT = vec2(0.0, -0.08);
-const vec2 VISOR_R = vec2(0.99, 0.88);
+const float HEAD_SCALE = 1.10;
+const vec2 EYE_AT = vec2(0.28, -0.22);
+const vec2 VISOR_AT = vec2(0.0, -0.14);
+const vec2 VISOR_R = vec2(0.92, 0.76);
+const float VISOR_ROUND = 0.40;
 vec3 headSpace(vec3 p) {
   vec3 q = p - vec3(0.0, 0.50, 0.0);
   q = rotZ(q, uHead.z);
@@ -198,46 +199,48 @@ float sminK(float a, float b, float k) { float h = clamp(0.5 + 0.5*(b - a)/k, 0.
 float ellipse2(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 
 // The head field is stable across the plain, face and wardrobe programs.
-// A round, slightly wide clay helmet with a deep oval window cut into its front; the dark screen sits inside the
-// window, a little behind the rim, so the edge reads as a soft groove. Two upright pods sit on the sides.
+// Otto's own design: a soft rounded-cube head with a tall forehead and a wide rounded-rectangle screen set into its
+// face, round ear discs with a light ring, a collar ring at the neck, a pebble body with a chest light, two small
+// feet and mitten arms.
+float windowSD(vec3 q) { return sdRoundRect2(q.xy - VISOR_AT, VISOR_R, VISOR_ROUND); }
 vec2 head(vec3 p, bool fine) {
   vec3 q = headSpace(p);
-  float helmet = sdEllipsoid(q, vec3(1.26, 1.17, 0.98));
-  vec2 v = q.xy - VISOR_AT;
-  float window = max(ellipse2(v, VISOR_R), 0.50 - q.z);
-  helmet = smaxK(helmet, -window, 0.07);
-  vec2 vn = v / VISOR_R;
-  float screen = max(max(ellipse2(v, VISOR_R - 0.045), q.z - (0.60 - 0.09 * dot(vn, vn))), -q.z - 0.20);
-  vec3 e = vec3(abs(q.x) - 1.24, q.y + 0.02, q.z);
-  float pod = sdRoundBox(e, vec3(0.05, 0.26, 0.17), 0.09);
-  vec2 d = opU(vec2(helmet, 1.0), vec2(screen, 2.0));
-  d = opU(d, vec2(pod, 3.0));
+  float shell = sdRoundBox(q, vec3(0.92, 0.78, 0.60), 0.40);
+  float window = max(windowSD(q), 0.70 - q.z);
+  shell = smaxK(shell, -window, 0.06);
+  vec2 vn = (q.xy - VISOR_AT) / VISOR_R;
+  float screen = max(max(sdRoundRect2(q.xy - VISOR_AT, VISOR_R - 0.05, VISOR_ROUND - 0.03), q.z - (0.80 - 0.07 * dot(vn, vn))), -q.z - 0.20);
+  vec3 e = vec3(abs(q.x) - 1.30, q.y + 0.02, q.z);
+  vec2 disc = vec2(length(e.yz) - 0.22, abs(e.x) - 0.04);
+  float ear = length(max(disc, 0.0)) + min(max(disc.x, disc.y), 0.0) - 0.09;
+  vec2 d = opU(vec2(shell, 1.0), vec2(screen, 2.0));
+  d = opU(d, vec2(ear, 3.0));
   d.x *= HEAD_SCALE;
   return d;
 }
 vec2 sceneD(vec3 ps, bool fine) {
   vec3 p = bodySpace(ps);
   vec2 d = head(p, fine);
-  // A short body: a soft block, a little narrower at the top, with a rounded notch between the two feet.
   float sway = sin(uTime * 7.0) * clamp(abs(uWalk) * 0.025, 0.0, 0.08);
-  vec3 b = p - vec3(0.0, -1.38, 0.0);
-  b = rotZ(b, sway * 0.6);
-  b.x *= 1.0 + 0.07 * (b.y + 0.5);
-  float torso = sdRoundBox(b, vec3(0.42, 0.46, 0.30), 0.14);
-  float notch = sdEllipsoid(b - vec3(0.0, -0.66, 0.0), vec3(0.24, 0.20, 0.70));
-  torso = smaxK(torso, -notch, 0.06);
-  float neck = sdCapsule(p, vec3(0.0, -0.95, 0.0), vec3(0.0, -0.70, 0.0), 0.24);
-  torso = sminK(torso, neck, 0.10);
+  vec3 b = p - vec3(0.0, -1.30, 0.0);
+  b = rotZ(b, sway * 0.5);
+  b.x *= 1.0 - 0.10 * (b.y + 0.2);
+  float torso = sdRoundBox(b, vec3(0.26, 0.30, 0.16), 0.27);
+  float footL = sdEllipsoid(b - vec3(-0.24, -0.60 + max(sway, 0.0) * 0.8, 0.07), vec3(0.20, 0.13, 0.25));
+  float footR = sdEllipsoid(b - vec3( 0.24, -0.60 + max(-sway, 0.0) * 0.8, 0.07), vec3(0.20, 0.13, 0.25));
+  torso = sminK(torso, min(footL, footR), 0.05);
   d = opU(d, vec2(torso, 1.0));
-  // Stubby arms hinged at the shoulders.
-  vec3 leftRoot = vec3(-0.56, -1.02, 0.02);
-  vec3 rightRoot = vec3(0.56, -1.02, 0.02);
-  vec3 leftEnd = leftRoot + rotZ(vec3(-0.08, -0.20, 0.0), uLimbs.x);
-  vec3 rightEnd = rightRoot + rotZ(vec3(0.08, -0.20, 0.0), -uLimbs.z);
+  float collar = length(vec2(length(p.xz * vec2(1.0, 1.25)) - 0.28, p.y + 0.80)) - 0.075;
+  d = opU(d, vec2(collar, 3.0));
+  vec3 leftRoot = vec3(-0.52, -1.08, 0.02);
+  vec3 rightRoot = vec3(0.52, -1.08, 0.02);
+  vec3 leftEnd = leftRoot + rotZ(vec3(-0.10, -0.22, 0.0), uLimbs.x);
+  vec3 rightEnd = rightRoot + rotZ(vec3(0.10, -0.22, 0.0), -uLimbs.z);
   leftEnd.y -= uLimbs.y * 0.10;
   rightEnd.y -= uLimbs.w * 0.10;
-  d = opU(d, vec2(sdCapsule(p, leftRoot, leftEnd, 0.13), 1.0));
-  d = opU(d, vec2(sdCapsule(p, rightRoot, rightEnd, 0.13), 1.0));
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.11), sdCapsule(p, rightRoot, rightEnd, 0.11));
+  arms = sminK(arms, min(length(p - leftEnd) - 0.15, length(p - rightEnd) - 0.15), 0.06);
+  d = opU(d, vec2(arms, 1.0));
   return d;
 }
 vec3 normalAt(vec3 p) {
@@ -341,17 +344,17 @@ vec3 facePaint(vec3 base, vec3 q) {
     visible *= uFace.x;
     col += uEyeCol * exp(-max(d,0.0)*14.0) * 0.30 * uGlow * uFace.x;
     col = mix(col, uEyeCol * (1.0 + uGlow*0.28), visible);
-    float blush = 1.0-smoothstep(0.02,0.07,abs(length(q.xy-vec2(sx*0.66,-0.62))-0.12));
+    float blush = 1.0-smoothstep(0.02,0.07,abs(length(q.xy-vec2(sx*0.64,-0.52))-0.11));
     col = mix(col, vec3(0.92,0.38,0.55), blush*uFace.z*0.55);
   }
   for (int i = 0; i < 5; i++) {
     float x = (float(i)-2.0)*0.105;
-    float h = 0.035 + uMouth[i]*0.19;
-    float bar = sdRoundRect2(q.xy-vec2(x,-0.68),vec2(0.025,h),0.022);
+    float h = 0.03 + uMouth[i]*0.15;
+    float bar = sdRoundRect2(q.xy-vec2(x,-0.62),vec2(0.025,h),0.022);
     float on = 1.0-smoothstep(0.0,0.035,bar);
     col = mix(col, uEyeCol, on*uMouthOn);
   }
-  vec2 mp = q.xy - vec2(0.0,-0.68);
+  vec2 mp = q.xy - vec2(0.0,-0.62);
   float rest = 1.0-smoothstep(0.005,0.04,mouthGlyph(mp,uMouthShape));
   col = mix(col, uEyeCol, rest*(1.0-uMouthOn)*uFace.y);
   float drop = 1.0-smoothstep(0.02,0.08,length(q.xy-vec2(0.70,0.25+0.08*sin(uEffects.y*2.0)))-0.07);
@@ -380,10 +383,10 @@ void main() {
     if (t > 12.0) break;
   }
   vec3 bg = mix(uBgBot, uBgTop, smoothstep(0.0,1.0,vUv.y));
-  vec2 gq = vec2(p.x*1.00,(p.y+2.00)*7.0);
+  vec2 gq = vec2(p.x*1.05,(p.y+2.03)*8.0);
   float ground = exp(-dot(gq,gq)*uShadowDepth*0.016);
   if (mat < 0.5) {
-    float alpha = ground*0.42;
+    float alpha = ground*0.50;
     vec3 shadowed = mix(bg,uShadowCol,alpha);
     fragColor = vec4(uTransparent > 0.5 ? uShadowCol : shadowed,uTransparent > 0.5 ? alpha : 1.0);
     return;
@@ -393,15 +396,27 @@ void main() {
   vec3 albedo = uClay;
   vec3 hq = headSpace(bodySpace(hit));
   if (mat > 1.5 && mat < 2.5) albedo = uVisor;
-  if (mat > 2.5) albedo = uClay*0.90;
+  if (mat > 2.5) albedo = uClay*0.62;
   vec3 lightDir = normalize(vec3(0.50,0.80,0.75));
   float wrap = clamp(dot(n,lightDir)*0.6+0.4,0.0,1.0);
   float shadow = softShadow(hit+n*0.012,lightDir);
   float ao = calcAO(hit,n);
   float sky = 0.5+0.5*n.y;
   float rim = pow(1.0-max(dot(n,-rd),0.0),3.0);
-  vec3 col = albedo*(0.24+0.14*sky+0.62*wrap*mix(0.55,1.0,shadow))*ao;
+  vec3 col = albedo*(0.22+0.14*sky+0.66*wrap*mix(0.60,1.0,shadow))*ao;
   col += albedo*rim*0.18 + pow(max(dot(reflect(-lightDir,n),-rd),0.0),18.0)*0.06;
+  if (mat > 2.5 && abs(hq.x) > 1.2) {
+    vec3 e = vec3(abs(hq.x) - 1.30, hq.y + 0.02, hq.z);
+    float ring = 1.0 - smoothstep(0.015, 0.045, abs(length(e.yz) - 0.15));
+    col = mix(col, uEyeCol * (0.7 + 0.4 * uGlow), ring * smoothstep(0.08, 0.12, e.x));
+  }
+  if (mat > 0.5 && mat < 1.5 && hit.y < -0.75 && hit.y > -1.75) {
+    vec3 bq = bodySpace(hit) - vec3(0.0, -1.18, 0.0);
+    float lamp = length(bq.xy) - 0.075;
+    float lit = (1.0 - smoothstep(0.0, 0.02, lamp)) * smoothstep(0.2, 0.4, n.z);
+    col += uEyeCol * exp(-max(lamp, 0.0) * 22.0) * 0.18 * uGlow * smoothstep(0.2, 0.4, n.z);
+    col = mix(col, uEyeCol * (0.85 + 0.3 * uGlow), lit);
+  }
   if (mat > 1.5 && mat < 2.5) {
     // The screen is glossy and darker than the clay around it.
     col = uVisor*(0.62+0.30*wrap) + pow(max(dot(reflect(-lightDir,n),-rd),0.0),40.0)*0.10;
@@ -411,6 +426,8 @@ void main() {
     col = pillPaint(col,hq);
 #endif
   }
+  // A smooth dark groove where the screen meets the shell hides the step between the two surfaces.
+  if (hq.z > 0.45 && mat < 2.5) col *= mix(0.45, 1.0, smoothstep(0.0, 0.06, abs(windowSD(hq))));
   // OTTO_PROPS_MARCH
   // OTTO_PROPS_SHADE
   col = pow(max(col,vec3(0.0)),vec3(0.94));
