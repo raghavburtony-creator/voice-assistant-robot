@@ -56,6 +56,3 @@ jobs:
           name: playwright-test-results
           path: web/test-results/
           retention-days: 7
-      # TEMPORARY (removed before review): print the bubbles pictures, because the artifact host is not reachable here.
-      - if: failure()
-        run: for f in test-results/bubbles-site-offline*/*.png; do echo "BEGIN64 $f"; base64 -w0 "$f"; echo; echo "END64"; done
