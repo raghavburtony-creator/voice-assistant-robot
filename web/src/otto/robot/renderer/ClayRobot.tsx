@@ -68,6 +68,8 @@ export interface ClayControl {
   blush: number
   sweat: number
   tear: number
+  /** 0..1, tints the screen a warm brown (sad). */
+  warm?: number
   mouthShape: number
   mouthFade?: number
   fxTime?: number
@@ -114,7 +116,7 @@ type LiveProps = ClayRobotProps
 
 const DEFAULTS = {
   background: { top: '#909EA9', bottom: '#CCD0D3', shadow: '#2E4D6A', shadowDepth: 24 },
-  colors: { clay: '#3A3B40', eyes: '#FFD43B', visor: '#0A0A0D' },
+  colors: { clay: '#2E3034', eyes: '#F8EC6A', visor: '#0A0A0C' },
   response: { track: 'page' as const, hop: 4, headTurn: 7, eyeTravel: 6, followSpeed: 6 },
 }
 
@@ -179,7 +181,7 @@ function buildPack(gl: WebGL2RenderingContext, variant: 0 | 1 | 2): Pack | null 
   const names = [
     'uRes','uTime','uClay','uVisor','uEyeCol','uBgTop','uBgBot','uShadowCol','uTransparent','uGlow',
     'uShadowDepth','uSquash','uHead','uBody','uLimbs','uEye','uGaze','uFace','uEffects','uGlyphL','uGlyphR',
-    'uMouthShape','uMouth','uMouthOn','uWalk','uHop','uProp','uPop',
+    'uMouthShape','uMouth','uMouthOn','uWarm','uWalk','uHop','uProp','uPop',
   ]
   const uniforms: Record<string, WebGLUniformLocation | null> = {}
   for (const name of names) uniforms[name] = gl.getUniformLocation(program, name)
@@ -438,6 +440,7 @@ export default function ClayRobot({
       if (uni.uMouthShape) gl.uniform1i(uni.uMouthShape, ctl?.mouthShape ?? 0)
       if (uni.uMouth) gl.uniform1fv(uni.uMouth, ctl?.mouth ?? new Float32Array(5))
       set1(gl, pack, 'uMouthOn', ctl?.mouthOn ?? 0)
+      set1(gl, pack, 'uWarm', ctl?.warm ?? 0)
       set1(gl, pack, 'uWalk', travel)
       set1(gl, pack, 'uHop', hop)
       if (requested > 1) {

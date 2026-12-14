@@ -57,7 +57,7 @@ export const OTTO_CONFIG = defineOttoConfig({
   name: ASSISTANT_NAME,
   theme: 'default',
   hotkey: SHORTCUT_KEY,
-  // colors: { clay: '#3A3B40', visor: '#0A0A0D', eyes: '#FFD43B' },
+  // colors: { clay: '#2E3034', visor: '#0A0A0C', eyes: '#F8EC6A' },
   // sound: { soundVolume: 0.5 },
   // movement: { avoid: ['.cookie-banner'] },
   // idle: { sleepTimeoutMs: 120_000 },

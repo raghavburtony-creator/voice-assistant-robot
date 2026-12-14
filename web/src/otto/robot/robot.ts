@@ -43,13 +43,14 @@ export const mouthId = (m: MouthShape): number => MOUTH_SHAPES.indexOf(m)
  *   roll      head tilt, + crown toward the viewer's left; pitch: + chin down
  *   blink     how far apart blinks are (1 = the robot's own rhythm, 2 = half as often)
  *   blush     0..1 pink stripes under the eyes; sweat: 0..1 a drop at the screen's corner; tear: 0..1 tear streaks
+ *   warm      0..1 tints the black screen a warm dark brown (sad, as in Raghav's drawings)
  *   glyphL/R  the shape of each eye (viewer's left / right), EYE_GLYPHS; switched, never morphed (ClayScene fades)
  *   mouth     the resting mouth when not speaking, MOUTH_SHAPES
  */
 export type FaceShape = {
   open: number; joy: number; lookX: number; lookY: number; glow: number; color: string | null
   tilt: number; scaleL: number; scaleR: number; roll: number; pitch: number; blink: number
-  blush: number; sweat: number; tear: number
+  blush: number; sweat: number; tear: number; warm: number
   glyphL: EyeGlyph; glyphR: EyeGlyph; mouth: MouthShape
 }
 
@@ -92,7 +93,7 @@ export type FaceMood = { valence: number; energy: number }
 export const STATUS_FACES: readonly RobotExpression[] = ['searching', 'alert', 'resting', 'lowBattery', 'glitch', 'loading', 'musical']
 
 const NEUTRAL = {
-  tilt: 0, scaleL: 1, scaleR: 1, roll: 0, pitch: 0, blink: 1, blush: 0, sweat: 0, tear: 0,
+  tilt: 0, scaleL: 1, scaleR: 1, roll: 0, pitch: 0, blink: 1, blush: 0, sweat: 0, tear: 0, warm: 0,
   glyphL: 'pill', glyphR: 'pill', mouth: 'none',
 } as const
 
@@ -103,8 +104,9 @@ export const FACES: Record<RobotExpression, FaceShape> = {
   excited: { ...NEUTRAL, open: 1, joy: 0.85, lookX: 0, lookY: 0.04, glow: 1, color: null, blink: 0.7, mouth: 'smile' },
   alert: { ...NEUTRAL, open: 1.1, joy: 0, lookX: 0, lookY: 0, glow: 0.9, color: '#ff5a4f', blink: 2.2 },
   resting: { ...NEUTRAL, open: 0.12, joy: 0, lookX: 0, lookY: -0.12, glow: 0.25, color: null, blink: 3 },
-  // Drooping: outer corners down, lids lower, eyes cast down, glow muted, a flat mouth, head bowed a little.
-  sad: { ...NEUTRAL, open: 0.5, joy: 0, lookX: 0, lookY: -0.2, glow: 0.28, color: null, tilt: 0.3, pitch: 0.1, blink: 1.6, mouth: 'flat' },
+  // Drooping: outer corners down, lids lower, eyes cast down, glow muted, a flat mouth, the screen gone a warm brown,
+  // head bowed a little.
+  sad: { ...NEUTRAL, open: 0.5, joy: 0, lookX: 0, lookY: -0.2, glow: 0.28, color: null, tilt: 0.3, pitch: 0.1, blink: 1.6, mouth: 'flat', warm: 1 },
   // Asymmetric: one eye wider than the other, a slight head tilt and a glance up and aside.
   curious: { ...NEUTRAL, open: 1, joy: 0, lookX: 0.14, lookY: 0.1, glow: 0.7, color: null, scaleL: 1.2, scaleR: 0.8, roll: 0.12, blink: 1.25 },
   // Star eyes, bright gold, a pleased smile.

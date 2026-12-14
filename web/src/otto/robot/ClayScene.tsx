@@ -61,7 +61,7 @@ const damp = (current: number, target: number, speed: number, dt: number) => cur
 /** How fast each face value eases toward a new face (1/s). Shape is quick, colour and glow slower, head pose slowest. */
 const FACE_SPEED: { [K in Exclude<keyof FaceShape, 'color' | 'glyphL' | 'glyphR' | 'mouth'>]: number } = {
   open: 12, joy: 10, lookX: 8, lookY: 8, glow: 6, tilt: 9, scaleL: 9, scaleR: 9, roll: 5, pitch: 5, blink: 4,
-  blush: 6, sweat: 6, tear: 6,
+  blush: 6, sweat: 6, tear: 6, warm: 4,
 }
 type FaceKey = keyof typeof FACE_SPEED
 const FACE_KEYS = Object.keys(FACE_SPEED) as FaceKey[]
@@ -129,7 +129,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
       look: 1, yaw: 0, pitch: 0, roll: 0, lift: 0, squash: 0,
       armL: { raise: 0, swing: 0, ext: 0 }, armR: { raise: 0, swing: 0, ext: 0 }, baseL: 1, baseR: 1,
       eyeOpen: 1, joy: 0, eyeX: 0, eyeY: 0, eyeTilt: 0, eyeScaleL: 1, eyeScaleR: 1, blinkInterval: 1,
-      glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, mouthShape: 0, mouthFade: 1, fxTime: 0,
+      glyphL: 0, glyphR: 0, glyphFade: 1, blush: 0, sweat: 0, tear: 0, warm: 0, mouthShape: 0, mouthFade: 1, fxTime: 0,
       propEyes: dressed.eyes.id, propHead: dressed.head.id, propNeck: dressed.neck.id, propPop,
       glow: face.glow, eyeColor, mouth: bars, mouthOn: 0, travel: 0, turn: 0, lean: 0, aim: null,
       update(dt) {
@@ -230,6 +230,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         ctl.blush = snap(face.blush)
         ctl.sweat = snap(face.sweat)
         ctl.tear = snap(face.tear)
+        ctl.warm = snap(face.warm)
         // The effect clock only runs without reduced motion, so spinning, blinking and falling things freeze.
         const animated = !still && (ANIMATED_GLYPHS.has(shown.l) || ANIMATED_GLYPHS.has(shown.r) || face.tear > 0.01)
         if (animated) shown.fx = (shown.fx + dt) % 3600
