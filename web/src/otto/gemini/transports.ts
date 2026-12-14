@@ -67,6 +67,17 @@ export function parseProxyMessage(data: unknown): BridgeEvent[] {
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
+/**
+ * The bridge needs `{ transport: { type: 'proxy', url } }`. A JavaScript caller written for the retired direct transport
+ * (`type: 'live'`, or no transport and `feed()`) gets a clear error instead of a TypeError (D-40).
+ */
+export function assertProxyTransport(transport: unknown): asserts transport is ProxyTransportOptions {
+  const t = transport as Partial<ProxyTransportOptions> | null | undefined
+  if (t && typeof t === 'object' && t.type === 'proxy' && typeof t.url === 'string') return
+  throw new Error('Otto\'s Gemini bridge needs { transport: { type: "proxy", url } }: a WebSocket to your backend, speaking '
+    + 'this repo\'s protocol. The direct "live" transport and transport-less feed() were removed (D-40).')
+}
+
 /** Mic audio must not go out in cleartext: wss: only, except ws: to this machine. */
 export function assertSecureProxyUrl(raw: string): void {
   let url: URL
@@ -86,7 +97,7 @@ type Socket = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
 /** Opens the host backend's Otto-protocol WebSocket. All incoming messages are checked before dispatch. */
 export function openTransport(options: ProxyTransportOptions, start: StartDetails, onEvent: (e: BridgeEvent) => void): Transport {
   assertNoApiKey(options)
-  if (!options.url) throw new Error('The proxy transport needs a WebSocket url.')
+  assertProxyTransport(options)
   assertSecureProxyUrl(options.url)
   const ws = new WebSocket(options.url) as unknown as Socket
   ws.binaryType = 'arraybuffer'
