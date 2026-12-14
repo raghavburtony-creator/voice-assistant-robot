@@ -7,7 +7,6 @@ import type { AnswerLength } from './consent'
 import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
 import ScreenShare, { canShare } from './ScreenShare'
-import SignInput from './sign/SignInput'
 import GestureControl from './gesture-control/GestureControl'
 import type { GestureNavigation } from './gesture-control/gesture'
 import { Button, Icon, IconButton, Notice } from './ui'
@@ -362,9 +361,6 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
     </Notice>}
 
     {canShare() && <ScreenShare open={connected} sendCapture={assistant.sendCapture} sendFrame={assistant.sendFrame} />}
-
-    {/* Sign input (D-29): renders nothing unless the app plugs in a recognizer; the kit ships none. */}
-    <SignInput open={connected} sendText={assistant.sendText} />
 
     <ol className="voice-assistant__log" ref={log} aria-label="Conversation">
       {transcript.length === 0 && <li className="voice-assistant__hint">Ask what a page does, how to use it, or say where you want to go.</li>}

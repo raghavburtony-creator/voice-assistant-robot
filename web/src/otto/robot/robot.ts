@@ -1,5 +1,5 @@
 // Otto's robot: shared types, and how each face looks on the Clay Robot's screen
-// (web/src/components/originkit/ui/clay-robot.tsx, driven by ClayScene.tsx).
+// (web/src/otto/robot/renderer/ClayRobot.tsx, driven by ClayScene.tsx).
 
 export type RobotPose = 'idle' | 'listening' | 'talking' | 'thinking'
 export type RobotExpression =
