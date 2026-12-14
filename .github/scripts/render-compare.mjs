@@ -1,22 +1,39 @@
-// TEMPORARY (render comparison for #248): screenshots Otto on the old (5a6ff67) and current renderer and prints them
-// as base64 so they can be read from the job log. Not merged.
+// TEMPORARY (render comparison for #248): screenshots Otto and prints the PNGs as base64 for the job log. Not merged.
 import { chromium } from '@playwright/test'
 
-const targets = [['old', 'http://localhost:5301/lab.html'], ['new', 'http://localhost:5302/lab.html'], ['tuned', 'http://localhost:5303/lab.html']]
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-for (const [name, url] of targets) {
-  const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 3 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto(url)
-  const robot = page.locator('.otto-robot').first()
-  await robot.waitFor({ state: 'visible', timeout: 30000 })
-  await page.waitForTimeout(6000)
-  const shot = await robot.screenshot()
+const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 3 })
+await page.goto('http://localhost:5303/lab.html')
+const robot = page.locator('.otto-robot').first()
+await robot.waitFor({ state: 'visible', timeout: 30000 })
+await page.waitForTimeout(6000)
+const shot = async name => {
+  const png = await robot.screenshot()
   console.log(`=====BEGIN ${name}=====`)
-  console.log(shot.toString('base64'))
+  console.log(png.toString('base64'))
   console.log(`=====END ${name}=====`)
-  const box = await robot.boundingBox()
-  console.log(`${name} box ${JSON.stringify(box)}`)
-  await page.close()
 }
+const face = name => page.getByRole('group', { name: 'Face' }).getByRole('button', { name, exact: true }).click()
+const gesture = name => page.getByRole('group', { name: 'Gesture' }).getByRole('button', { name, exact: true }).click()
+await face('happy'); await page.waitForTimeout(2500); await shot('m0_stand')
+await gesture('welcomeWave'); await page.waitForTimeout(800); await shot('m1_wave_a')
+await page.waitForTimeout(250); await shot('m1_wave_b')
+await page.waitForTimeout(2500)
+await gesture('celebrate'); await page.waitForTimeout(700); await shot('m2_cheer_a')
+await page.waitForTimeout(250); await shot('m2_cheer_b')
+await page.waitForTimeout(2500)
+await robot.click(); await page.waitForTimeout(150); await shot('m3_hop')
+await page.waitForTimeout(1500)
+await page.getByRole('button', { name: 'Left', exact: true }).click()
+await page.waitForTimeout(500); await shot('m4_walk_a')
+await page.waitForTimeout(200); await shot('m4_walk_b')
+await page.waitForTimeout(200); await shot('m4_walk_c')
+await page.waitForTimeout(5000)
+await page.getByRole('button', { name: 'Home', exact: true }).click()
+await page.waitForTimeout(6000)
+await page.getByLabel('Sit', { exact: true }).check()
+await page.waitForTimeout(3000); await shot('m5_sit')
+await face('lowBattery'); await page.waitForTimeout(2500); await shot('m6_sit_battery')
+await face('happy'); await gesture('welcomeWave'); await page.waitForTimeout(900); await shot('m7_sit_wave')
 await browser.close()
+// rerun 6
