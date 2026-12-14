@@ -206,7 +206,8 @@ vec2 head(vec3 p, bool fine) {
   vec2 v = q.xy - VISOR_AT;
   float window = max(ellipse2(v, VISOR_R), 0.50 - q.z);
   helmet = smaxK(helmet, -window, 0.07);
-  float screen = sdEllipsoid(q - vec3(VISOR_AT, 0.06), vec3(VISOR_R - 0.05, 0.66));
+  vec2 vn = v / VISOR_R;
+  float screen = max(max(ellipse2(v, VISOR_R - 0.045), q.z - (0.60 - 0.09 * dot(vn, vn))), -q.z - 0.20);
   vec3 e = vec3(abs(q.x) - 1.24, q.y + 0.02, q.z);
   float pod = sdRoundBox(e, vec3(0.05, 0.26, 0.17), 0.09);
   vec2 d = opU(vec2(helmet, 1.0), vec2(screen, 2.0));
@@ -223,16 +224,16 @@ vec2 sceneD(vec3 ps, bool fine) {
   b = rotZ(b, sway * 0.6);
   b.x *= 1.0 + 0.07 * (b.y + 0.5);
   float torso = sdRoundBox(b, vec3(0.42, 0.46, 0.30), 0.14);
-  float notch = sdEllipsoid(b - vec3(0.0, -0.62, 0.0), vec3(0.15, 0.22, 0.70));
+  float notch = sdEllipsoid(b - vec3(0.0, -0.66, 0.0), vec3(0.24, 0.20, 0.70));
   torso = smaxK(torso, -notch, 0.06);
   float neck = sdCapsule(p, vec3(0.0, -0.95, 0.0), vec3(0.0, -0.70, 0.0), 0.24);
   torso = sminK(torso, neck, 0.10);
   d = opU(d, vec2(torso, 1.0));
   // Stubby arms hinged at the shoulders.
-  vec3 leftRoot = vec3(-0.58, -1.00, 0.02);
-  vec3 rightRoot = vec3(0.58, -1.00, 0.02);
-  vec3 leftEnd = leftRoot + rotZ(vec3(-0.07, -0.30, 0.0), uLimbs.x);
-  vec3 rightEnd = rightRoot + rotZ(vec3(0.07, -0.30, 0.0), -uLimbs.z);
+  vec3 leftRoot = vec3(-0.56, -1.02, 0.02);
+  vec3 rightRoot = vec3(0.56, -1.02, 0.02);
+  vec3 leftEnd = leftRoot + rotZ(vec3(-0.08, -0.20, 0.0), uLimbs.x);
+  vec3 rightEnd = rightRoot + rotZ(vec3(0.08, -0.20, 0.0), -uLimbs.z);
   leftEnd.y -= uLimbs.y * 0.10;
   rightEnd.y -= uLimbs.w * 0.10;
   d = opU(d, vec2(sdCapsule(p, leftRoot, leftEnd, 0.13), 1.0));
@@ -277,7 +278,7 @@ vec3 pillPaint(vec3 base, vec3 q) {
     ep.x *= 1.0 + uEye.z * sx;
     ep.y /= max(0.08, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
     ep -= uGaze.xy * 0.12;
-    float pill = sdRoundRect2(ep, vec2(0.20,0.20),0.07);
+    float pill = sdRoundRect2(ep, vec2(0.17,0.17),0.06);
     float smile = abs(ep.y + 0.10 + 0.9*ep.x*ep.x) - 0.045;
     float d = mix(pill, smile, clamp(uEye.y,0.0,1.0));
     float visible = 1.0-smoothstep(0.0,0.03,d);
@@ -314,7 +315,7 @@ float glyphSD(vec2 p, int id, float tm) {
   if (id == 15) return abs(p.x+p.y)-0.055;
   if (id == 16) return abs(p.y + 0.16 + 0.5*p.x*p.x)-0.04;
   if (id == 17) return min(abs(p.x)-0.04, abs(p.y)-0.04);
-  return sdRoundRect2(p,vec2(0.20,0.20),0.07);
+  return sdRoundRect2(p,vec2(0.17,0.17),0.06);
 }
 float mouthGlyph(vec2 p, int id) {
   if (id == 1) return abs(p.y + 0.10 + 0.65*p.x*p.x) - 0.035;
@@ -333,7 +334,7 @@ vec3 facePaint(vec3 base, vec3 q) {
     ep.y /= max(0.08, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
     ep -= uGaze.xy * 0.12;
     int gid = side == 0 ? uGlyphL : uGlyphR;
-    float pill = sdRoundRect2(ep,vec2(0.20,0.20),0.07);
+    float pill = sdRoundRect2(ep,vec2(0.17,0.17),0.06);
     float smile = abs(ep.y + 0.10 + 0.9*ep.x*ep.x) - 0.045;
     float d = gid == 0 ? mix(pill,smile,clamp(uEye.y,0.0,1.0)) : glyphSD(ep,gid,uEffects.y);
     float visible = 1.0-smoothstep(0.0,0.03,d);
@@ -379,10 +380,10 @@ void main() {
     if (t > 12.0) break;
   }
   vec3 bg = mix(uBgBot, uBgTop, smoothstep(0.0,1.0,vUv.y));
-  vec2 gq = vec2(p.x*0.78,(p.y+2.00)*5.5);
+  vec2 gq = vec2(p.x*1.00,(p.y+2.00)*7.0);
   float ground = exp(-dot(gq,gq)*uShadowDepth*0.016);
   if (mat < 0.5) {
-    float alpha = ground*0.30;
+    float alpha = ground*0.42;
     vec3 shadowed = mix(bg,uShadowCol,alpha);
     fragColor = vec4(uTransparent > 0.5 ? uShadowCol : shadowed,uTransparent > 0.5 ? alpha : 1.0);
     return;
@@ -399,9 +400,11 @@ void main() {
   float ao = calcAO(hit,n);
   float sky = 0.5+0.5*n.y;
   float rim = pow(1.0-max(dot(n,-rd),0.0),3.0);
-  vec3 col = albedo*(0.30+0.16*sky+0.66*wrap*mix(0.55,1.0,shadow))*ao;
+  vec3 col = albedo*(0.24+0.14*sky+0.62*wrap*mix(0.55,1.0,shadow))*ao;
   col += albedo*rim*0.18 + pow(max(dot(reflect(-lightDir,n),-rd),0.0),18.0)*0.06;
   if (mat > 1.5 && mat < 2.5) {
+    // The screen is glossy and darker than the clay around it.
+    col = uVisor*(0.62+0.30*wrap) + pow(max(dot(reflect(-lightDir,n),-rd),0.0),40.0)*0.10;
 #if OTTO_FACES
     col = facePaint(col,hq);
 #else
