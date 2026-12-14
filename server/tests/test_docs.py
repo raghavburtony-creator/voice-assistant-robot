@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -180,10 +181,13 @@ def _github_heading_anchors(text: str) -> set[str]:
 def test_tracked_markdown_links_and_heading_anchors_resolve():
     """Every relative Markdown link/image and local heading anchor must resolve."""
     root = ROOT.resolve()
-    markdown_files = sorted(
-        path for path in root.rglob("*.md")
-        if not any(part in {".git", "node_modules", ".venv", "dist", "dist-lib"} for part in path.parts)
-    )
+    skipped = {".git", "node_modules", ".venv", "dist", "dist-lib", "test-results", "playwright-report"}
+    markdown_files: list[Path] = []
+    # os.walk prunes the skipped folders instead of walking all of node_modules and then filtering.
+    for folder, subfolders, files in os.walk(root):
+        subfolders[:] = [name for name in subfolders if name not in skipped]
+        markdown_files.extend(Path(folder, name) for name in files if name.endswith(".md"))
+    markdown_files.sort()
     documents = {path: path.read_text(encoding="utf-8") for path in markdown_files}
     anchor_cache = {path: _github_heading_anchors(text) for path, text in documents.items()}
     link_pattern = re.compile(r"!?\[[^]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))")
