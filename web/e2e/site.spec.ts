@@ -442,16 +442,7 @@ test.describe('play chapter', () => {
     const box = (await robot.boundingBox())!
     const x = box.x + box.width / 2, y = box.y + box.height / 2
     await page.mouse.move(x, y)
-    const probe = async (label: string) => {
-      const b = await robot.boundingBox()
-      const panelOpen = await page.locator('.voice-assistant').count()
-      const hit = await page.evaluate(([px, py]) => { const el = document.elementFromPoint(px, py); return el ? `${el.tagName}.${(el.className || '').toString().slice(0, 40)}` : 'none' }, [x, y])
-      console.log(`[DIZZY-DEBUG] ${label} t=${Date.now()} robot=${b ? `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)}x${Math.round(b.height)}` : 'none'} panel=${panelOpen} hit=${hit} said=${await said.textContent()}`)
-    }
-    await probe('before')
-    for (let i = 0; i < 5; i++) { await page.mouse.click(x, y); await probe(`after click ${i + 1}`) }
-    await page.waitForTimeout(500)
-    await probe('500ms later')
+    for (let i = 0; i < 5; i++) await page.mouse.click(x, y)
     await expect(card).toHaveAttribute('data-done', 'true', { timeout: 10_000 })
     await expect(card.locator('.play__sr')).toHaveText('done')
     await expect(said).toHaveText('Dizzy for 3 seconds')

@@ -47,7 +47,6 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/site.spec.ts -g 'five quick clicks' --repeat-each 6 --trace off # TEMP debug
       - run: npm run test:e2e -- --trace off
       # When a browser test fails, keep Playwright's expected, actual and diff pictures, so a screenshot failure can be
       # checked (and a baseline refreshed from this runner) without reproducing it on another machine.
