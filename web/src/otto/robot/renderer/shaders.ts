@@ -307,7 +307,7 @@ vec3 pillPaint(vec3 base, vec3 q) {
   for (int side = 0; side < 2; side++) {
     float sx = side == 0 ? -1.0 : 1.0;
     vec2 ep = q.xy - vec2(sx*EYE_AT.x, EYE_AT.y);
-    ep.x *= 1.0 + uEye.z * sx;
+    { float ta = sx * uEye.z; float tc = cos(ta), ts = sin(ta); ep = vec2(tc*ep.x - ts*ep.y, ts*ep.x + tc*ep.y); }
     float o = max(0.04, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
     ep -= uGaze.xy * 0.12;
     vec2 es = vec2(ep.x, ep.y / max(0.08, o));
@@ -341,13 +341,13 @@ float glyphSD(vec2 p, int id, float tm) {
   if (id == 8) return min(sdRoundRect2(p-vec2(0.0,0.04),vec2(0.045,0.19),0.04),sdRoundRect2(p-vec2(0.0,0.13),vec2(0.18,0.045),0.04));
   if (id == 9) return min(abs(length(p-vec2(0.0,-0.01))-0.15)-0.04,sdRoundRect2(p-vec2(0.10,-0.12),vec2(0.05,0.12),0.04));
   if (id == 10) {
-    // A battery lying across the screen, filling bar by bar.
+    // A battery lying across the screen, full at first, then running down bar by bar.
     float shell = abs(sdRoundRect2(p, vec2(0.36, 0.17), 0.06)) - 0.028;
     float nub = sdRoundRect2(p - vec2(0.42, 0.0), vec2(0.035, 0.07), 0.025);
     float bx = p.x + 0.25;
     float idx = floor(bx / 0.10 + 0.5);
     float bar = sdRoundRect2(vec2(bx - idx * 0.10, p.y), vec2(0.032, 0.095), 0.02);
-    if (idx < 0.0 || idx > 5.0 || idx >= mod(floor(tm * 2.5), 7.0)) bar = 100.0;
+    if (idx < 0.0 || idx > 5.0 || idx >= 6.0 - mod(floor(tm * 2.0), 7.0)) bar = 100.0;
     return min(min(shell, nub), bar);
   }
   if (id == 11) return min(length(p-vec2(0.0,0.12))-0.11,sdRoundRect2(p-vec2(0.0,-0.12),vec2(0.035,0.12),0.03));
@@ -364,7 +364,7 @@ vec3 facePaint(vec3 base, vec3 q) {
   for (int side = 0; side < 2; side++) {
     float sx = side == 0 ? -1.0 : 1.0;
     vec2 ep = q.xy - vec2(sx*EYE_AT.x, EYE_AT.y);
-    ep.x *= 1.0 + uEye.z * sx;
+    { float ta = sx * uEye.z; float tc = cos(ta), ts = sin(ta); ep = vec2(tc*ep.x - ts*ep.y, ts*ep.x + tc*ep.y); }
     float o = max(0.04, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
     ep -= uGaze.xy * 0.12;
     vec2 es = vec2(ep.x, ep.y / max(0.08, o));
@@ -427,7 +427,7 @@ void main() {
   vec3 hq = headSpace(bodySpace(hit));
   vec3 shellCol = mix(uClay, vec3(1.0), 0.30);
   if (mat > 1.5 && mat < 2.5) albedo = uVisor;
-  if (mat > 2.5 && mat < 3.5) albedo = shellCol * 0.80;
+  if (mat > 2.5 && mat < 3.5) albedo = shellCol * 0.90;
   if (mat > 3.5 && mat < 4.5) albedo = shellCol;
   vec3 lightDir = normalize(vec3(0.50,0.80,0.75));
   float wrap = clamp(dot(n,lightDir)*0.6+0.4,0.0,1.0);

@@ -143,7 +143,7 @@ export const FACES: Record<RobotExpression, FaceShape> = {
   shy: { ...NEUTRAL, open: 0.55, joy: 0, lookX: -0.3, lookY: -0.25, glow: 0.6, color: null, blush: 1, mouth: 'smile', pitch: 0.06 },
   // One chevron grin, one plain eye, tongue out.
   playful: { ...NEUTRAL, open: 1, joy: 0, lookX: 0.05, lookY: 0.05, glow: 0.8, color: null, glyphL: 'chevron', glyphR: 'pill', mouth: 'tongue', roll: -0.06 },
-  // One battery lying across the screen, filling bar by bar, dim; no mouth.
+  // One battery lying across the screen, full at first and running down bar by bar, dim; no mouth.
   lowBattery: { ...NEUTRAL, open: 1, joy: 0, lookX: 0, lookY: 0, glow: 0.4, color: null, glyphL: 'battery', glyphR: 'battery', mouth: 'none', blink: 3 },
   // Small eyes darting hard aside, a sweat drop, a shaky mouth.
   nervous: { ...NEUTRAL, open: 0.8, joy: 0, lookX: -0.35, lookY: 0.05, glow: 0.6, color: null, scaleL: 0.75, scaleR: 0.75, sweat: 1, mouth: 'wobble', blink: 0.6 },
