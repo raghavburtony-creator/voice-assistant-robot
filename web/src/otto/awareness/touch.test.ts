@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CARRY, createTouch, PET, POKE, REVERSAL_MIN_PX, TAP, TICKLE, type TouchOutcome } from './touch'
+import { ACTIVATE_SETTLE_MS, CARRY, createActivateGate, createTouch, PET, POKE, REVERSAL_MIN_PX, TAP, TICKLE, type TouchOutcome } from './touch'
 
 const kinds = (o: TouchOutcome[]) => o.map(x => x.kind)
 
@@ -209,5 +209,72 @@ describe('cancel and reset', () => {
     m.reset()
     expect(m.carrying).toBe(false)
     expect(m.pressed).toBe(false)
+  })
+})
+
+describe('createActivateGate', () => {
+  /** A hand-driven clock: `advance` runs every timer that falls due. */
+  function clock() {
+    let now = 0
+    let next = 1
+    const timers = new Map<number, { at: number; fn: () => void }>()
+    return {
+      timers: {
+        set: (fn: () => void, ms: number) => { const id = next++; timers.set(id, { at: now + ms, fn }); return id },
+        clear: (id: unknown) => { timers.delete(id as number) },
+      },
+      advance(ms: number) {
+        now += ms
+        for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at)) if (t.at <= now) { timers.delete(id); t.fn() }
+      },
+      get pending() { return timers.size },
+    }
+  }
+
+  it('opens the panel once the single click has settled, not before', () => {
+    const c = clock(); let opened = 0
+    const gate = createActivateGate(() => { opened++ }, c.timers)
+    gate.click()
+    c.advance(ACTIVATE_SETTLE_MS - 1)
+    expect(opened).toBe(0)
+    c.advance(1)
+    expect(opened).toBe(1)
+  })
+
+  it('opens the panel once for a short run of clicks', () => {
+    const c = clock(); let opened = 0
+    const gate = createActivateGate(() => { opened++ }, c.timers)
+    for (let i = 0; i < POKE.downs - 1; i++) { gate.click(); c.advance(100) }
+    c.advance(ACTIVATE_SETTLE_MS)
+    expect(opened).toBe(1)
+  })
+
+  it('opens nothing for a poke burst, and the next lone click opens it again', () => {
+    const c = clock(); let opened = 0
+    const gate = createActivateGate(() => { opened++ }, c.timers)
+    for (let i = 0; i < POKE.downs; i++) { gate.click(); c.advance(50) }
+    c.advance(ACTIVATE_SETTLE_MS)
+    expect(opened).toBe(0)
+    gate.click()
+    c.advance(ACTIVATE_SETTLE_MS)
+    expect(opened).toBe(1)
+  })
+
+  it('clicks further apart than the settle time are separate', () => {
+    const c = clock(); let opened = 0
+    const gate = createActivateGate(() => { opened++ }, c.timers)
+    gate.click(); c.advance(ACTIVATE_SETTLE_MS)
+    gate.click(); c.advance(ACTIVATE_SETTLE_MS)
+    expect(opened).toBe(2)
+  })
+
+  it('cancel drops a pending activation', () => {
+    const c = clock(); let opened = 0
+    const gate = createActivateGate(() => { opened++ }, c.timers)
+    gate.click()
+    gate.cancel()
+    c.advance(ACTIVATE_SETTLE_MS * 2)
+    expect(opened).toBe(0)
+    expect(c.pending).toBe(0)
   })
 })
