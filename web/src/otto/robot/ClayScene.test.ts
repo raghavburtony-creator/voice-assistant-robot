@@ -1,10 +1,10 @@
 // ClayScene drives the Clay Robot's eye glyphs, resting mouth and screen effects through its `control` hook. The robot
 // itself (WebGL) is mocked: the test captures the control object and steps its per-frame update directly, in Node.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ClayControl } from '../../components/originkit/ui/clay-robot'
+import type { ClayControl } from './renderer/ClayRobot'
 
 let captured: ClayControl | null = null
-vi.mock('../../components/originkit/ui/clay-robot', () => ({
+vi.mock('./renderer/ClayRobot', () => ({
   default: (props: { control: ClayControl }) => { captured = props.control; return null },
 }))
 // Test faces, so the checks do not depend on the shipped FACES values.

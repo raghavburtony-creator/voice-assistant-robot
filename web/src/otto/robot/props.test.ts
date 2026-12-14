@@ -1,9 +1,9 @@
 // What Otto wears: the pop-out / swap / pop-in rules (props.ts, core), and how the robot's shader picks the variant
-// that draws them (clay-robot.tsx), so wearing nothing stays the robot's own, cheapest program.
+// that draws them (renderer/shaders.ts), so wearing nothing stays the robot's own, cheapest program.
 import { describe, expect, it } from 'vitest'
 import { NO_PROPS, PROPS, PROP_SLOTS, propId, type PropSet } from './robot'
 import { PROP_IN_S, PROP_OUT_S, PROP_OVERSHOOT, createPropEase, popIn, stepProps, type PropEase } from './props'
-import { PROPS_PATCHES, fragSource, shaderVariant, type ClayControl } from '../../components/originkit/ui/clay-robot'
+import { PROPS_PATCHES, fragSource, shaderVariant, type ClayControl } from './renderer/ClayRobot'
 
 const DT = 1 / 60
 const wear = (over: Partial<PropSet>): PropSet => ({ ...NO_PROPS, ...over })
@@ -182,7 +182,7 @@ describe('the shader variant that draws what he wears', () => {
     for (const slot of PROP_SLOTS) for (const name of PROPS[slot]) expect(dressed, `${slot} ${name}`).toContain(`// ${name}`)
   })
 
-  it('splices the props code in at anchors that each occur once, every piece marked as Otto’s (D-10)', () => {
+  it('splices the props code in at anchors that each occur once, every piece marked as Otto’s (D-39)', () => {
     for (const faces of [false, true]) {
       const plain = fragSource(faces)
       const dressed = fragSource(faces, true)

@@ -2,7 +2,7 @@
 
 A starter kit for adding **Otto**, a clay robot voice guide, to a web app. You talk to Otto (or type), it answers out loud with Gemini Live, and it can act on the page: open a page, run one of your app's commands, read what is on screen. Taken out of the NASA Earth Jukebox and made generic.
 
-- **Robot**: Otto is Originkit's Clay Robot (`web/src/components/originkit/ui/clay-robot.tsx`), drawn by a WebGL 2 shader, with a mouth and a control hook added for the voice kit.
+- **Robot**: Otto's original clay robot renderer (`web/src/otto/robot/renderer/ClayRobot.tsx` and `shaders.ts`) is written in WebGL 2, with a mouth, faces and a host-driven control hook.
 - **Web** (`web/`): React, TypeScript and Vite. The robot, the voice panel, "Hey Otto", consent, push-to-talk or open mic, a text fallback.
 - **Server** (`server/`): FastAPI and Google ADK. It holds the Gemini session and the API key, and runs Otto's tools.
 
@@ -209,11 +209,11 @@ sendFrame (a share) -> {"type":"frame"}    checked (JPEG, 256 KB, 1/s) -> LiveRe
 
 ## Otto's robot
 
-Otto is the **Clay Robot** from [Originkit](https://www.originkit.dev), added with `npx originkit add clay-robot`: a soft lilac clay bot with a round helmet, a navy visor screen with glowing eyes, side ear pods and a short body with stubby arms. It is drawn by one raymarching shader (WebGL 2, no 3D library), follows the cursor, blinks, glances about and hops when tapped.
+Otto is an independently authored **clay robot**: a soft lilac clay bot with a round helmet, a navy visor screen with glowing eyes, side ear pods and a short body with stubby arms. Its original WebGL 2 signed-distance-field renderer is written in this repository without a 3D library. It follows the cursor, blinks, glances about and hops when tapped.
 
 | Layer | Where | What it does |
 |---|---|---|
-| Robot | `web/src/components/originkit/ui/clay-robot.tsx` | The Originkit component. Additions, marked `Otto:` so they can be re-applied after an update: a five-bar mouth on the visor, a `control` prop the host drives every frame, a `transparent` mode with no backdrop, and the eye glyphs, resting mouths and blush, sweat and tear effects of the faces below |
+| Robot | `web/src/otto/robot/renderer/ClayRobot.tsx`, `renderer/shaders.ts` | Otto's original WebGL 2 renderer and its shader variants: a five-bar mouth on the visor, a `control` prop the host drives every frame, a `transparent` mode with no backdrop, face glyphs, resting mouths and blush, sweat and tear effects, plus lazily compiled wardrobe props |
 | Scene | `web/src/otto/robot/ClayScene.tsx` | Turns pose, face, the voice and gestures into that control: listening leans in, thinking holds a hand to the chin, talking moves the mouth |
 | Wrapper | `web/src/otto/robot/OttoRobot.tsx` | Loads the robot after the page, shows the speech bubble, draws nothing without WebGL 2 |
 | Faces | `web/src/otto/robot/robot.ts` | 34 faces (`ROBOT_EXPRESSIONS`, `FACES`): eye openness, happy arcs, gaze, glow, colour, per-eye tilt and size, head pose and blink rate, all eased so a change of mood never snaps; plus an eye glyph per eye (`EYE_GLYPHS`), a resting mouth (`MOUTH_SHAPES`) and blush, sweat and tears, which switch with a short fade instead of morphing |
@@ -239,7 +239,7 @@ Otto is the **Clay Robot** from [Originkit](https://www.originkit.dev), added wi
 
 The others, `starry`, `love`, `wink`, `sideEye`, `skeptical`, `frown`, `angry`, `thrilled`, `dazed`, `stunned`, `scared`, `dizzy`, `smug`, `deadpan`, `shy`, `playful`, `nervous`, `confused`, `proud` and `giggle`, show only when asked: an `express` event, the server's `emotion` avatar event, or `<otto-mascot>`'s `face` attribute and `setFace`. Under reduced motion the animated glyphs (spiral, battery, scramble, loading dots) and the tears freeze, glyph changes snap, and the head's roll and pitch snap to the new face; the eyes still ease (D-07).
 
-Colours (clay, visor, eyes) and the backdrop are `ROBOT_COLORS` and `ROBOT_BACKGROUND` in `web/src/otto.config.ts`. By default there is no backdrop: only the robot and a soft floor shadow over your page (`transparent: true`); set it to `false` for the gradient card. Re-running `originkit add clay-robot` overwrites the component: put the `Otto:` changes back after it.
+Colours (clay, visor, eyes) and the backdrop are `ROBOT_COLORS` and `ROBOT_BACKGROUND` in `web/src/otto.config.ts`. By default there is no backdrop: only the robot and a soft floor shadow over your page (`transparent: true`); set it to `false` for the gradient card. The renderer and all face and wardrobe shader code are maintained in `web/src/otto/robot/renderer/`.
 
 **Props.** Otto can wear things: 20 props in three slots (`PROP_SLOTS`, `PROPS` in `web/src/otto/robot/robot.ts`), one prop per slot at a time and the slots combine.
 

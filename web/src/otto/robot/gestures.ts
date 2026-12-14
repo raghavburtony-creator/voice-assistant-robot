@@ -2,7 +2,7 @@
 // A gesture is pure math: sample(u, t) returns offsets for the head, arms and face. The controller weights them with a
 // smoothstep envelope, so nothing ever snaps on start, end, interrupt or stop. No React and no WebGL here.
 //
-// Channels are the Clay Robot's rig (web/src/components/originkit/ui/clay-robot.tsx), mapped in ClayScene.tsx:
+// Channels are the Clay Robot's rig (web/src/otto/robot/renderer/ClayRobot.tsx), mapped in ClayScene.tsx:
 //   head  rx  nod, + dips the face down      ry  turn, + toward the viewer's right
 //         rz  tilt, + crown to viewer's left lift  whole robot up (scene units)
 //   handL / handR (viewer's left / right)  raise  outward and up from hanging (rad)
