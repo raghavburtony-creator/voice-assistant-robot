@@ -140,7 +140,7 @@ export type OttoConfig = {
 const BASE: OttoConfig = {
   name: 'Otto',
   theme: 'default',
-  colors: { clay: '#B5A1FF', visor: '#22225E', eyes: '#FFFFFF' },
+  colors: { clay: '#3A3B40', visor: '#0A0A0D', eyes: '#FFD43B' },
   glow: 1,
   background: { transparent: true, top: '#909EA9', bottom: '#CCD0D3', shadow: '#2E4D6A' },
   hotkey: 'O',

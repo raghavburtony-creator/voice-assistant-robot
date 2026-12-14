@@ -114,7 +114,7 @@ type LiveProps = ClayRobotProps
 
 const DEFAULTS = {
   background: { top: '#909EA9', bottom: '#CCD0D3', shadow: '#2E4D6A', shadowDepth: 24 },
-  colors: { clay: '#B5A1FF', eyes: '#FFFFFF', visor: '#22225E' },
+  colors: { clay: '#3A3B40', eyes: '#FFD43B', visor: '#0A0A0D' },
   response: { track: 'page' as const, hop: 4, headTurn: 7, eyeTravel: 6, followSpeed: 6 },
 }
 

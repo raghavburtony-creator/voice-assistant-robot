@@ -23,7 +23,7 @@ float propsD(vec3 p) {
     vec2 b = q.xy - vec2( EYE_AT.x, EYE_AT.y);
     float leftFrame = abs(sdRoundRect2(a, vec2(0.25, 0.24), 0.10)) - 0.025;
     float rightFrame = abs(sdRoundRect2(b, vec2(0.25, 0.24), 0.10)) - 0.025;
-    float bridge = length((q.xy - vec2(0.0, EYE_AT.y + 0.03)) * vec2(1.0, 1.5)) - 0.055;
+    float bridge = sdRoundRect2(q.xy - vec2(0.0, EYE_AT.y + 0.04), vec2(max(0.06, EYE_AT.x - 0.22), 0.03), 0.03);
     // roundGlasses
     // sunglasses
     // glasses3d
@@ -37,14 +37,14 @@ float propsD(vec3 p) {
     if (eyeId == 5) frame = min(glyphSD(a, 1, uTime), glyphSD(b, 1, uTime)) * 0.10;
     if (eyeId == 6) frame = min(leftFrame, rightFrame);
     if (eyeId == 2) frame = min(frame, min(sdRoundRect2(a, vec2(0.23, 0.15), 0.09), sdRoundRect2(b, vec2(0.23, 0.15), 0.09)));
-    frame = max(frame, abs(q.z - 1.02) - 0.045);
+    frame = max(frame, abs(q.z - (FACE_Z + 0.06)) - 0.045);
     d = min(d, frame * HEAD_SCALE / max(uPop.x, 0.08));
   }
   if (uProp.y > 0.5 && uPop.y > 0.001) {
     int headId = int(uProp.y + 0.5);
     float hat = 1000.0;
     vec3 h = q;
-    h.y -= 1.14;
+    h.y -= 1.12;
     // gradCap
     if (headId == 1) hat = min(sdRoundBox(h - vec3(0.0, 0.02, 0.0), vec3(0.47, 0.09, 0.28), 0.06), sdRoundBox(h - vec3(0.0, 0.14, -0.02), vec3(0.27, 0.20, 0.23), 0.11));
     // spaceHelmet
@@ -71,7 +71,7 @@ float propsD(vec3 p) {
     d = min(d, hat * HEAD_SCALE / max(uPop.y, 0.08));
   }
   if (uProp.z > 0.5 && uPop.z > 0.001) {
-    vec3 n = p - vec3(0.0, -0.84, 0.36);
+    vec3 n = p - vec3(0.0, -0.86, 0.44);
     int neckId = int(uProp.z + 0.5);
     float neck = sdRoundBox(n, vec3(0.42, 0.10, 0.12), 0.08);
     // bowTie
@@ -182,10 +182,13 @@ vec3 bodySpace(vec3 p) {
 // Head units: the head is drawn 1.15 times larger than its own coordinates, so the face and the wardrobe keep
 // their numbers when the head's size changes. HEAD_SCALE turns a head-space distance back into a world distance.
 const float HEAD_SCALE = 1.06;
-const vec2 EYE_AT = vec2(0.28, -0.22);
-const vec2 VISOR_AT = vec2(0.0, -0.14);
-const vec2 VISOR_R = vec2(0.92, 0.76);
-const float VISOR_ROUND = 0.40;
+const float FACE_Z = 0.86;
+const vec2 EYE_AT = vec2(0.42, 0.08);
+const float EYE_R = 0.17;
+const float MOUTH_Y = -0.24;
+const vec2 VISOR_AT = vec2(0.0, -0.02);
+const vec2 VISOR_R = vec2(1.06, 0.84);
+const float VISOR_ROUND = 0.34;
 vec3 headSpace(vec3 p) {
   vec3 q = p - vec3(0.0, 0.50, 0.0);
   q = rotZ(q, uHead.z);
@@ -199,22 +202,26 @@ float sminK(float a, float b, float k) { float h = clamp(0.5 + 0.5*(b - a)/k, 0.
 float ellipse2(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 
 // The head field is stable across the plain, face and wardrobe programs.
-// Otto's own design: a soft rounded-cube head with a tall forehead and a wide rounded-rectangle screen set into its
-// face, round ear discs with a light ring, a collar ring at the neck, a pebble body with a chest light, two small
-// feet and mitten arms.
+// Otto's look follows Raghav's own drawings: a wide rounded-square head in light grey clay whose front frame holds a
+// black screen with round glowing eyes and a small smile, a flat ear disc on each side, two short antenna nubs on top,
+// and a small dark charcoal body with stubby arms and short legs. Materials: 1 body, 2 screen, 3 trim, 4 head shell.
 float windowSD(vec3 q) { return sdRoundRect2(q.xy - VISOR_AT, VISOR_R, VISOR_ROUND); }
 vec2 head(vec3 p, bool fine) {
   vec3 q = headSpace(p);
-  float shell = sdRoundBox(q, vec3(0.60, 0.46, 0.34), 0.72);
-  float window = max(windowSD(q), 0.70 - q.z);
-  shell = smaxK(shell, -window, 0.06);
+  float shell = sdRoundBox(q, vec3(1.02, 0.78, 0.52), 0.34);
+  float window = max(windowSD(q), FACE_Z - 0.10 - q.z);
+  shell = smaxK(shell, -window, 0.04);
   vec2 vn = (q.xy - VISOR_AT) / VISOR_R;
-  float screen = max(max(sdRoundRect2(q.xy - VISOR_AT, VISOR_R - 0.05, VISOR_ROUND - 0.03), q.z - (0.80 - 0.07 * dot(vn, vn))), -q.z - 0.20);
-  vec3 e = vec3(abs(q.x) - 1.36, q.y + 0.02, q.z);
-  vec2 disc = vec2(length(e.yz) - 0.22, abs(e.x) - 0.04);
-  float ear = length(max(disc, 0.0)) + min(max(disc.x, disc.y), 0.0) - 0.09;
-  vec2 d = opU(vec2(shell, 1.0), vec2(screen, 2.0));
-  d = opU(d, vec2(ear, 3.0));
+  float screen = max(max(sdRoundRect2(q.xy - VISOR_AT, VISOR_R - 0.04, VISOR_ROUND - 0.03), q.z - (FACE_Z - 0.05 - 0.04 * dot(vn, vn))), -q.z);
+  vec3 a = vec3(abs(q.x), q.y, q.z);
+  vec3 e = a - vec3(1.38, 0.06, -0.04);
+  vec2 disc = vec2(length(e.yz) - 0.27, abs(e.x) - 0.05);
+  vec2 hub = vec2(length(e.yz) - 0.15, abs(e.x - 0.08) - 0.05);
+  float ear = min(length(max(disc, 0.0)) + min(max(disc.x, disc.y), 0.0) - 0.04,
+                  length(max(hub, 0.0)) + min(max(hub.x, hub.y), 0.0) - 0.03);
+  float antenna = min(sdCapsule(a, vec3(0.60, 1.00, -0.06), vec3(0.68, 1.22, -0.06), 0.055), length(a - vec3(0.69, 1.25, -0.06)) - 0.085);
+  vec2 d = opU(vec2(shell, 4.0), vec2(screen, 2.0));
+  d = opU(d, vec2(min(ear, antenna), 3.0));
   d.x *= HEAD_SCALE;
   return d;
 }
@@ -222,23 +229,24 @@ vec2 sceneD(vec3 ps, bool fine) {
   vec3 p = bodySpace(ps);
   vec2 d = head(p, fine);
   float sway = sin(uTime * 7.0) * clamp(abs(uWalk) * 0.025, 0.0, 0.08);
-  vec3 b = p - vec3(0.0, -1.30, 0.0);
+  vec3 b = p - vec3(0.0, -1.12, 0.0);
   b = rotZ(b, sway * 0.5);
-  b.x *= 1.0 - 0.10 * (b.y + 0.2);
-  float torso = sdRoundBox(b, vec3(0.30, 0.30, 0.18), 0.29);
-  float footL = sdEllipsoid(b - vec3(-0.24, -0.60 + max(sway, 0.0) * 0.8, 0.07), vec3(0.20, 0.13, 0.25));
-  float footR = sdEllipsoid(b - vec3( 0.24, -0.60 + max(-sway, 0.0) * 0.8, 0.07), vec3(0.20, 0.13, 0.25));
-  torso = sminK(torso, min(footL, footR), 0.05);
+  b.x *= 1.0 + 0.12 * b.y;
+  float torso = sdRoundBox(b, vec3(0.30, 0.20, 0.22), 0.28);
+  float liftL = max(sway, 0.0) * 0.8, liftR = max(-sway, 0.0) * 0.8;
+  float legs = min(sdCapsule(b, vec3(-0.25, -0.30, 0.02), vec3(-0.26, -0.66 + liftL, 0.04), 0.17),
+                   sdCapsule(b, vec3( 0.25, -0.30, 0.02), vec3( 0.26, -0.66 + liftR, 0.04), 0.17));
+  float feet = min(sdEllipsoid(b - vec3(-0.26, -0.74 + liftL, 0.08), vec3(0.20, 0.12, 0.24)),
+                   sdEllipsoid(b - vec3( 0.26, -0.74 + liftR, 0.08), vec3(0.20, 0.12, 0.24)));
+  torso = sminK(torso, min(legs, feet), 0.06);
   d = opU(d, vec2(torso, 1.0));
-  float collar = length(vec2(length(p.xz * vec2(1.0, 1.25)) - 0.28, p.y + 0.80)) - 0.075;
-  d = opU(d, vec2(collar, 3.0));
-  vec3 leftRoot = vec3(-0.57, -1.08, 0.02);
-  vec3 rightRoot = vec3(0.57, -1.08, 0.02);
-  vec3 leftEnd = leftRoot + rotZ(vec3(-0.10, -0.22, 0.0), uLimbs.x);
-  vec3 rightEnd = rightRoot + rotZ(vec3(0.10, -0.22, 0.0), -uLimbs.z);
+  vec3 leftRoot = vec3(-0.54, -0.86, 0.02);
+  vec3 rightRoot = vec3(0.54, -0.86, 0.02);
+  vec3 leftEnd = leftRoot + rotZ(vec3(-0.12, -0.28, 0.0), uLimbs.x);
+  vec3 rightEnd = rightRoot + rotZ(vec3(0.12, -0.28, 0.0), -uLimbs.z);
   leftEnd.y -= uLimbs.y * 0.10;
   rightEnd.y -= uLimbs.w * 0.10;
-  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.11), sdCapsule(p, rightRoot, rightEnd, 0.11));
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.115), sdCapsule(p, rightRoot, rightEnd, 0.115));
   arms = sminK(arms, min(length(p - leftEnd) - 0.15, length(p - rightEnd) - 0.15), 0.06);
   d = opU(d, vec2(arms, 1.0));
   return d;
@@ -273,22 +281,44 @@ float calcAO(vec3 p, vec3 n) {
   return clamp(1.0 - 2.0 * occ, 0.55, 1.0);
 }
 
+// A round eye; below half open its upper lid comes down over it, so a tired or doubtful eye keeps a flat top.
+float roundEye(vec2 ep, float o) {
+  float s = max(0.55, o);
+  vec2 sp = vec2(ep.x, ep.y / s);
+  float lid = EYE_R * (2.0 * clamp(o / 0.55, 0.0, 1.0) - 1.0);
+  return max(length(sp) - EYE_R, (sp.y - lid) * s);
+}
+// The resting mouths: 1 a small smile, 2 a short flat line, 3 a tongue, 4 a wobble, 5 an "o".
+float mouthGlyph(vec2 p, int id) {
+  if (id == 1) { float x = clamp(p.x, -0.13, 0.13); return length(p - vec2(x, -0.035 + 2.2 * x * x)) - 0.030; }
+  if (id == 2) return sdRoundRect2(p, vec2(0.11, 0.028), 0.028);
+  if (id == 3) return min(sdRoundRect2(p-vec2(0.0,-0.06),vec2(0.10,0.12),0.08),length(p-vec2(0.0,-0.19))-0.07);
+  if (id == 4) return max(abs(p.y - 0.05*sin(p.x*14.0)) - 0.035, abs(p.x) - 0.18);
+  if (id == 5) return abs(length(p)-0.10)-0.03;
+  return 100.0;
+}
+vec3 mouthPaint(vec3 col, vec3 q, float shown) {
+  float md = mouthGlyph(q.xy - vec2(0.0, MOUTH_Y), uMouthShape);
+  col += uEyeCol * exp(-max(md, 0.0) * 16.0) * 0.20 * uGlow * shown;
+  return mix(col, uEyeCol * (1.0 + uGlow * 0.2), (1.0 - smoothstep(0.0, 0.03, md)) * shown);
+}
 vec3 pillPaint(vec3 base, vec3 q) {
   vec3 col = base;
   for (int side = 0; side < 2; side++) {
     float sx = side == 0 ? -1.0 : 1.0;
     vec2 ep = q.xy - vec2(sx*EYE_AT.x, EYE_AT.y);
     ep.x *= 1.0 + uEye.z * sx;
-    ep.y /= max(0.08, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
+    float o = max(0.04, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
     ep -= uGaze.xy * 0.12;
-    float pill = sdRoundRect2(ep, vec2(0.17,0.17),0.06);
-    float smile = abs(ep.y + 0.10 + 0.9*ep.x*ep.x) - 0.045;
-    float d = mix(pill, smile, clamp(uEye.y,0.0,1.0));
+    vec2 es = vec2(ep.x, ep.y / max(0.08, o));
+    float pill = roundEye(ep, o);
+    float smile = abs(es.y + 0.10 + 0.9*es.x*es.x) - 0.045;
+    float d = mix(pill, max(smile, abs(es.x) - 0.20), clamp(uEye.y,0.0,1.0));
     float visible = 1.0-smoothstep(0.0,0.03,d);
     col += uEyeCol * exp(-max(d,0.0)*14.0) * 0.30 * uGlow;
     col = mix(col, uEyeCol * (1.0 + uGlow*0.28), visible);
   }
-  return col;
+  return mouthPaint(col, q, uFace.y);
 }
 
 #if OTTO_FACES
@@ -310,7 +340,16 @@ float glyphSD(vec2 p, int id, float tm) {
   if (id == 7) return sdRoundRect2(p, vec2(0.19,0.045),0.04);
   if (id == 8) return min(sdRoundRect2(p-vec2(0.0,0.04),vec2(0.045,0.19),0.04),sdRoundRect2(p-vec2(0.0,0.13),vec2(0.18,0.045),0.04));
   if (id == 9) return min(abs(length(p-vec2(0.0,-0.01))-0.15)-0.04,sdRoundRect2(p-vec2(0.10,-0.12),vec2(0.05,0.12),0.04));
-  if (id == 10) return min(sdRoundRect2(p,vec2(0.16,0.22),0.045),abs(p.x-0.20)-0.035);
+  if (id == 10) {
+    // A battery lying across the screen, filling bar by bar.
+    float shell = abs(sdRoundRect2(p, vec2(0.36, 0.17), 0.06)) - 0.028;
+    float nub = sdRoundRect2(p - vec2(0.42, 0.0), vec2(0.035, 0.07), 0.025);
+    float bx = p.x + 0.25;
+    float idx = floor(bx / 0.10 + 0.5);
+    float bar = sdRoundRect2(vec2(bx - idx * 0.10, p.y), vec2(0.032, 0.095), 0.02);
+    if (idx < 0.0 || idx > 5.0 || idx >= mod(floor(tm * 2.5), 7.0)) bar = 100.0;
+    return min(min(shell, nub), bar);
+  }
   if (id == 11) return min(length(p-vec2(0.0,0.12))-0.11,sdRoundRect2(p-vec2(0.0,-0.12),vec2(0.035,0.12),0.03));
   if (id == 12) return min(length(p-vec2(-0.02,0.08))-0.12,sdRoundRect2(p-vec2(0.10,-0.06),vec2(0.035,0.16),0.03));
   if (id == 13) return abs(max(abs(p.x),abs(p.y))-0.15)-0.045+0.02*sin(tm*15.0+floor(p.x*10.0));
@@ -320,47 +359,38 @@ float glyphSD(vec2 p, int id, float tm) {
   if (id == 17) return min(abs(p.x)-0.04, abs(p.y)-0.04);
   return sdRoundRect2(p,vec2(0.17,0.17),0.06);
 }
-float mouthGlyph(vec2 p, int id) {
-  if (id == 1) return abs(p.y + 0.10 + 0.65*p.x*p.x) - 0.035;
-  if (id == 2) return abs(p.y) - 0.035;
-  if (id == 3) return min(sdRoundRect2(p-vec2(0.0,-0.06),vec2(0.10,0.12),0.08),length(p-vec2(0.0,-0.19))-0.07);
-  if (id == 4) return abs(p.y - 0.05*sin(p.x*14.0)) - 0.04;
-  if (id == 5) return abs(length(p)-0.13)-0.035;
-  return 100.0;
-}
 vec3 facePaint(vec3 base, vec3 q) {
   vec3 col = base;
   for (int side = 0; side < 2; side++) {
     float sx = side == 0 ? -1.0 : 1.0;
     vec2 ep = q.xy - vec2(sx*EYE_AT.x, EYE_AT.y);
     ep.x *= 1.0 + uEye.z * sx;
-    ep.y /= max(0.08, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
+    float o = max(0.04, uEye.x * (side == 0 ? uGaze.z : uGaze.w));
     ep -= uGaze.xy * 0.12;
+    vec2 es = vec2(ep.x, ep.y / max(0.08, o));
     int gid = side == 0 ? uGlyphL : uGlyphR;
-    float pill = sdRoundRect2(ep,vec2(0.17,0.17),0.06);
-    float smile = abs(ep.y + 0.10 + 0.9*ep.x*ep.x) - 0.045;
-    float d = gid == 0 ? mix(pill,smile,clamp(uEye.y,0.0,1.0)) : glyphSD(ep,gid,uEffects.y);
+    float pill = roundEye(ep, o);
+    float smile = max(abs(es.y + 0.10 + 0.9*es.x*es.x) - 0.045, abs(es.x) - 0.20);
+    float d = gid == 0 ? mix(pill,smile,clamp(uEye.y,0.0,1.0)) : glyphSD(gid == 10 ? q.xy - vec2(0.0, EYE_AT.y - 0.04) : es,gid,uEffects.y);
     float visible = 1.0-smoothstep(0.0,0.03,d);
     visible *= uFace.x;
     col += uEyeCol * exp(-max(d,0.0)*14.0) * 0.30 * uGlow * uFace.x;
     col = mix(col, uEyeCol * (1.0 + uGlow*0.28), visible);
-    float blush = 1.0-smoothstep(0.02,0.07,abs(length(q.xy-vec2(sx*0.64,-0.52))-0.11));
+    float blush = 1.0-smoothstep(0.02,0.07,abs(length(q.xy-vec2(sx*0.76,-0.18))-0.10));
     col = mix(col, vec3(0.92,0.38,0.55), blush*uFace.z*0.55);
   }
   for (int i = 0; i < 5; i++) {
     float x = (float(i)-2.0)*0.105;
     float h = 0.03 + uMouth[i]*0.15;
-    float bar = sdRoundRect2(q.xy-vec2(x,-0.62),vec2(0.025,h),0.022);
+    float bar = sdRoundRect2(q.xy-vec2(x,MOUTH_Y),vec2(0.025,h),0.022);
     float on = 1.0-smoothstep(0.0,0.035,bar);
     col = mix(col, uEyeCol, on*uMouthOn);
   }
-  vec2 mp = q.xy - vec2(0.0,-0.62);
-  float rest = 1.0-smoothstep(0.005,0.04,mouthGlyph(mp,uMouthShape));
-  col = mix(col, uEyeCol, rest*(1.0-uMouthOn)*uFace.y);
-  float drop = 1.0-smoothstep(0.02,0.08,length(q.xy-vec2(0.70,0.25+0.08*sin(uEffects.y*2.0)))-0.07);
+  col = mouthPaint(col, q, (1.0-uMouthOn)*uFace.y);
+  float drop = 1.0-smoothstep(0.02,0.08,length(q.xy-vec2(0.86,0.46+0.08*sin(uEffects.y*2.0)))-0.07);
   col = mix(col, vec3(0.46,0.82,1.0), drop*uFace.w*0.8);
-  float tearLine = abs(q.x-0.40)-0.025;
-  float tear = (1.0-smoothstep(0.0,0.03,tearLine))*smoothstep(-0.95,-0.45,q.y)*uEffects.x;
+  float tearLine = abs(abs(q.x)-EYE_AT.x)-0.025;
+  float tear = (1.0-smoothstep(0.0,0.03,tearLine))*(1.0-smoothstep(EYE_AT.y-0.30,EYE_AT.y-0.15,q.y))*uEffects.x;
   col = mix(col, vec3(0.34,0.75,1.0), tear*0.8);
   return col;
 }
@@ -395,8 +425,10 @@ void main() {
   vec3 n = normalAt(hit);
   vec3 albedo = uClay;
   vec3 hq = headSpace(bodySpace(hit));
+  vec3 shellCol = mix(uClay, vec3(1.0), 0.30);
   if (mat > 1.5 && mat < 2.5) albedo = uVisor;
-  if (mat > 2.5) albedo = uClay*0.62;
+  if (mat > 2.5 && mat < 3.5) albedo = shellCol * 0.80;
+  if (mat > 3.5 && mat < 4.5) albedo = shellCol;
   vec3 lightDir = normalize(vec3(0.50,0.80,0.75));
   float wrap = clamp(dot(n,lightDir)*0.6+0.4,0.0,1.0);
   float shadow = softShadow(hit+n*0.012,lightDir);
@@ -404,22 +436,12 @@ void main() {
   float sky = 0.5+0.5*n.y;
   float rim = pow(1.0-max(dot(n,-rd),0.0),3.0);
   vec3 col = albedo*(0.22+0.14*sky+0.66*wrap*mix(0.60,1.0,shadow))*ao;
-  col += albedo*rim*0.18 + pow(max(dot(reflect(-lightDir,n),-rd),0.0),18.0)*0.06;
-  if (mat > 2.5 && abs(hq.x) > 1.2) {
-    vec3 e = vec3(abs(hq.x) - 1.36, hq.y + 0.02, hq.z);
-    float ring = 1.0 - smoothstep(0.015, 0.045, abs(length(e.yz) - 0.15));
-    col = mix(col, uEyeCol * (0.7 + 0.4 * uGlow), ring * smoothstep(0.08, 0.12, e.x));
-  }
-  if (mat > 0.5 && mat < 1.5 && hit.y < -0.75 && hit.y > -1.75) {
-    vec3 bq = bodySpace(hit) - vec3(0.0, -1.18, 0.0);
-    float lamp = length(bq.xy) - 0.075;
-    float lit = (1.0 - smoothstep(0.0, 0.02, lamp)) * smoothstep(0.2, 0.4, n.z);
-    col += uEyeCol * exp(-max(lamp, 0.0) * 22.0) * 0.18 * uGlow * smoothstep(0.2, 0.4, n.z);
-    col = mix(col, uEyeCol * (0.85 + 0.3 * uGlow), lit);
-  }
+  float spec = max(dot(reflect(-lightDir,n),-rd),0.0);
+  col += albedo*rim*0.22 + pow(spec,18.0)*0.10 + pow(spec,5.0)*0.035;
   if (mat > 1.5 && mat < 2.5) {
     // The screen is glossy and darker than the clay around it.
-    col = uVisor*(0.62+0.30*wrap) + pow(max(dot(reflect(-lightDir,n),-rd),0.0),40.0)*0.10;
+    col = uVisor*(0.62+0.30*wrap) + pow(spec,40.0)*0.12;
+    col += vec3(0.035) * smoothstep(0.2, 1.0, (hq.y - VISOR_AT.y) / VISOR_R.y);
 #if OTTO_FACES
     col = facePaint(col,hq);
 #else
@@ -427,7 +449,7 @@ void main() {
 #endif
   }
   // A smooth dark groove where the screen meets the shell hides the step between the two surfaces.
-  if (hq.z > 0.45 && mat < 2.5) col *= mix(0.45, 1.0, smoothstep(0.0, 0.06, abs(windowSD(hq))));
+  if (hq.z > FACE_Z - 0.30 && (mat < 2.5 || mat > 3.5)) col *= mix(0.50, 1.0, smoothstep(0.0, 0.05, abs(windowSD(hq))));
   // OTTO_PROPS_MARCH
   // OTTO_PROPS_SHADE
   col = pow(max(col,vec3(0.0)),vec3(0.94));
@@ -446,9 +468,9 @@ export function fragSource(faces: boolean, props = false): string {
 export function shaderVariant(control: ClayControlLike | null | undefined): 0 | 1 | 2 {
   if (!control) return 0
   if (control.propEyes > 0 || control.propHead > 0 || control.propNeck > 0) return 2
-  return (control.mouthOn ?? 0) > 0 || control.glyphL > 0 || control.glyphR > 0 || control.mouthShape > 0 ||
-    control.blush > 0 || control.sweat > 0 || control.tear > 0 ||
-    control.glyphFade < 1 || (control.mouthFade ?? 1) < 1 ? 1 : 0
+  // The plain program draws the round eyes and the two quiet resting mouths (smile, flat); the rest needs the faces one.
+  return (control.mouthOn ?? 0) > 0 || control.glyphL > 0 || control.glyphR > 0 || control.mouthShape > 2 ||
+    control.blush > 0 || control.sweat > 0 || control.tear > 0 || control.glyphFade < 1 ? 1 : 0
 }
 
 type ClayControlLike = {

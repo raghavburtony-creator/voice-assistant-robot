@@ -40,10 +40,10 @@ const run = (ctl: ClayControl, seconds: number, dt = 1 / 60) => {
 describe('ClayScene eye glyphs', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('the robot’s own faces keep the pill, no resting mouth and no effects', async () => {
+  it('the robot’s own faces keep the round eye and no effects; sad rests on a flat mouth, as in the drawings', async () => {
     const ctl = await mount('sad')
     run(ctl, 1)
-    expect([ctl.glyphL, ctl.glyphR, ctl.glyphFade, ctl.mouthShape]).toEqual([0, 0, 1, 0])
+    expect([ctl.glyphL, ctl.glyphR, ctl.glyphFade, ctl.mouthShape]).toEqual([0, 0, 1, 2])
     expect([ctl.blush, ctl.sweat, ctl.tear]).toEqual([0, 0, 0])
   })
 

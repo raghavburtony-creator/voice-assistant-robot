@@ -65,7 +65,7 @@ This is direct visitor input to one host callback for a host-owned id, not a mod
 
 ## Otto's robot
 
-Otto is an independently authored **clay robot**: a soft lilac clay bot with a round helmet, a navy visor screen with glowing eyes, side ear pods and a short body with stubby arms. Its original WebGL 2 signed-distance-field renderer is written in this repository without a 3D library. It follows the cursor, blinks, glances about and hops when tapped.
+Otto is an independently authored **clay robot** drawn from Raghav's own character sketches: a light grey rounded-square head with a black screen face, round glowing yellow eyes and a small smile, flat ear discs, two antenna nubs, and a small charcoal body with stubby arms and short legs. Its original WebGL 2 signed-distance-field renderer is written in this repository without a 3D library. It follows the cursor, blinks, glances about and hops when tapped.
 
 | Layer | Where | What it does |
 |---|---|---|
