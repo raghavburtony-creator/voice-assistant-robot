@@ -184,3 +184,40 @@ export function createTouch(now?: () => number): Touch {
 
   return { feed, reset, get carrying() { return carrying }, get pressed() { return pressed } }
 }
+
+/** A click on the robot opens the panel only once the clicks have stopped for this long (ms). */
+export const ACTIVATE_SETTLE_MS = 300
+
+export type ActivateGate = {
+  /** One click on the robot. */
+  click(): void
+  /** Drop a pending activation (unmount). */
+  cancel(): void
+}
+
+type Timers = { set: (fn: () => void, ms: number) => unknown; clear: (id: unknown) => void }
+
+/**
+ * Turns clicks on the robot into "open the panel", without spoiling a poke. Opening the panel on the first click made Otto
+ * step aside for it (or hide, on a phone) under the visitor's pointer, so the rest of a five-click burst landed on the panel
+ * and he never got dizzy. Here a click waits ACTIVATE_SETTLE_MS for the next one: a run of fewer than POKE.downs clicks then
+ * opens the panel once, and a run that reaches a poke burst (touch.ts makes him dizzy or angry) opens nothing.
+ */
+export function createActivateGate(activate: () => void, timers: Timers, settleMs: number = ACTIVATE_SETTLE_MS): ActivateGate {
+  let count = 0
+  let pending: unknown = null
+  const cancel = () => { if (pending !== null) timers.clear(pending); pending = null; count = 0 }
+  return {
+    click() {
+      count += 1
+      if (pending !== null) timers.clear(pending)
+      pending = timers.set(() => {
+        pending = null
+        const poked = count >= POKE.downs
+        count = 0
+        if (!poked) activate()
+      }, settleMs)
+    },
+    cancel,
+  }
+}

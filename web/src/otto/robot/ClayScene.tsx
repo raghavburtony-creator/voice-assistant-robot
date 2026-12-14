@@ -22,6 +22,7 @@ import { createGestureController, type GestureChannel } from './gestures'
 import { useReducedMotion } from './environment'
 import { FACES, NO_PROPS, glyphId, mouthId, type EyeGlyph, type FaceShape, type PropSet, type RobotExpression, type RobotPose } from './robot'
 import { createPropEase, stepProps } from './props'
+import { createActivateGate } from '../awareness/touch'
 
 type Props = {
   pose: RobotPose
@@ -255,8 +256,16 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
     return ctl
   }, [controller])
 
+  // A click opens the panel once the clicks stop, so five quick ones make him dizzy instead (touch.ts, createActivateGate).
+  const activate = useRef(onActivate)
+  useEffect(() => { activate.current = onActivate }, [onActivate])
+  const gate = useMemo(() => createActivateGate(() => activate.current?.(), {
+    set: (fn, ms) => window.setTimeout(fn, ms), clear: id => window.clearTimeout(id as number),
+  }), [])
+  useEffect(() => () => gate.cancel(), [gate])
+
   return (
-    <div onClick={onActivate} style={{ inlineSize: '100%', blockSize: '100%' }}>
+    <div onClick={onActivate ? gate.click : undefined} style={{ inlineSize: '100%', blockSize: '100%' }}>
       <ClayRobot
         control={control}
         colors={colors}

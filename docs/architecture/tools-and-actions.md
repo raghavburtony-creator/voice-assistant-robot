@@ -131,7 +131,7 @@ Otto notices how he is touched. The rules are a small state machine over pointer
 | **Poke**: 5 fast clicks within 2 s | dizzy for 3 s (`wobble` gesture, `chirpDizzy`); a second burst within 10 s makes him angry for 2 s |
 | **Carry**: hold more than 200 ms, then drag | scared face, `dangle` gesture, `chirpSqueak`; the stage lifts him (`stage.carry(x)`, `StageFrame.carried`) and `stage.drop()` settles him clear of obstacles |
 
-Under reduced motion he snaps to the drop point instead of settling, and the mouth and sounds still work (D-07). A plain tap is still a click on him. To see touch decisions in your own code, pass `onReaction` to `<Otto>`: it is called with every `(event, reaction)` pair Otto decides on, with the reasons (the lab logs them, and the site's Play chapter reads them).
+Under reduced motion he snaps to the drop point instead of settling, and the mouth and sounds still work (D-07). A plain tap is still a click on him, and opens the panel once the clicks stop: a click waits 300 ms for another (`createActivateGate`, `ACTIVATE_SETTLE_MS` in `touch.ts`), a run of fewer than five then opens the panel once, and a poke burst opens nothing. Opening it on the first click made Otto step aside for the panel (or hide, on a phone) under the pointer, so the rest of the burst missed him. To see touch decisions in your own code, pass `onReaction` to `<Otto>`: it is called with every `(event, reaction)` pair Otto decides on, with the reasons (the lab logs them, and the site's Play chapter reads them).
 
 ## Interactive guidance
 

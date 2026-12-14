@@ -446,6 +446,9 @@ test.describe('play chapter', () => {
     await expect(card).toHaveAttribute('data-done', 'true', { timeout: 10_000 })
     await expect(card.locator('.play__sr')).toHaveText('done')
     await expect(said).toHaveText('Dizzy for 3 seconds')
+    // The burst is a poke, not a request to talk: the panel stays shut, so he never stepped aside mid-burst.
+    await page.waitForTimeout(500)
+    await expect(page.locator('.voice-assistant')).toHaveCount(0)
     // After his three seconds the face, and so the readout, are back.
     await expect.poll(() => said.textContent(), { timeout: 15_000 }).toMatch(/back to himself/)
   })
