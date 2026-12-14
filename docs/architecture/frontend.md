@@ -5,12 +5,12 @@
 > **Decisions:** D-06, D-07, D-10–D-13, D-15, D-31.
 > **Implementation:** web/src/otto/; layers.test.ts; element/, react/, gemini/; web/package.json.
 > **Tests:** layers.test.ts; Vitest suite; package build/dist checks.
-> **Related:** A4–A6; frontend-and-packaging and architecture-boundaries decisions; UML 02/04; map/objects/voice-client/, robot-presence/, packages-host/.
+> **Related:** A4–A6; frontend-and-packaging and architecture-boundaries decisions; UML 02/04.
 # A2 Frontend architecture
 
 ## Responsibilities and layers
 
-The browser frontend is the browser side of the reusable kit. Its directory-level map and package entry points are described in [web/CLAUDE.md](../../web/CLAUDE.md); the public behaviour and API surface remain in the root [README](../../README.md).
+The browser frontend is the browser side of the reusable kit. Its package entry points are in `web/package.json` (`exports`) and checked by `web/scripts/check-dist.mjs`; the public behaviour and API surface remain in the root [README](../../README.md).
 
 - **Core** owns pure rules and data that can be tested without React or browser globals.
 - **Shell** owns React components and browser adapters such as WebSocket, Web Audio, storage, speech and DOM integrations. The shell may read app config where the existing layer rule permits it.
@@ -63,4 +63,3 @@ This is direct visitor input to one host callback for a host-owned id, not a mod
 | Voice panel and messages | `web/src/otto/VoiceAssistant.tsx`, `messages.ts`, `useVoiceAssistant.ts`, `session/` (panel-only messages, panel reducers, outgoing messages, wording, connection; shell) | D-02, D-18, D-23; web tests and A5 |
 | Hand control | `web/src/otto/gesture-control/` | D-31; web tests |
 
-Related implementation map: `map/objects/voice-client/`, `robot-presence/`, `packages-host/` and `awareness-perception/`.

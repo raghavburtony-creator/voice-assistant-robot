@@ -28,4 +28,4 @@ These diagrams are a visual index of the implemented Otto system and clearly mar
 
 ## Maintenance
 
-Confirm every arrow against current code or a decision. Do not turn an unimplemented roadmap item into a solid path. For implementation impact, follow [map/effects/CONTEXT.md](../../map/effects/CONTEXT.md); for the code owner, use the map object/process index rather than adding code inventories here.
+Confirm every arrow against current code or a decision. Do not turn an unimplemented roadmap item into a solid path. Do not add code inventories here.

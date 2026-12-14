@@ -5,7 +5,7 @@
 > **Decisions:** D-01, D-04, D-09, D-26, D-32, D-34.
 > **Implementation:** server/app/config.py; server/app/main.py; server/app/voice/route.py; web/vite.config.ts; web/src/otto.config.ts.
 > **Tests:** Server configuration, voice, continuity and privacy test files; CI workflows.
-> **Related:** A3–A4, A7–A9; voice-and-sessions and memory-and-privacy decisions; UML 03; map/objects/repo-governance/.
+> **Related:** A3–A4, A7–A9; voice-and-sessions and memory-and-privacy decisions; UML 03.
 # A10 Deployment and configuration
 
 ## Hosting model
@@ -34,4 +34,4 @@ The deployment operator owns secret management, origin registration, any trusted
 
 ## CI and build
 
-The workflow boundaries are catalogued in [A9](testing.md). The root README and `server/CLAUDE.md` / `web/CLAUDE.md` retain the exact developer commands; this fragment does not replace them.
+The workflow boundaries are catalogued in [A9](testing.md). The root README and [CONTRIBUTING.md](../../CONTRIBUTING.md#build-test-and-lint) retain the exact developer commands; this fragment does not replace them.

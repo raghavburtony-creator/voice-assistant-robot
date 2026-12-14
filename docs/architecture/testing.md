@@ -3,9 +3,9 @@
 > **Relationships and contracts:** Route and browser schemas, policy/tool chain, retention, task lifecycle and package exports have dedicated tests.
 > **Status:** Test files and CI workflows are present. This document does not claim they ran during this migration.
 > **Decisions:** D-02, D-13, D-19, D-22; Q-05.
-> **Implementation:** server/tests/; web/src/**/*.test.ts; web/e2e/; map/_tools/; .github/workflows/server.yml and web.yml.
+> **Implementation:** server/tests/; web/src/**/*.test.ts; web/e2e/; .github/workflows/server.yml and web.yml.
 > **Tests:** Commands below; record exact output before labelling Tested.
-> **Related:** A2–A8 and A10; architecture-boundaries decision topic; UML 02–07; map/AGENTS.md.
+> **Related:** A2–A8 and A10; architecture-boundaries decision topic; UML 02–07.
 # A9 Testing and quality gates
 
 ## Server
@@ -38,10 +38,8 @@ The web suite includes the core/shell import rule in `src/otto/layers.test.ts`. 
 From the repository root:
 
 ```bash
-python -I map/_tools/links.py
 ```
 
-`map/_tools/index.py` regenerates map indexes when map cards are added or changed; it is not an architecture-document generator. The existing map schema, templates and validator remain unchanged.
 
 ## CI
 

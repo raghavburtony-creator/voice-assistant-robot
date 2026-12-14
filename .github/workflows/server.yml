@@ -23,12 +23,3 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
 
-  map:
-    # Map cards link to code; a rename or move anywhere can break them, so this also runs on every PR.
-    name: System map links
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
-      - run: python -I map/_tools/links.py

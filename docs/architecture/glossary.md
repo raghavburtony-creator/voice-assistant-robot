@@ -5,7 +5,7 @@
 > **Decisions:** D-13, D-19, D-22, D-26, D-33, D-34, D-35.
 > **Implementation:** web/src/otto/; server/app/voice/; server/app/config.py.
 > **Tests:** Documentation link checks.
-> **Related:** A1–A12; decisions index; map/AGENTS.md.
+> **Related:** A1–A12; decisions index.
 # A13 Glossary
 
 | Term | Meaning in Otto | Further reading |

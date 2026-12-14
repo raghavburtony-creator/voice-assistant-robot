@@ -9,10 +9,10 @@
 - What the model learns about the page goes through the context channel (`publishContext` and the session's `screens`), within a budget. Nothing opens a second channel.
 - New rules are core modules with tests, and their adapters are shell (D-13). Task state belongs to the guide (`guidance/task.ts`), and app events to `createOttoEvents`.
 - Everything Otto shows, says or signs is also text in the panel (D-06), and every new input keeps the privacy exclusions of D-17.
-- Runtime authority is the chain in [../architecture/tools-and-actions.md](../architecture/tools-and-actions.md#a6-tool-execution-and-runtime-authority) (D-22): the model proposes, the server checks, the browser checks, the host executes, Otto decides how. Engineering agents have no runtime or architectural authority. They work within this log. A person reviews their pull requests, except that the owner has authorised an agent to review and squash-merge a PR it opened for them under the gate in [CLAUDE.md](../../CLAUDE.md#review-and-merge); decisions, answers to a `Q-xx` and edits to that gate stay with a person.
+- Runtime authority is the chain in [../architecture/tools-and-actions.md](../architecture/tools-and-actions.md#a6-tool-execution-and-runtime-authority) (D-22): the model proposes, the server checks, the browser checks, the host executes, Otto decides how. Contributors, human or automated, have no runtime or architectural authority. They work within this log. The maintainer reviews and merges every pull request; decisions and answers to a `Q-xx` stay with the maintainer.
 
 **Why:** The checks in D-02, D-14, D-16 and D-17 hold only if every path goes through them. A parallel system for a new capability would need the same checks again, and would drift from them. The owner set this rule in issue #6.
-**Where:** [../architecture/README.md](../architecture/README.md); enforced by the existing tests for D-02, D-13 and D-17 (`server/tests/test_voice.py`, `web/src/otto/layers.test.ts`, `web/src/otto/messages.test.ts`, `web/src/otto/awareness/collectPage.test.ts`) and by review (CLAUDE.md, "Review guidelines").
+**Where:** [../architecture/README.md](../architecture/README.md); enforced by the existing tests for D-02, D-13 and D-17 (`server/tests/test_voice.py`, `web/src/otto/layers.test.ts`, `web/src/otto/messages.test.ts`, `web/src/otto/awareness/collectPage.test.ts`) and by review ([CONTRIBUTING.md](../../CONTRIBUTING.md#rules-for-code)).
 
 ## D-28 Defer spatial/AR renderer selection until a target is specified
 
