@@ -595,7 +595,8 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
 
     {full
       ? <Otto page="home" onAction={action => addServer(`action: ${JSON.stringify(action)}`)} gestures={channel} stage={stage}
-          createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} worn={worn} />
+          createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} worn={worn}
+          phoneARFrameTiming />
       : <OttoStage className="otto-dock" stage={stage} pose={shownPose} expression={shownExpression} worn={worn} say={shownSay}
           mouth={shownMouth} gestures={channel} busy={busy} obstacles={panel ? ['.lab-panel'] : undefined} obstaclesKey={panel}
           idleTimes={shortIdle ? SHORT_IDLE : undefined} onIdleState={s => { idleRef.current = s; setIdleState(s) }} idleControls={idle}

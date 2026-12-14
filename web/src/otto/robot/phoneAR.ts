@@ -481,3 +481,97 @@ export function phoneARSaveFailureNotice(error?: unknown): string {
     ? 'The browser did not allow saving this spot. Otto stays here for this AR session only.'
     : 'This spot could not be saved. Otto stays here for this AR session only.'
 }
+
+// ---- Frame timing for device measurement (#221) ----
+
+/** The recent window the lab's frame readout summarises. Long enough to smooth a hiccup, short enough to follow a mode change. */
+export const PHONE_AR_FRAME_WINDOW_MS = 10_000
+/** A frame longer than this missed a 30 fps budget. */
+export const PHONE_AR_SLOW_FRAME_MS = 1000 / 30
+
+export type PhoneARFrameSummary = {
+  /** Frames in the recent window. */
+  frames: number
+  /** Average frames per second over the recent window. */
+  fps: number
+  /** Median and 95th-percentile frame time over the recent window, in milliseconds. */
+  p50Ms: number
+  p95Ms: number
+  /** The longest frame in the recent window, in milliseconds. */
+  maxMs: number
+  /** Frames in the recent window that took longer than PHONE_AR_SLOW_FRAME_MS. */
+  slowFrames: number
+  /** Seconds since the first frame of this session, and the average fps over all of it (sustained performance). */
+  sessionSeconds: number
+  sessionFps: number
+}
+
+export type PhoneARFrameTimer = {
+  /** Records one XR frame, by the timestamp the runtime passed to the frame callback. */
+  add(timeMs: number): void
+  /** The current summary, or null before two frames. */
+  summary(): PhoneARFrameSummary | null
+  /** Forgets every frame, for a new session. */
+  reset(): void
+}
+
+function percentile(sorted: readonly number[], p: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]
+}
+
+/**
+ * Frame timing for measuring a device (#221): the gaps between XR frame timestamps over a recent window, plus a count
+ * since the session began. Timestamps only; nothing about the camera, the room or the pose is kept.
+ */
+export function createPhoneARFrameTimer(windowMs: number = PHONE_AR_FRAME_WINDOW_MS): PhoneARFrameTimer {
+  let times: number[] = []
+  let first: number | null = null
+  let last: number | null = null
+  let total = 0
+  return {
+    add(timeMs) {
+      if (!Number.isFinite(timeMs) || (last !== null && timeMs <= last)) return
+      if (first === null) first = timeMs
+      last = timeMs
+      total += 1
+      times.push(timeMs)
+      const from = timeMs - windowMs
+      let drop = 0
+      while (drop < times.length - 1 && times[drop] < from) drop += 1
+      if (drop > 0) times = times.slice(drop)
+    },
+    summary() {
+      if (times.length < 2 || first === null || last === null) return null
+      const gaps = times.slice(1).map((t, i) => t - times[i])
+      const sorted = [...gaps].sort((a, b) => a - b)
+      const span = times[times.length - 1] - times[0]
+      const sessionMs = last - first
+      return {
+        frames: gaps.length,
+        fps: (gaps.length * 1000) / span,
+        p50Ms: percentile(sorted, 0.5),
+        p95Ms: percentile(sorted, 0.95),
+        maxMs: sorted[sorted.length - 1],
+        slowFrames: gaps.filter(gap => gap > PHONE_AR_SLOW_FRAME_MS).length,
+        sessionSeconds: sessionMs / 1000,
+        sessionFps: sessionMs > 0 ? ((total - 1) * 1000) / sessionMs : 0,
+      }
+    },
+    reset() {
+      times = []
+      first = null
+      last = null
+      total = 0
+    },
+  }
+}
+
+/** One line for the lab's AR overlay, e.g. "58.9 fps (10 s) · p95 18.2 ms · max 41.0 ms · 3 slow · 59.6 fps over 2 min". */
+export function phoneARFrameLine(summary: PhoneARFrameSummary | null): string {
+  if (!summary) return 'Measuring frames…'
+  const over = summary.sessionSeconds >= 120
+    ? `${Math.round(summary.sessionSeconds / 60)} min`
+    : `${Math.round(summary.sessionSeconds)} s`
+  return `${summary.fps.toFixed(1)} fps (10 s) · p50 ${summary.p50Ms.toFixed(1)} ms · p95 ${summary.p95Ms.toFixed(1)} ms`
+    + ` · max ${summary.maxMs.toFixed(1)} ms · ${summary.slowFrames} slow · ${summary.sessionFps.toFixed(1)} fps over ${over}`
+}

@@ -9,6 +9,7 @@ import {
   PHONE_AR_PLACEMENT_FORGET_MS, PHONE_AR_PLACEMENT_RETENTION_MS, canSavePhoneARPlacement, isPhoneARAnchorHandle, isPhoneARPlacementSaved,
   parsePhoneARSavedPlacement, phoneARRestoreFailureNotice, phoneARRestorePlan, phoneARSavedPlacement,
   phoneARSaveFailureNotice, serializePhoneARSavedPlacement, supportsPhoneARPersistence,
+  createPhoneARFrameTimer, phoneARFrameLine,
 } from './phoneAR'
 
 describe('phone WebXR target detection', () => {
@@ -380,5 +381,66 @@ describe('phone AR saved placement (#220)', () => {
     }
     expect(phoneARSaveFailureNotice(denied)).toBe('The browser did not allow saving this spot. Otto stays here for this AR session only.')
     expect(phoneARSaveFailureNotice(new Error('x'))).toBe('This spot could not be saved. Otto stays here for this AR session only.')
+  })
+})
+
+describe('phone AR frame timing (#221)', () => {
+  it('summarises nothing before two frames, then reports fps and frame times', () => {
+    const timer = createPhoneARFrameTimer()
+    expect(timer.summary()).toBeNull()
+    timer.add(1000)
+    expect(timer.summary()).toBeNull()
+    for (let i = 1; i <= 60; i += 1) timer.add(1000 + i * (1000 / 60))
+    const s = timer.summary()!
+    expect(s.frames).toBe(60)
+    expect(s.fps).toBeCloseTo(60, 5)
+    expect(s.p50Ms).toBeCloseTo(16.667, 2)
+    expect(s.p95Ms).toBeCloseTo(16.667, 2)
+    expect(s.slowFrames).toBe(0)
+    expect(s.sessionSeconds).toBeCloseTo(1, 5)
+    expect(s.sessionFps).toBeCloseTo(60, 5)
+  })
+
+  it('counts slow frames and keeps the worst one', () => {
+    const timer = createPhoneARFrameTimer()
+    const gaps = [16, 16, 50, 16, 40, 16]
+    let t = 0
+    timer.add(t)
+    for (const gap of gaps) timer.add(t += gap)
+    const s = timer.summary()!
+    expect(s.maxMs).toBe(50)
+    expect(s.slowFrames).toBe(2)
+    expect(s.p50Ms).toBe(16)
+    expect(s.p95Ms).toBe(50)
+  })
+
+  it('keeps only the recent window for fps, but the whole session for sustained fps', () => {
+    const timer = createPhoneARFrameTimer(1000)
+    let t = 0
+    timer.add(t)
+    for (let i = 0; i < 60; i += 1) timer.add(t += 1000 / 60) // one second at 60 fps
+    for (let i = 0; i < 30; i += 1) timer.add(t += 1000 / 30) // then one second at 30 fps
+    const s = timer.summary()!
+    expect(s.fps).toBeCloseTo(30, 0)
+    expect(s.sessionSeconds).toBeCloseTo(2, 5)
+    expect(s.sessionFps).toBeCloseTo(45, 0)
+  })
+
+  it('ignores timestamps that do not move forward, and resets', () => {
+    const timer = createPhoneARFrameTimer()
+    timer.add(0)
+    timer.add(16)
+    timer.add(16)
+    timer.add(Number.NaN)
+    timer.add(10)
+    expect(timer.summary()!.frames).toBe(1)
+    timer.reset()
+    expect(timer.summary()).toBeNull()
+  })
+
+  it('writes one readable line', () => {
+    expect(phoneARFrameLine(null)).toBe('Measuring frames…')
+    const line = phoneARFrameLine({ frames: 600, fps: 59.94, p50Ms: 16.6, p95Ms: 18.24, maxMs: 41, slowFrames: 3, sessionSeconds: 150, sessionFps: 59.6 })
+    expect(line).toBe('59.9 fps (10 s) · p50 16.6 ms · p95 18.2 ms · max 41.0 ms · 3 slow · 59.6 fps over 3 min')
   })
 })
