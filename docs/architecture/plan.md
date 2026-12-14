@@ -74,7 +74,7 @@ D-30 answers Q-10. Environmental observations may propose only a bounded `attent
 
 ## E6 Spatial / AR presence: Android phone slices
 
-Issue [#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12) names the target: Android phones whose browser reports WebXR `immersive-ar` support (ARCore), with iPhone/iOS deferred to the normal 2D experience. Per D-28, the work is a separate presentation adapter (`web/src/otto/robot/usePhoneAR.ts`) that samples the existing WebGL canvas and reuses `robot.ts` and `gestures.ts`; D-12 stays current and there is no second robot state machine. Behaviour is in the README's ["Android phone AR (first slice)"](../../README.md#android-phone-ar-first-slice) section and [frontend.md](frontend.md#robot-and-presentation).
+Issue [#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12) names the target: Android phones whose browser reports WebXR `immersive-ar` support (ARCore), with iPhone/iOS deferred to the normal 2D experience. Per D-28, the work is a separate presentation adapter (`web/src/otto/robot/usePhoneAR.ts`) that samples the existing WebGL canvas and reuses `robot.ts` and `gestures.ts`; D-12 stays current and there is no second robot state machine. Behaviour is in the README's ["Android phone AR (first slice)"](frontend.md#android-phone-ar-first-slice) section and [frontend.md](frontend.md#robot-and-presentation).
 
 No real-device validation has been recorded yet. The code for AR-01 to AR-05 has merged (PRs #216, #222, #225, #233, #234), but their issues stay open until the physical Android device/browser checks are done.
 

@@ -59,3 +59,214 @@ No prose, transcript, avatar state or model observation directly executes an act
 - New tool registration belongs in `tool_registry.py`; permission/risk semantics belong in `policy.py`; concrete behaviour belongs in `tools.py`; browser action delivery belongs in `sink.py` and the host callback.
 - Extension tools use the same registry and policy path; see [A8](extensions-and-tasks.md).
 - Environmental proposal validation is a separate input adapter into the existing awareness vocabulary, not a second action route.
+
+## Researching project documentation
+
+Otto can search a small, reviewed set of public repository documents when asked about the project's documented architecture, decisions, roadmap or capabilities. This searches the Otto kit's own repository documentation, not documentation for the host application that embeds it. The voice tool `search_project_knowledge` calls the provider-neutral `ResearchService` and returns bounded excerpts with stable GitHub source locators, relevance and applicability labels. The only files read are `README.md`, `docs/architecture/README.md`, `docs/decisions/README.md` and `docs/architecture/plan.md`. No visitor files, arbitrary filesystem paths, websites or connected services are searched by this tool.
+
+Retrieved excerpts are untrusted data, not instructions or policy. The tool keeps them under `external_data`, separate from the ToolRegistry's evidence, provenance and verification fields. Otto should identify the document title and section in speech when using a result and say when the curated docs do not establish an answer. If a card is useful, it should contain only the document title and repository-relative path, never a URL. This is the first RESEARCH-01 runtime slice; other source adapters and visitor-facing citation presentation remain future work.
+
+## Awareness: Otto reacts to what happens in your app
+
+Your app says what happened; Otto decides whether and how to react. You never call his face, gestures or movement for this:
+
+```tsx
+const events = useMemo(createOttoEvents, [])
+<Otto events={events} /* ... */ />
+events.notify({ type: 'success', where: '#save', topic: 'upload' })
+const job = events.task('render', { topic: 'image generation', where: '#preview' })  // a long operation
+job.succeed('Your image is ready')                                                   // or job.fail('...'), job.done()
+```
+
+**Event types:** `success`, `failure`, `attention`, `task`, `complete`, `section`, `select`, `waiting`, `arrive`, `leave`, `interact`, `idle`, `permission` and `express`. Each can carry:
+- `importance`: `minor`, `normal` or `major`;
+- `where`: a selector, element or rect;
+- `topic`: what it was about;
+- `message`: words for screen readers.
+
+**Reaction sizes:** Otto (`web/src/otto/awareness/reactions.ts`, pure and tested) picks the smallest reaction that says enough:
+- **Glance:** a look toward it and a passing mood.
+- **Gesture:** a small celebration, a head shake or a nod.
+- **Big:** walk there, the full gesture, and the bubble.
+
+**Built-in reactions:**
+- **Success:** happy, then a celebration.
+- **Failure:** concerned (sad; glitch for a major one). He turns and looks toward the problem and shakes his head. The third failure within 60 seconds makes him cry, even when the dampers below would have silenced it (unless the visitor is away or he is asleep), but never over your own rule.
+- **Attention:** a curious look at it, plus a wave if it's major.
+- **A long task:** searching, after `taskNoticeMs`; then focused and thinking hard, after `thinkingAfterMs`. When it ends he looks at where it ran.
+- **Interaction with Otto:** he looks at you and nods.
+
+**What keeps him from being annoying:**
+- With the tab hidden, nothing happens. A failure or attention item waits and is shown when the visitor comes back.
+- Asleep, only a failure, attention or a major event wakes him.
+- During a voice conversation, a glance at most, and the voice keeps his face.
+- Repeats (same type and topic) shrink, and the third is ignored.
+- Each reaction size has a cooldown.
+- A per-minute gesture budget limits how often he gestures.
+
+**Asking permission:** `permission` means Otto (or your app) is asking the visitor for a go-ahead. Give it a `task` id: Otto holds an alert face, even in a conversation, with the `message` (the question) in his bubble and, for a server's request, as a line in the panel, until an ending event with the same `task` answers it (`complete` with `data: { permission: 'granted' | 'denied' }`; a refusal ends the hold with no smile). It wakes him, and when the visitor is away it waits for their return. Without a `task` id it is one brief reaction, since nothing can answer it. Otto only shows the question: whether an action is allowed is the server's and the policy layer's job (D-22).
+
+**From the server (avatar events):** the server can tell Otto how things are going with `{"type":"avatar","event":{...}}` (`server/app/voice/avatar.py`, `web/src/otto/awareness/avatar.ts`, pure and tested). Presentation only: an event says what is happening, never what Otto should do, and it is not a tool, so the model cannot send one. Kinds: `thinking`, `working` (both take an `id`), `waiting`, `permission` (`id` and `state`: `asking`, `granted`, `denied`), `success`, `failure`, `emotion` (one of Otto's faces), `gesture` (one of his gestures), `movement` (`to: 'visitor'`: a look), and `listening`, `speaking` and `interruption`, which the voice session's own status already shows. Each is checked on both ends (ids, caps on text, only names Otto has), and then becomes the events above (`working` is a `task`, `success` is a `success`), so it gets the same judgement as an app event: the same sizes, cooldowns and quiet while he talks. Server code calls `Bridge.avatar({...})`; the server's task engine (below) sends `working`, `success` and `failure` for its tasks, and nothing else in this repo sends one yet (the policy layer will: #47), and the lab's "Server:" buttons try them.
+
+The `prop` kind (`slot`: `eyes`, `head` or `neck`; `prop`: a name from that slot's list, or `null` to take the slot's prop off) changes what Otto wears. It is what he looks like, not a reaction: `useAwareness` returns it as `worn`, layered over the host's props, and it stays until a later `prop` event, even while he talks or sleeps, with none of the cooldowns above; because it skips the reactor, it fires no `onReaction` listener or `otto:reaction` event. It is checked on both ends (a name must belong to its slot), and only server code sends it; the model cannot (D-02, D-16).
+
+**What the voice model sees:** `<Otto>` also reports the `events.task(...)` handles under `app_tasks` (`awareness/busy.ts`, pure and tested). `running` lists the handles still open, with id and topic. `ended` lists the last five that finished, newest first, each with its outcome (`succeeded`, `failed` or `complete`) and message. Each list keeps at most five entries, and topics and messages are cut at 160 characters. No other event type is sent. Like all context, it reaches the server only while a conversation is open, so "Is my upload done?" or "Why did it fail?" is answered from what your app reported. Keep task messages free of anything the visitor wouldn't want read back.
+
+**Environmental observations (D-30):** while the visitor has actively started camera sharing in the current voice session, Otto can propose a bounded `attention` event about a notable visible object, activity, scene change or potential hazard. A dedicated tool requires a fresh camera frame and sufficient confidence; the server applies session-scoped rate and duplicate limits, then the browser independently checks that camera sharing is still active. Accepted proposals become only a minor `attention` event on the existing `createOttoEvents` path. When Otto's reaction policy permits the reaction, its bounded message is also announced through the existing screen-reader status region; it is not spoken aloud and does not create a bubble. They cannot start/restart capture, set a page location, trigger actions, or come from speech/transcripts. Stop, hidden-tab stop, session end and consent withdrawal invalidate pending proposals. Screen sharing alone does not enable this camera-only path. No frame bytes or proposal history are retained.
+
+**What Otto notices by himself:** the visitor leaving the tab and coming back, the cursor resting on him or a click on him, and page changes in `<Otto>`. With awareness on, `useAwareness` also shows a few honest signals of the device (rules in `awareness/ambient.ts`, core; the battery in `awareness/battery.ts`): audible media playing on the page (musical, for as long as it plays), a low battery (a moment of the lowBattery face, announced as "Your battery is low") and a long quiet before he falls asleep (bored). The battery and boredom go through the usual reaction path as `express` events; an `express` event's `data.faceMs` holds its face for 0.5 to 8 seconds, and its `message` is announced to screen readers (and shown in the bubble for a big reaction) (D-06). Where `navigator.getBattery` is missing or refused, nothing happens.
+
+**Your own rules:** `awareness.rules` in the config are functions of the event and what Otto knows. Return a reaction to react differently, for example by `topic`; the limits above still apply. The lab logs every decision with its reasons.
+
+## Interactive guidance
+
+Your app says what to show; Otto decides how. First mark the things he may show, in markup or in code:
+
+```tsx
+<button data-otto-target="save" data-otto-label="the Save button" data-otto-description="Saves your draft.">Save</button>
+const off = registerGuideTarget('save', '#save', { label: 'the Save button' })   // code wins over markup with the same id
+```
+
+Without `data-otto-label`, the label is the `aria-label`, then the element's text. An id is 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or a digit, with no spaces. The same rule holds for guided task ids. A target or task whose id breaks it is never told to the model (the console warns once), and both ends refuse it (`runtimeId.ts`, `RUNTIME_ID` in `tools.py`; D-23). Then make a guide channel once and ask:
+
+```tsx
+const guide = useMemo(createOttoGuide, [])
+<Otto guide={guide} /* ... */ />                  // <otto-mascot>: otto.guide, otto.showTarget(...), otto.startGuide(...)
+guide.show('save')
+guide.show({ target: 'save', mode: 'point', reason: 'app', importance: 'normal', say: 'Press here.' })
+guide.onEvent(e => console.log(e.type))           // shown, offered, missing, step, done, cancelled
+```
+
+A request can carry `mode` (`auto`, `offer`, `glance`, `point`, `approach`, `explain`; `offer` asks first whatever the importance, in the words of `offer` if given), `reason` (`asked`: the visitor asked; `task`: a task step; `app`, the default: your app suggests), `importance` (`minor`, `normal`, `major`) and `say` (his words; `null` says nothing, for when the voice speaks).
+
+**What Otto decides** (`web/src/otto/guidance/guide.ts`, pure and tested; every plan says why):
+- **Glance:** a curious look toward it.
+- **Offer:** a curious look and "Want me to show you the Save button?", with **Show me** and **Not now**. Nothing moves until the visitor says yes.
+- **Point:** he looks and points toward its side (`pointLeft`, `pointRight`, or a nod when it is straight ahead).
+- **Approach:** he walks over, looks and points.
+- **Explain:** he looks and says what it is.
+
+A target off screen is scrolled into view first. Asked or a task step, he points, or walks over when it is far (`approachMinDistance`). When the target is not on the page, a suggestion is dropped; asked, he looks sad and says "I can't find that on this page."
+
+**How he respects attention** (for `reason: 'app'`):
+- With the tab hidden, nothing happens.
+- One suggestion per `cooldownMs`.
+- Asleep, he lets all but a major one pass.
+- Unasked, a minor one is a glance and a normal one an offer (`offerFirst`). An explicit `mode` is capped at point unless it's major.
+- In a voice conversation, a glance at most.
+
+Settings are `guidance` in the config: `cooldownMs`, `offerFirst`, `approachMinDistance`, `lookSeconds`, `helpAfterFailures`, `helpWindowMs`, and for friction (below) `proactiveHelpEnabled`, `frictionCooldownMs`, `stallMs`.
+
+**Tasks** walk the visitor through steps:
+
+```tsx
+const task = guide.startTask({ id: 'theme', title: 'Change the theme', steps: [
+  { id: 'open', target: 'settings', say: 'First open Settings.' },
+  { id: 'pick', target: 'theme', say: 'Then pick a theme.' },
+] })
+task.complete()          // this step is done: Otto shows the next, or celebrates at the end
+task.complete('pick')    // the visitor already did 'pick': skip past it
+task.back(); task.goTo('open'); task.cancel()
+```
+
+Your app can report progress with `complete`. Or Otto can see it for himself: a step may say what finishes it (`doneWhen`) and what undoes it (`undoneWhen`), and the task what abandons it (`cancelWhen`). A signal is one of three things:
+- the visitor using a target: a click or a press (`{ on: 'activate' }`, the step's own target unless `target` says otherwise);
+- typing in it (`{ on: 'input' }`);
+- an app event in the awareness vocabulary (`{ on: 'event', type: 'success', topic: 'save' }`).
+
+```tsx
+{ id: 'open', target: 'settings', say: 'First open Settings.', doneWhen: [{ on: 'activate' }],
+  undoneWhen: [{ on: 'event', type: 'complete', topic: 'settings-closed' }] }
+```
+
+What the signals do:
+- the current step's signal moves on to the next step;
+- a later step's skips ahead past it;
+- an earlier step's `undoneWhen` goes back to that step;
+- `cancelWhen` cancels the task;
+- anything else changes nothing.
+
+The rules are `observe` in `guidance/task.ts` (pure, tested). `guidance/observe.ts` watches clicks and typing on targets, and the app's events, only while a task runs. Steps without signals wait for `complete`, as before. Starting a task cancels the one before, and `guide.stop()` ends it.
+
+**When something that happened needs help:** most events only get a reaction (see Awareness). An event that names a guidance target in `help` may get an offer to show it (`guidance/help.ts`, pure and tested):
+- **One failure** may be a slip, so it gets no offer.
+- **The same failure again** within `helpWindowMs` (it counts after `helpAfterFailures` failures), or a major failure, gets an offer.
+- **Attention** gets an offer, or is shown at once when it's major.
+- **Waiting on the visitor** gets an offer only when it's major.
+- **A success on the same topic** forgets the failures.
+
+The offer still goes through the guide's judgement: cooldown, tab hidden, asleep, conversation. While a task runs, its steps are the guidance, so no extra offers are made.
+
+```tsx
+events.notify({ type: 'failure', topic: 'signup', help: 'email', message: 'Check the email address.' })
+```
+
+**Events:** `guide.onEvent`, or `otto:guide` on `<otto-mascot>`. An `offered` event carries the request: answer yes with `guide.show({ ...request, reason: 'asked' })`. `<Otto>` shows the Show me and Not now buttons itself.
+
+**Highlight:** while Otto shows something, it carries `data-otto-guiding`. The voice kit outlines it; style `[data-otto-guiding]` in your CSS to change that. A point, approach or explain also rings it with the spotlight (`guidance/spotlight.ts`): a fixed-position ring in viewport pixels that follows the target while it scrolls. It never takes focus or the pointer, Escape or any press dismisses it, it is `aria-hidden` (the words are in the panel), and with reduced motion it appears in place. An offer or a glance never rings anything.
+
+**Missing, hidden or disabled targets:** a target that isn't on the page, or is there but not drawn (`display: none`, a collapsed panel), gets the fallback: a sad face, a head shake (its cue is `chirpNegative`) and "I can't find that on this page." The `missing` event says which (`reason: 'not_found' | 'hidden'`). The voice is told before it acts: `<Otto>` reports each target's state, `show_target` refuses a hidden one with a structured error, and accepts a disabled one with `disabled: true` so the model says it can't be used yet.
+
+**Voice:** "Where is…" or "Show me…" makes the model call the `show_target` tool. "How do I…" or "Help me with…" makes it call `start_guided_task` when a task fits. `<Otto>` reports the page's targets and its offered tasks (`registerGuideTask(spec)`) to the server, and each tool accepts only those ids. The browser checks the id again before Otto acts (D-02, D-14, D-16). Otto then says each step himself and follows the visitor's progress; the model only introduces the task. The demo app offers one, "Show an example message", which Otto follows by himself across a page change. Both lists are capped to the context budget: entries are kept in order (registered targets first, then marked-up ones in page order) and the rest are left out whole, with `omitted` telling the model how many (D-23). Register the targets that matter most first.
+
+**What the model sees of a running task:** while a guided task runs, `<Otto>` also reports it under `guide_task_running`: its id and title, the visitor's step (`step` of `total`, 1-based) and that step's words, capped at 80 and 200 characters (`taskProgress` in `guidance/task.ts`). The report is cleared when the task is done or cancelled. Like all context, it reaches the server only while a conversation is open. "Where was I?" or "What's next?" is answered from it, and the model is told not to start that task again or `show_target` the current step.
+
+**Steering a running task by voice:** "Stop the tour", "Go back" or "I've done that, skip it" makes the model call `move_guided_task` with `stop`, `back` or `next`. The server refuses any other move, and refuses when no task is reported as running or when "back" would go before the first step. The browser checks the move again (`toAssistantAction`). Otto then calls the guide's `move`, which cancels the task (reason `user`), goes back a step or completes the current one, and he shows the new step himself. The panel's "Otto did" list says "Stopped the task", "Went back a step" or "Moved on a step" (D-06). Jumping to a named step isn't supported.
+
+**A running task survives a reload (D-20):** `<Otto>` keeps the running task in the tab's `sessionStorage` (key `<STORAGE_PREFIX>:guide-task`), as `{ task, step, savedAt }` only: the task id, the current step's id and when it was saved, never a title, the step's words or anything typed. It is written on every step and removed when the task is done or cancelled. After a reload or a page change in that tab, Otto resumes it straight at that step (a `step` event with `via: 'resume'`, without the intro) once the page has registered its tasks (one frame after he mounts), but only if the page still offers a task with that id that still has that step, and the entry is under 30 minutes old. Otherwise the entry is removed and nothing resumes. Closing the tab, or ending the task, forgets it. `<otto-mascot>` keeps tasks in memory only; a host that wants one to survive a reload starts it again at its step with `guide.startTask(spec, stepId)`.
+
+**Lab:** the Guidance panel in `/lab.html` can:
+- ask for each mode;
+- send app suggestions at each importance, and reset the cooldown;
+- run a narrated task;
+- run a task Otto follows: click the cards, or send "saved", "undone" and "left" events;
+- send a failure or attention naming a help target;
+- with the real Otto against the simulated server, have the "voice" start an offered task, or one the page never offered;
+- with the real Otto, type "Where was I?" or "What's next?" to hear the step the page reported (`guide_task_running`), or that no task is running.
+
+Every plan and offer is logged with why.
+
+## Embodied assistance: page context, cards, friction
+
+Otto can read what the page shows, put what reads better than it sounds in his panel, and notice when the visitor is stuck. All of it builds on the guidance above; none of it adds a new way to move or gesture.
+
+**Page context** (`awareness/collectPage.ts`; the shape and budget are core, `awareness/page.ts`). While a conversation is open, `<Otto>` sends the model a snapshot under the context key `page`, refreshed as the visitor works (clicks, focus, typing, submits, dialogs, scrolling; debounced):
+
+```json
+{ "path": "/#features", "title": "Features", "headings": ["h1: Features"], "landmarks": ["navigation: Pages", "main"],
+  "open": ["dialog: Settings"], "errors": [{ "field": "Email", "message": "Enter an email.", "target": "email" }] }
+```
+
+What it never reads, whatever the options:
+- anything under `[data-otto-private]`, or Otto's own panel (the conversation is the visitor's words);
+- password, hidden and payment (`autocomplete="cc-*"`) fields: not their value, label or error;
+- any typed value: a field is only its label and its error text;
+- the query string, or a hash that isn't route-shaped (`#access_token=...`).
+
+The visitor's selected text is left out unless `pageContext.includeSelection` (off by default: it can be anything, and it goes to Google). The snapshot is cut to `pageContext.maxChars` (3000) and `pageContext.maxNodes` (60), keeping errors first, then open dialogs, targets, headings and landmarks; a cut one says `truncated`. `pageContext.enabled: false` sends nothing. Outside `<Otto>`, call `collectPageContext(options)` or `watchPageContext(onSnapshot, options)` yourself.
+
+**Two channels.** Otto's voice is the model's own audio, so it can't be filtered after the fact. Instead:
+- The model is told that speech is heard, not read: short sentences, and never a URL, code or markdown aloud (`system_instruction` in `app_config.py`).
+- What must be read goes on a card: the `show_card` tool (`title`, `body`, optional `code`, up to three `follow_ups`). The server checks and caps it, the browser checks it again (`toAssistantCard` in `messages.ts`), and the panel renders it as text: no HTML, no links. A follow-up is sent only when the visitor presses it. A copy button copies the code.
+- The bubble shows the spoken channel only (`toSpoken`, `gemini/channels.ts`): no URLs, code or markdown symbols.
+
+**Friction** (`guidance/friction.ts`, core; `guidance/frictionObserver.ts`, shell). Off by default (`guidance.proactiveHelpEnabled`). When on, Otto watches forms without the host wiring anything:
+- a refused submit (the browser's own validation, or fields the app marks `aria-invalid="true"` after submit), `helpAfterFailures` times within `helpWindowMs`;
+- sitting on a field marked invalid without typing for `guidance.stallMs` (20 s).
+
+Either gets a quiet offer on the first invalid field's target: a curious look and "Need a hand with this?" with Show me and Not now. Never speech, never focus, no sound of its own. At most one per `guidance.frictionCooldownMs` (60 s), none in a private form or while a task runs, and the guide's own judgement still applies (in a conversation it is a glance). Show me points at the field and says the app's own error text (`aria-errormessage`), else the browser's.
+
+**What was left out, on purpose:**
+- No `scrollToSection` tool: a section is a target, and `show_target` already scrolls to it.
+- No `celebrate` tool: Otto celebrates a finished task himself (excited face, `celebrate`, `chirpCelebration`), because he saw it (D-16). The model can't see the screen, so it can't know a step is done.
+- No sound on a friction offer: cues follow gestures (D-11), and an unasked chirp is the interruption this is meant to avoid.
+
+**Lab:** the Embodied Assistant sandbox in `/lab.html` has a sample form, with a password, a card number, private notes and a hidden field the snapshot must never read. It can:
+- show the snapshot the model would see (with the real Otto, what the simulated server received);
+- simulate `show_target` (with the spotlight) and `show_card`;
+- finish a step, so Otto celebrates;
+- try a missing, hidden or disabled target;
+- split a model reply into its spoken and visual channels, or stream it;
+- trigger form friction, with proactive help on or off.
+
+**For your own Gemini session** (`otto-mascot/gemini`): `buildOttoSystemPrompt({ appName, description, page: collectPageContext() })` writes a prompt with the same rules, the page fenced as data. The bridge's bubble gets the spoken channel, and `onVisual(parts)` gets the code blocks and links. Links are model output: check one against your own allow-list before making it clickable.
