@@ -19,6 +19,7 @@ const shot = async name => {
 }
 const face = name => page.getByRole('group', { name: 'Face' }).getByRole('button', { name, exact: true }).click()
 const gesture = name => page.getByRole('group', { name: 'Gesture' }).getByRole('button', { name, exact: true }).click()
+await page.getByLabel(/Short timeouts/).uncheck(); await page.getByRole('button', { name: 'Wake', exact: true }).click()
 await face('happy'); await page.waitForTimeout(2500)
 const turn = async deg => { await page.getByLabel('Turn him round').fill(String(deg)); await page.waitForTimeout(1200) }
 for (const [deg, name] of [[0, 'v0_front'], [-45, 'v1_three_quarter'], [-90, 'v2_side'], [180, 'v3_back'], [90, 'v4_other_side']]) { await turn(deg); await shot(name) }
@@ -43,4 +44,4 @@ await page.waitForTimeout(3000); await shot('m5_sit')
 await face('lowBattery'); await page.waitForTimeout(2500); await shot('m6_sit_battery')
 await face('happy'); await gesture('welcomeWave'); await page.waitForTimeout(900); await shot('m7_sit_wave')
 await browser.close()
-// rerun 9
+// rerun 10
