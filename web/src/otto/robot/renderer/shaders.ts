@@ -260,13 +260,14 @@ vec2 sceneD(vec3 ps, bool fine) {
   torso = sminK(torso, (length(t / vec3(0.86, 0.68, 0.76)) - 1.0) * 0.68, 0.12);
   // Legs: short stubs under the torso, ending in big rounded feet that point a little forward.
   float liftL = 0.16 * max(stride, 0.0), liftR = 0.16 * max(-stride, 0.0);
-  vec3 footAt = mix(vec3(0.34, -0.75, 0.10), vec3(0.38, -0.50, 0.82), sit);
+  vec3 footAt = mix(vec3(0.34, -0.70, 0.10), vec3(0.38, -0.50, 0.82), sit);
   vec3 hipL = vec3(-0.30, -0.52, 0.04), hipR = vec3(0.30, -0.52, 0.04);
   vec3 footL = vec3(-footAt.x, footAt.y + liftL, footAt.z + 0.32 * stride);
   vec3 footR = vec3( footAt.x, footAt.y + liftR, footAt.z - 0.32 * stride);
   float legs = min(sdCapsule(b, hipL, footL + vec3(0.0, 0.06, -0.08), 0.15), sdCapsule(b, hipR, footR + vec3(0.0, 0.06, -0.08), 0.15));
-  vec3 footSize = mix(vec3(0.14, 0.06, 0.22), vec3(0.10, 0.14, 0.04), sit);
-  float footR0 = 0.10 + 0.06 * sit;
+  // Bigger rounded boots, like the sheet's.
+  vec3 footSize = mix(vec3(0.15, 0.09, 0.22), vec3(0.11, 0.15, 0.05), sit);
+  float footR0 = 0.12 + 0.05 * sit;
   float feet = min(sdRoundBox(b - footL, footSize, footR0), sdRoundBox(b - footR, footSize, footR0));
   torso = sminK(torso, legs, 0.05);
   d = opU(d, vec2(torso, 1.0));
@@ -277,21 +278,26 @@ vec2 sceneD(vec3 ps, bool fine) {
   // also reaches out, so the hand clears the big head, as in the wave on the sheet.
   // The shoulders sit inside the upper torso, so no part of the sleeve pokes out above it as a separate bump, and
   // the arm hangs a little away from the side so the grey hand shows beside the hip, as on the sheet.
-  vec3 leftRoot = vec3(-0.64, -0.80 + 0.10 * sit, 0.04);
-  vec3 rightRoot = vec3(0.64, -0.80 + 0.10 * sit, 0.04);
-  vec3 hang = vec3(0.24, -0.50, 0.10);
+  // At rest the arms hang a little away from the sides, as on the sheet: joined at the shoulder, with a small gap
+  // between the forearm and hand and the hip.
+  vec3 leftRoot = vec3(-0.62, -0.74 + 0.10 * sit, 0.04);
+  vec3 rightRoot = vec3(0.62, -0.74 + 0.10 * sit, 0.04);
+  vec3 hang = vec3(0.44, -0.56, 0.10);
   float upL = clamp((uLimbs.x - 0.5) / 1.2, 0.0, 1.0), upR = clamp((uLimbs.z - 0.5) / 1.2, 0.0, 1.0);
-  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.45 * upL);
-  vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.45 * upR);
+  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.35 * upL);
+  vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.35 * upR);
   lv.z += 0.25 * upL;
   rv.z += 0.25 * upR;
   lv.z += 0.14 * min(uLimbs.y, 1.2) - 0.40 * stride * (1.0 - upL);
   rv.z += 0.14 * min(uLimbs.w, 1.2) + 0.40 * stride * (1.0 - upR);
   lv = mix(lv, vec3(0.08, -0.30, 0.74), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
   rv = mix(rv, vec3(-0.08, -0.30, 0.74), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
-  float angL = -min(uLimbs.x * 0.93, 1.72), angR = min(uLimbs.z * 0.93, 1.72);
+  float angL = -min(uLimbs.x * 0.90, 1.60), angR = min(uLimbs.z * 0.90, 1.60);
   vec3 leftEnd = leftRoot + rotZ(lv, angL);
   vec3 rightEnd = rightRoot + rotZ(rv, angR);
+  // A raised hand also moves outward, so it waves beside the head's lower third without touching it.
+  leftEnd.x -= 0.15 * upL;
+  rightEnd.x += 0.15 * upR;
   // Each sleeve is thicker at the shoulder and narrows toward the hand, so a raised arm reads as a soft limb, not a stick.
   float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.18), sdCapsule(p, rightRoot, rightEnd, 0.18));
   float upper = min(sdCapsule(p, leftRoot, mix(leftRoot, leftEnd, 0.5), 0.23), sdCapsule(p, rightRoot, mix(rightRoot, rightEnd, 0.5), 0.23));
