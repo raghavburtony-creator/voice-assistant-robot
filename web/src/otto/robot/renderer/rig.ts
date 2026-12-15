@@ -73,17 +73,32 @@ export function footStep(u: number, amount: number): { z: number; y: number; pit
 }
 
 export interface ArmAngles { out: number; forward: number; elbowUp: number; elbowForward: number; stretch: number }
-/** Shoulder and elbow angles for one arm. */
+/** A soft ceiling: x well below `cap` is unchanged, and near it eases into `cap` over about `k` instead of stopping dead. */
+export const softCap = (x: number, cap: number, k: number): number => {
+  const y = (cap - x) / k
+  return cap - k * (y > 30 ? y : Math.log1p(Math.exp(y)))
+}
+/** A soft floor: the mirror of softCap. */
+const softFloor = (x: number, floor: number, k: number) => -softCap(-x, -floor, k)
+/** The shoulder's highest raise (rad of the gesture's raise); whatever a gesture asks beyond it bends the elbow. */
+const SHOULDER_TOP = 1.75
+/**
+ * Shoulder and elbow angles for one arm. Every mapping here is smooth: a hand moving through any range eases into its
+ * limits instead of stopping dead at one and jumping off it again (hard limits made the wave and the cheer stall at the
+ * top of each swing and jerk).
+ */
 export function armAngles(arm: ArmInput, sit: number, walkSwing: number, air: number): ArmAngles {
   const r = arm.raise + 0.35 * air
   // Up to about level the arm rises straight; past that the elbow bends and the forearm comes up beside the head, as in
-  // the reference sheet's wave, so a raised hand clears the big head instead of hiding behind it.
-  const up = clamp((r - 1.35) / 0.4, 0, 1)
-  let out = ARM.rest + (r < 0 ? r * 0.9 : Math.min(r, 2.3) * 0.62) + 0.22 * up
-  let forward = clamp(arm.swing, -1.2, 2.6) * 0.62 + 0.12 * arm.ext * (1 - up) + walkSwing
-  const elbowUp = up * 1.0
-  const elbowForward = 0.12 + clamp(arm.swing - 1.0, 0, 1.6) * 0.32
-  const rest = 1 - clamp(r, 0, 1)
+  // the reference sheet's wave, so a raised hand clears the big head instead of hiding behind it. Past the shoulder's
+  // top the rest of the raise bends the elbow further, so a wave wags the forearm, not the whole arm.
+  const shoulder = softCap(r, SHOULDER_TOP, 0.12)
+  const up = smooth(1.2, 2.1, r)
+  let out = ARM.rest + (r < 0 ? r * 0.9 : shoulder * 0.62) + 0.22 * up
+  let forward = softCap(softFloor(arm.swing, -1.2, 0.15), 2.6, 0.15) * 0.62 + 0.12 * arm.ext * (1 - up) + walkSwing
+  const elbowUp = 0.7 * up + 0.6 * Math.max(0, r - shoulder)
+  const elbowForward = 0.12 + softCap(softFloor(arm.swing - 1.0, 0, 0.1), 1.6, 0.15) * 0.32
+  const rest = 1 - smooth(0, 1, r)
   forward += 0.55 * sit * rest
   out -= 0.07 * sit * rest
   // ext stretches the clay arm: a reaching arm is longer than a hanging one

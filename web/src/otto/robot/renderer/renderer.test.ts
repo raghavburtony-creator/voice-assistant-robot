@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { invert, multiply, signedVolume, transformPoint, mat4 } from './mesh'
 import { FIGURE, buildOtto } from './model'
 import { HOP_S, Motion, REST, hopCurve, solvePose, type PoseInput } from './rig'
+import { createGestureController } from '../gestures'
 import { BACKDROP_FRAGMENT, MESH_VERTEX, PROPS_FRAGMENT, meshFragSource } from './shaders'
 import rendererSource from './ClayRobot.tsx?raw'
 
@@ -55,6 +56,42 @@ describe('the rig', () => {
     expect(transformPoint(wave.world.handR, [0, 0, 0])[1]).toBeGreaterThan(transformPoint(wave.world.shoulderR, [0, 0, 0])[1])
     const rest = posed()
     expect(transformPoint(rest.world.handR, [0, 0, 0])[1]).toBeLessThan(transformPoint(rest.world.shoulderR, [0, 0, 0])[1])
+  })
+
+  it('moves a hand through every raise without stopping dead or jumping', () => {
+    // Hard limits once made the wave and the cheer stall at the top of each swing and then jerk: the hand's step for
+    // an even step of raise must never collapse or leap.
+    const hand = (raise: number) => transformPoint(posed({ armR: { raise, swing: 0, ext: 1 } }).world.handR, [0, -0.03, 0])
+    const steps: number[] = []
+    let prev = hand(0)
+    for (let r = 0.02; r <= 2.6; r += 0.02) {
+      const h = hand(r)
+      steps.push(Math.hypot(h[0] - prev[0], h[1] - prev[1], h[2] - prev[2]))
+      prev = h
+    }
+    const top = Math.max(...steps)
+    for (let i = 1; i < steps.length; i++) {
+      expect(Math.abs(steps[i] - steps[i - 1]), 'raise ' + (0.02 * (i + 1)).toFixed(2)).toBeLessThan(0.12 * top)
+    }
+    // up to the top of a wave's swing the hand keeps moving
+    expect(Math.min(...steps.slice(0, Math.round(2.3 / 0.02)))).toBeGreaterThan(0.15 * top)
+  })
+
+  it('waves without the hand freezing at the top of a swing', () => {
+    const c = createGestureController()
+    c.play('welcomeWave', { force: true })
+    let prev: number[] | null = null, still = 0, longest = 0
+    for (let i = 0; i < 60 * 2.3; i++) {
+      const g = c.update(1 / 60)
+      const h = transformPoint(posed({ armR: { ...g.handR } }).world.handR, [0, -0.03, 0])
+      if (prev && i > 40 && i < 100) {
+        const speed = Math.hypot(h[0] - prev[0], h[1] - prev[1], h[2] - prev[2]) * 60
+        still = speed < 0.1 ? still + 1 : 0
+        longest = Math.max(longest, still)
+      }
+      prev = h
+    }
+    expect(longest).toBeLessThanOrEqual(3)
   })
 
   it('sits him down on the floor, feet forward', () => {
