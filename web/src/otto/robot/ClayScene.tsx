@@ -38,6 +38,8 @@ type Props = {
   /** Dozing (idle.ts): slow breathing, head down, not following the cursor. */
   asleep?: boolean
   sitting?: boolean
+  /** Turns him on the spot (rad) to show his side or back, on top of everything else (the lab's view control). */
+  viewTurn?: number
   /** What he wears (robot.ts PropSet); each slot pops out, swaps and pops back in when it changes. */
   worn?: PropSet
   /** A local-only snapshot callback for optional spatial presentation. */
@@ -82,7 +84,7 @@ function parseHex(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
 }
 
-export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, sitting = false, worn, onFrame }: Props) {
+export default function ClayScene({ pose, expression, mouth, onActivate, gestures, locomotion, asleep = false, sitting = false, viewTurn = 0, worn, onFrame }: Props) {
   const calm = useReducedMotion()
   const config = useOttoConfig()
   const { colors, background } = config
@@ -98,8 +100,8 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
   useEffect(() => { controller.setIntensity(config.gestures.enabled ? config.gestures.intensity : 0) }, [controller, config.gestures.enabled, config.gestures.intensity])
 
   // What the per-frame update reads; refreshed every render, never rebuilds the robot.
-  const live = useRef({ pose, expression, mouth, calm, locomotion, asleep, sitting, worn, glow: config.glow, eyes: colors.eyes })
-  useEffect(() => { live.current = { pose, expression, mouth, calm, locomotion, asleep, sitting, worn, glow: config.glow, eyes: colors.eyes } })
+  const live = useRef({ pose, expression, mouth, calm, locomotion, asleep, sitting, viewTurn, worn, glow: config.glow, eyes: colors.eyes })
+  useEffect(() => { live.current = { pose, expression, mouth, calm, locomotion, asleep, sitting, viewTurn, worn, glow: config.glow, eyes: colors.eyes } })
 
   useEffect(() => { controller.setReducedMotion(calm) }, [controller, calm])
   // The pose layer: thinking holds a gesture (hand on the chin) until the pose changes.
@@ -135,7 +137,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
       propEyes: dressed.eyes.id, propHead: dressed.head.id, propNeck: dressed.neck.id, propPop,
       glow: face.glow, eyeColor, mouth: bars, mouthOn: 0, travel: 0, turn: 0, lean: 0, aim: null,
       update(dt) {
-        const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, sitting: seated, worn: wearing, glow, eyes } = live.current
+        const { pose: p, expression: e, mouth: source, calm: still, locomotion: loco, asleep: dozing, sitting: seated, viewTurn: view, worn: wearing, glow, eyes } = live.current
         const defaultEyes = hexToRGB(eyes)
         const g = controller.update(dt)
         const target = FACES[e]
@@ -185,7 +187,7 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         // Walking: the stage moves the frame; the legs match its speed, the body turns its way and leans into it.
         const heading = loco && !loco.hidden ? loco.heading : 0
         ctl.travel = loco && !still ? loco.v : 0
-        ctl.turn = heading * BODY_TURN
+        ctl.turn = heading * BODY_TURN + view
         ctl.lean = loco ? LEAN * Math.sign(loco.v) * loco.speed : 0
         const walking = Math.abs(heading)
         moved += Math.abs(ctl.travel) + walking

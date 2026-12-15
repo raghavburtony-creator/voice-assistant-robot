@@ -156,6 +156,7 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
   const SOUND_SETTINGS = config.sound
   const [pose, setPose] = useState<RobotPose>('idle')
   const [sitting, setSitting] = useState(false)
+  const [viewDeg, setViewDeg] = useState(0)
   const [expression, setExpression] = useState<RobotExpression>('happy')
   const [worn, setWorn] = useState<PropSet>(NO_PROPS)
   const [say, setSay] = useState('')
@@ -491,7 +492,8 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
             if (item === 'talking') { setExpression('excited'); if (!voice) setVoice('fake') }
             else quiet()
           }}>{item}</button>)}
-          <label className="lab-inline"><input type="checkbox" checked={sitting} onChange={e => setSitting(e.target.checked)} /> Sit</label></fieldset>
+          <label className="lab-inline"><input type="checkbox" checked={sitting} onChange={e => setSitting(e.target.checked)} /> Sit</label>
+          <label className="lab-inline">Turn him round <input type="range" min={-180} max={180} step={15} value={viewDeg} aria-label="Turn him round" onChange={e => setViewDeg(Number(e.target.value))} /> {viewDeg}°</label></fieldset>
         <fieldset disabled={full}><legend>Face</legend>{(Object.keys(FACES) as RobotExpression[]).map(item =>
           <button key={item} type="button" className={btn} aria-pressed={!session && expression === item}
             onClick={() => { manual(); setExpression(item) }}>{item}</button>)}</fieldset>
@@ -599,7 +601,7 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
       ? <Otto page="home" onAction={action => addServer(`action: ${JSON.stringify(action)}`)} gestures={channel} stage={stage}
           createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} worn={worn}
           phoneARFrameTiming />
-      : <OttoStage className="otto-dock" stage={stage} pose={shownPose} expression={shownExpression} worn={worn} sitting={sitting} say={shownSay}
+      : <OttoStage className="otto-dock" stage={stage} pose={shownPose} expression={shownExpression} worn={worn} sitting={sitting} viewTurn={viewDeg * Math.PI / 180} say={shownSay}
           mouth={shownMouth} gestures={channel} busy={busy} obstacles={panel ? ['.lab-panel'] : undefined} obstaclesKey={panel}
           idleTimes={shortIdle ? SHORT_IDLE : undefined} onIdleState={s => { idleRef.current = s; setIdleState(s) }} idleControls={idle}
           events={events} onReaction={(e, r) => addReaction(describeReaction(e, r))} awarenessRef={knows} />}

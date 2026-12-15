@@ -256,17 +256,22 @@ vec2 sceneD(vec3 ps, bool fine) {
   d = opU(d, vec2(torso, 1.0));
   // Arms: chunky stubs held a little out from the body. Raise turns each arm outward and up (both sides the same way),
   // reach (y, w) lengthens it and brings it forward, walking swings them, and sitting rests the hands on the legs.
-  vec3 leftRoot = vec3(-0.66, -0.96 + 0.10 * sit, 0.04);
-  vec3 rightRoot = vec3(0.66, -0.96 + 0.10 * sit, 0.04);
-  vec3 hang = vec3(0.18, -0.40, 0.08);
-  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.35 * min(uLimbs.y, 1.2));
-  vec3 rv = hang * (1.0 + 0.35 * min(uLimbs.w, 1.2));
+  // A raised arm also reaches out, so the hand clears the big head (as in the drawings' wave), and the turn is
+  // eased so even a full cheer keeps the hands beside the head rather than behind it.
+  vec3 leftRoot = vec3(-0.70, -0.96 + 0.10 * sit, 0.04);
+  vec3 rightRoot = vec3(0.70, -0.96 + 0.10 * sit, 0.04);
+  vec3 hang = vec3(0.24, -0.38, 0.10);
+  float upL = clamp((uLimbs.x - 0.5) / 1.2, 0.0, 1.0), upR = clamp((uLimbs.z - 0.5) / 1.2, 0.0, 1.0);
+  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.85 * upL);
+  vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.85 * upR);
+  lv.z += 0.25 * upL;
+  rv.z += 0.25 * upR;
   lv.z += 0.14 * min(uLimbs.y, 1.2) + 2.4 * sway;
   rv.z += 0.14 * min(uLimbs.w, 1.2) - 2.4 * sway;
   lv = mix(lv, vec3(0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
   rv = mix(rv, vec3(-0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
-  vec3 leftEnd = leftRoot + rotZ(lv, -uLimbs.x);
-  vec3 rightEnd = rightRoot + rotZ(rv, uLimbs.z);
+  vec3 leftEnd = leftRoot + rotZ(lv, -min(uLimbs.x * 0.8, 1.75));
+  vec3 rightEnd = rightRoot + rotZ(rv, min(uLimbs.z * 0.8, 1.75));
   float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.16), sdCapsule(p, rightRoot, rightEnd, 0.16));
   arms = sminK(arms, min(length(p - leftEnd) - 0.18, length(p - rightEnd) - 0.18), 0.06);
   d = opU(d, vec2(sminK(arms, torso, 0.04), 1.0));
