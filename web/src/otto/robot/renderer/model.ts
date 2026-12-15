@@ -3,12 +3,11 @@
 // it, a dark screen, ear discs and a V antenna; a pear of a body; short tapered arms with mitten hands (a clear thumb);
 // stubby legs and rounded boots.
 //
-// He is built like a small robot, not one piece of clay: every part is a rigid shell on its own joint, and the joints
-// show. Dark graphite ball joints sit in the gaps at the neck, waist, shoulders, elbows, wrists, hips and ankles; the
-// shells have rolled (bevelled) ends that catch the light; the body is a chest and a pelvis turning on a waist ring.
-// Thin trim rings in the eyes' colour sit where the arm shells and the boots meet their joints.
-// Where the rig lengthens a limb (a reaching arm, a stepping leg), a dark rod slides out of the shells like a piston,
-// so no shell is ever stretched.
+// He is built like a small robot, not one piece of clay: every part is its own piece on its own joint, and the joints
+// show. Dark graphite ball joints sit at the shoulders, elbows and hips, a dark collar at the neck, and the body is a
+// chest and a pelvis turning on a thin waist ring; a seam runs round the head.
+// The arms are vinyl-toy soft: short rounded pills between fat ball joints, one deep-gold ring round each arm joint
+// like a socket, and the wrists and ankles hidden in soft cuffs.
 //
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
@@ -103,14 +102,15 @@ export const JOINT = {
   /** The head's seam: a dark line round the shell where its back meets its sides (depth from the head's centre). */
   headSeam: { z: 0.005, r: 0.0055 },
   waist: { lo: 0.203, hi: 0.215, scale: 0.965 },
-  shoulder: 0.036, elbow: 0.031, wrist: 0.025, hip: 0.037, ankle: 0.029,
-  upperRod: 0.022, lowerRod: 0.019, legRod: 0.03,
-  /** Where the shells end along the arm (shoulder frame, then elbow frame), and their rolled ends. */
-  upper: [-0.02, -0.093] as [number, number], fore: [-0.017, -0.068] as [number, number], bevel: 0.014,
-  /** How much fuller the arm shells are than the bare arm, so they read as covers over the mechanism. */
-  shellScale: 1.14,
-  /** The thin trim rings in the eyes' colour where each shell meets its joint: half height, and how far they stand out. */
-  ring: { h: 0.0045, out: 0.003 },
+  /** Fat ball joints, about 85% of the limb's width, like a vinyl toy's: only the shoulders, elbows and hips show. */
+  shoulder: 0.046, elbow: 0.043, hip: 0.046,
+  /** The leg's core between hip and boot: thick, and mostly hidden by the hip ball and the boot's cuff. */
+  legCore: 0.04,
+  /** The arm's soft segments, as rounded pills (centre down the limb, and radii across, along, across). */
+  upperPill: { at: -0.062, r: [0.057, 0.05, 0.057] as Vec3 },
+  forePill: { at: -0.046, r: [0.053, 0.043, 0.053] as Vec3 },
+  /** One ring per joint, round the ball like a socket: half height, and how far it stands off the ball. */
+  ring: { h: 0.0075, out: 0.004 },
 } as const
 
 export type MaterialName = 'body' | 'shell' | 'frame' | 'accent' | 'screen' | 'joint' | 'trim'
@@ -330,7 +330,7 @@ function shellTube(y0: number, y1: number, r0: number, r1: number, bevel: number
 }
 const ball = (r: number, centre: Vec3 = [0, 0, 0]) => at(outward(superquadric([r, r, r], [2, 2, 2], 20, 12)), centre)
 /** A thin trim ring round a limb at y (in its frame), radius r. */
-const ring = (y: number, r: number) => shellTube(y + JOINT.ring.h, y - JOINT.ring.h, r + JOINT.ring.out, r + JOINT.ring.out, JOINT.ring.h * 0.9, 26)
+const ring = (y: number, r: number) => shellTube(y + JOINT.ring.h, y - JOINT.ring.h, r + JOINT.ring.out, r + JOINT.ring.out, JOINT.ring.h * 0.98, 32)
 /** A rod along -y from the joint, length len: it is the part the rig stretches. */
 const rod = (r: number, len: number) => outward(capsule([0, 0, 0], [0, -len, 0], r, r, 14, 3))
 
@@ -352,22 +352,26 @@ function antennaMesh(): Mesh {
   return merge(outward(base), outward(stem), ...arms.map(outward))
 }
 
-/** One arm, in its shoulder's frame (hanging along -y): a shell over the upper arm, and separately the forearm and the mitten. */
-const SH = JOINT.shellScale
-function upperArm(): Mesh { const [a, b] = JOINT.upper; return shellTube(a, b, ARM.r0 * SH, ARM.r1 * SH, JOINT.bevel) }
-function foreArm(): Mesh { const [a, b] = JOINT.fore; return shellTube(a, b, ARM.r1 * 0.96 * SH, ARM.r2 * SH, JOINT.bevel) }
+/**
+ * One arm, in its shoulder's frame (hanging along -y): two short, soft pills (no flat faces anywhere) between fat ball
+ * joints, and the mitten with a soft cuff that hides the wrist. The pills ride the rig's stretching frames, so a reaching
+ * arm lengthens its pills a little instead of opening a gap.
+ */
+const pill = (p: { at: number; r: Vec3 }) => at(outward(superquadric(p.r, [2.3, 2.0, 2.3], 28, 16)), [0, p.at, 0])
 function mitten(side: -1 | 1): Mesh {
   // the palm, and a thumb on the inside toward the front, angled up and out so it reads from the front and the side
   const palm = outward(superquadric(HAND.r, [2.3, 2.2, 2.3], 24, 14))
   const thumb = outward(superquadric([0.021, 0.033, 0.022], [2, 2, 2], 14, 10))
   const inner = -side
   const t = chain(translation(inner * 0.034, -0.012, 0.026), rotZ(-inner * 0.55), rotX(-0.4))
-  return merge(at(palm, [0, HAND.at, 0]), transformMesh(thumb, t))
+  // a soft cuff at the top of the mitten, which the forearm sinks into: the wrist never shows
+  const cuff = outward(superquadric([0.05, 0.02, 0.05], [2.2, 2.0, 2.2], 24, 10))
+  return merge(at(palm, [0, HAND.at, 0]), transformMesh(thumb, t), at(cuff, [0, -0.006, 0]))
 }
 function footMesh(): Mesh {
   const { shaft, sole } = FOOT
-  // the boot's cuff is a short shell with a rolled top; the ankle joint shows above it
-  const cuff = shellTube(0.014, -0.02, shaft.r[0], shaft.r[0] * 1.02, 0.012, 28)
+  // the boot's cuff is a soft, fully rounded collar that hides the ankle
+  const cuff = shellTube(0.036, -0.02, shaft.r[0], shaft.r[0] * 1.02, 0.022, 28)
   return merge(at(cuff, shaft.at), at(outward(superquadric(sole.r, sole.e, 28, 16)), sole.at))
 }
 
@@ -395,24 +399,19 @@ export function buildOtto(): Part[] {
   local('antenna', 'antenna', 'accent', antennaMesh())
   for (const [s, side] of [['L', -1], ['R', 1]] as const) {
     const n = (k: string) => (k + s) as NodeName
-    // joints and rods (the rods stretch with the rig; the balls and shells never do)
+    // the ball joints sit on the rig's unstretched frames, so they stay round
     local('shoulder_joint_' + s, n('upperArm'), 'joint', ball(JOINT.shoulder))
-    local('upper_rod_' + s, n('shoulder'), 'joint', rod(JOINT.upperRod, ARM.upper))
     local('elbow_joint_' + s, n('foreArm'), 'joint', ball(JOINT.elbow))
-    local('lower_rod_' + s, n('elbow'), 'joint', rod(JOINT.lowerRod, ARM.lower))
-    local('wrist_joint_' + s, n('hand'), 'joint', ball(JOINT.wrist))
     add('hip_joint_' + s, 'torso', 'joint', ball(JOINT.hip, PIVOT[n('leg')]))
-    local('leg_' + s, n('leg'), 'joint', rod(JOINT.legRod, LEG_LENGTH))
-    local('foot_ankle_' + s, n('foot'), 'joint', ball(JOINT.ankle, [0, 0.024, 0]))
-    // the shells
-    local('upper_arm_' + s, n('upperArm'), 'body', upperArm())
-    local('fore_arm_' + s, n('foreArm'), 'body', foreArm())
+    // the soft segments ride the stretching frames; the leg's core is thick and mostly tucked away
+    local('upper_arm_' + s, n('shoulder'), 'body', pill(JOINT.upperPill))
+    local('fore_arm_' + s, n('elbow'), 'body', pill(JOINT.forePill))
+    local('leg_' + s, n('leg'), 'joint', rod(JOINT.legCore, LEG_LENGTH))
     local('hand_' + s, n('hand'), 'accent', mitten(side))
     local('foot_' + s, n('foot'), 'accent', footMesh())
-    // trim rings where the shells meet their joints, in the eyes' colour: they mark each joint at a glance
-    local('ring_shoulder_' + s, n('upperArm'), 'trim', ring(JOINT.upper[0] - 0.007, ARM.r0 * SH))
-    local('ring_elbow_' + s, n('foreArm'), 'trim', ring(JOINT.fore[0] - 0.007, ARM.r1 * 0.96 * SH))
-    local('ring_ankle_' + s, n('foot'), 'trim', ring(FOOT.shaft.at[1] + 0.006, FOOT.shaft.r[0] * 1.01))
+    // one ring per arm joint, round the ball like a socket, in a deeper shade of the eyes' colour
+    local('ring_shoulder_' + s, n('upperArm'), 'trim', ring(0, JOINT.shoulder))
+    local('ring_elbow_' + s, n('foreArm'), 'trim', ring(0, JOINT.elbow))
   }
   return parts
 }

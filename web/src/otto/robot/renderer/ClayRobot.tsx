@@ -508,8 +508,8 @@ export default function ClayRobot({
       const albedo: Record<MaterialName, Float32Array> = {
         body: mix3(clay, TONES.body), shell: mix3(clay, TONES.shell), frame: mix3(clay, TONES.frame),
         accent: mix3(clay, TONES.accent), joint: mix3(clay, TONES.joint), screen: visor,
-        // the trim rings take the eyes' colour, a little deeper, so they follow every theme
-        trim: new Float32Array([eye[0] * 0.85, eye[1] * 0.85, eye[2] * 0.85]),
+        // the joint rings take a deep shade of the eyes' colour, part way back to the clay, so they follow every theme quietly
+        trim: new Float32Array([0, 1, 2].map(i => clay[i] * 0.35 + eye[i] * 0.5)),
       }
       for (const p of parts) {
         const node = p.part.node
