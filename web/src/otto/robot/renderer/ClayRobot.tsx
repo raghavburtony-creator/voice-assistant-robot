@@ -519,10 +519,11 @@ export default function ClayRobot({
         gl.uniformMatrix3fv(u('uNormalMat'), false, normalMatrix(world, nm))
         gl.uniform3fv(u('uAlbedo'), albedo[p.part.material])
         gl.uniform1i(u('uKind'), p.part.material === 'screen' ? 1 : p.part.material === 'joint' ? 2 : 0)
-        // a part never shades itself: the head (and antenna) skip the head's sphere, the body its own two
+        // a part never shades itself: the head (and antenna) skip the head's sphere, the body its own two. The boots skip
+        // the body's spheres too: so close under them, a sphere's shadow cuts a hard diagonal line across each boot
         const onHead = node === 'head' || node === 'antenna'
-        const onTorso = node === 'torso'
-        gl.uniform3f(u('uOccOn'), onHead ? 0 : 1, onTorso ? 0 : 1, onTorso ? 0 : 1)
+        const offBody = node === 'torso' || node === 'footL' || node === 'footR'
+        gl.uniform3f(u('uOccOn'), onHead ? 0 : 1, offBody ? 0 : 1, offBody ? 0 : 1)
         const det = world[0] * (world[5] * world[10] - world[6] * world[9]) - world[4] * (world[1] * world[10] - world[2] * world[9]) +
           world[8] * (world[1] * world[6] - world[2] * world[5])
         gl.frontFace(det >= 0 ? gl.CCW : gl.CW)

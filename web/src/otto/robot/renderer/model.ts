@@ -81,14 +81,28 @@ const TORSO_PROFILE: [number, number][] = [
 ]
 const TORSO_DEPTH = 0.78
 const TORSO_EXP = 2.45
-/** Arms taper from the elbow to the wrist; the mitten is a flat paddle with a thumb on the inside, toward the front. */
+/** Arms taper from the elbow to the wrist; the mitten is a rounded palm with a thumb set apart on the front. */
 export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, rest: 0.4 } as const
-export const HAND = { r: [0.05, 0.065, 0.06] as Vec3, at: -0.06 } as const
+/**
+ * The mitten, in the hand's frame (the wrist at the origin, hanging along -y): a rounded palm (half extents across the
+ * palm's face, along it and front to back) whose top narrows into a wrist that sinks into the forearm, fingers that curl
+ * a little toward the body, and a thumb on the front, standing off the palm with a soft gap.
+ */
+export const HAND = {
+  palm: { r: [0.044, 0.066, 0.049] as Vec3, at: -0.048 },
+  wrist: { from: -0.03, to: 0.02, narrow: 0.38 },
+  curl: 0.014,
+  thumb: { r: [0.019, 0.03, 0.02] as Vec3, at: [0.03, -0.042, 0.036] as Vec3, tilt: 0.55, splay: 0.7 },
+} as const
 export const LEG = { r: 0.04 } as const
-/** A boot: a short round shaft up into the body on a sole that runs forward (foot frame: the ankle at the origin). */
+/**
+ * A boot (foot frame: the ankle at the origin, the ground at y -0.075): one soft rounded shoe whose toe runs forward of
+ * the ankle, whose back rises into a rounded collar that hides the ankle, on a slightly wider dark sole.
+ */
 export const FOOT = {
-  shaft: { r: [0.066, 0.055, 0.066] as Vec3, e: [2.6, 3.2, 2.6] as Vec3, at: [0, 0.0, 0.0] as Vec3 },
-  sole: { r: [0.074, 0.037, 0.11] as Vec3, e: [2.8, 2.6, 2.7] as Vec3, at: [0, -0.037, 0.03] as Vec3 },
+  shoe: { r: [0.066, 0.036, 0.098] as Vec3, e: [2.5, 2.6, 2.5] as Vec3, at: [0, -0.033, 0.024] as Vec3 },
+  collar: { h: 0.034, w: 0.04, z: -0.004 },
+  sole: { r: [0.0685, 0.008, 0.1005] as Vec3, e: [2.5, 2.4, 2.5] as Vec3, at: [0, -0.067, 0.024] as Vec3 },
 } as const
 
 /**
@@ -107,10 +121,10 @@ export const JOINT = {
   /** The leg's core between hip and boot: thick, and mostly hidden by the hip ball and the boot's cuff. */
   legCore: 0.04,
   /** The arm's soft segments, as rounded pills (centre down the limb, and radii across, along, across). */
-  upperPill: { at: -0.062, r: [0.057, 0.05, 0.057] as Vec3 },
-  forePill: { at: -0.046, r: [0.053, 0.043, 0.053] as Vec3 },
+  upperPill: { at: -0.06, r: [0.056, 0.054, 0.056] as Vec3, taper: 0.08 },
+  forePill: { at: -0.046, r: [0.052, 0.047, 0.052] as Vec3, taper: 0.12 },
   /** One ring per joint, round the ball like a socket: half height, and how far it stands off the ball. */
-  ring: { h: 0.0075, out: 0.004 },
+  ring: { h: 0.009, out: 0.005 },
 } as const
 
 export type MaterialName = 'body' | 'shell' | 'frame' | 'accent' | 'screen' | 'joint' | 'trim'
@@ -357,23 +371,43 @@ function antennaMesh(): Mesh {
  * joints, and the mitten with a soft cuff that hides the wrist. The pills ride the rig's stretching frames, so a reaching
  * arm lengthens its pills a little instead of opening a gap.
  */
-const pill = (p: { at: number; r: Vec3 }) => at(outward(superquadric(p.r, [2.3, 2.0, 2.3], 28, 16)), [0, p.at, 0])
+/** A mesh with every point moved by `f`, and smooth normals worked out again from its faces. */
+function warp(mesh: Mesh, f: (p: Vec3) => Vec3): Mesh {
+  const pos: number[] = []
+  for (let v = 0; v < mesh.positions.length; v += 3) pos.push(...f([mesh.positions[v], mesh.positions[v + 1], mesh.positions[v + 2]]))
+  return finish(pos, Array.from(mesh.indices))
+}
+/** A soft arm segment: a rounded pill with straight-ish sides that narrows toward the hand, so the arm reads as one limb. */
+const pill = (p: { at: number; r: Vec3; taper: number }) =>
+  outward(warp(superquadric(p.r, [2.3, 3.0, 2.3], 28, 18), ([x, y, z]) => {
+    const k = 1 + p.taper * (y / p.r[1])
+    return [x * k, y + p.at, z * k]
+  }))
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 function mitten(side: -1 | 1): Mesh {
-  // the palm, and a thumb on the inside toward the front, angled up and out so it reads from the front and the side
-  const palm = outward(superquadric(HAND.r, [2.3, 2.2, 2.3], 24, 14))
-  const thumb = outward(superquadric([0.021, 0.033, 0.022], [2, 2, 2], 14, 10))
+  const { palm, wrist, curl, thumb } = HAND
   const inner = -side
-  const t = chain(translation(inner * 0.034, -0.012, 0.026), rotZ(-inner * 0.55), rotX(-0.4))
-  // a soft cuff at the top of the mitten, which the forearm sinks into: the wrist never shows
-  const cuff = outward(superquadric([0.05, 0.02, 0.05], [2.2, 2.0, 2.2], 24, 10))
-  return merge(at(palm, [0, HAND.at, 0]), transformMesh(thumb, t), at(cuff, [0, -0.006, 0]))
+  // one soft shape: the palm's top narrows into a wrist that sinks into the forearm, and the fingers curl toward the body
+  const body = warp(superquadric(palm.r, [2.2, 2.1, 2.2], 28, 18), ([x, y, z]) => {
+    const wy = y + palm.at
+    const k = 1 - wrist.narrow * smooth(wrist.from, wrist.to, wy)
+    const tip = Math.max(0, -(wy - palm.at)) / palm.r[1]
+    return [x * k + inner * curl * tip * tip, wy, z * k]
+  })
+  // the thumb stands on the front, tipped forward and out, with a soft gap between it and the palm below
+  const t = chain(translation(inner * thumb.at[0], thumb.at[1], thumb.at[2]), rotZ(inner * thumb.splay), rotX(thumb.tilt))
+  return merge(outward(body), transformMesh(outward(superquadric(thumb.r, [2, 2, 2], 16, 12)), t))
 }
 function footMesh(): Mesh {
-  const { shaft, sole } = FOOT
-  // the boot's cuff is a soft, fully rounded collar that hides the ankle
-  const cuff = shellTube(0.036, -0.02, shaft.r[0], shaft.r[0] * 1.02, 0.022, 28)
-  return merge(at(cuff, shaft.at), at(outward(superquadric(sole.r, sole.e, 28, 16)), sole.at))
+  const { shoe, collar } = FOOT
+  // one soft shoe: the back of its top rises into a rounded collar round the ankle, so the leg sinks into it with no seam
+  return warp(superquadric(shoe.r, shoe.e, 32, 20), ([x, y, z]) => {
+    const up = smooth(-0.2, 0.9, y / shoe.r[1])
+    const bump = collar.h * Math.exp(-(x * x + (z + shoe.at[2] - collar.z) ** 2) / (2 * collar.w * collar.w))
+    return [x + shoe.at[0], y + shoe.at[1] + bump * up, z + shoe.at[2]]
+  })
 }
+const soleMesh = () => at(outward(superquadric(FOOT.sole.r, FOOT.sole.e, 32, 10)), FOOT.sole.at)
 
 /** Every part of Otto, each in its joint's frame. */
 export function buildOtto(): Part[] {
@@ -408,7 +442,8 @@ export function buildOtto(): Part[] {
     local('fore_arm_' + s, n('elbow'), 'body', pill(JOINT.forePill))
     local('leg_' + s, n('leg'), 'joint', rod(JOINT.legCore, LEG_LENGTH))
     local('hand_' + s, n('hand'), 'accent', mitten(side))
-    local('foot_' + s, n('foot'), 'accent', footMesh())
+    local('foot_' + s, n('foot'), 'accent', outward(footMesh()))
+    local('sole_' + s, n('foot'), 'body', soleMesh())
     // one ring per arm joint, round the ball like a socket, in a deeper shade of the eyes' colour
     local('ring_shoulder_' + s, n('upperArm'), 'trim', ring(0, JOINT.shoulder))
     local('ring_elbow_' + s, n('foreArm'), 'trim', ring(0, JOINT.elbow))
