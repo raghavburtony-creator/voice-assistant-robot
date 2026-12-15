@@ -68,6 +68,10 @@ export interface ClayControl {
   blush: number
   sweat: number
   tear: number
+  /** 0..1, tints the screen a warm brown (sad). */
+  warm?: number
+  /** 0..1, sits him down: the body drops and the legs lie forward on the floor. */
+  sit?: number
   mouthShape: number
   mouthFade?: number
   fxTime?: number
@@ -114,7 +118,7 @@ type LiveProps = ClayRobotProps
 
 const DEFAULTS = {
   background: { top: '#909EA9', bottom: '#CCD0D3', shadow: '#2E4D6A', shadowDepth: 24 },
-  colors: { clay: '#B5A1FF', eyes: '#FFFFFF', visor: '#22225E' },
+  colors: { clay: '#2E3034', eyes: '#F8EC6A', visor: '#0A0A0C' },
   response: { track: 'page' as const, hop: 4, headTurn: 7, eyeTravel: 6, followSpeed: 6 },
 }
 
@@ -179,7 +183,7 @@ function buildPack(gl: WebGL2RenderingContext, variant: 0 | 1 | 2): Pack | null 
   const names = [
     'uRes','uTime','uClay','uVisor','uEyeCol','uBgTop','uBgBot','uShadowCol','uTransparent','uGlow',
     'uShadowDepth','uSquash','uHead','uBody','uLimbs','uEye','uGaze','uFace','uEffects','uGlyphL','uGlyphR',
-    'uMouthShape','uMouth','uMouthOn','uWalk','uHop','uProp','uPop',
+    'uMouthShape','uMouth','uMouthOn','uWarm','uSit','uWalk','uHop','uProp','uPop',
   ]
   const uniforms: Record<string, WebGLUniformLocation | null> = {}
   for (const name of names) uniforms[name] = gl.getUniformLocation(program, name)
@@ -418,10 +422,12 @@ export default function ClayRobot({
         ctl?.roll ?? 0,
       ])
       set3(gl, pack, 'uBody', [ctl?.turn ?? 0, ctl?.lean ?? 0, ctl?.lift ?? 0])
+      // A gesture's raise is the whole lift: base only says how much of the resting hang is left, so scaling the
+      // raise by it (as before) zeroed every wave and cheer while it played.
       set4(gl, pack, 'uLimbs', [
-        (ctl?.armL.raise ?? 0) * (ctl?.baseL ?? 1),
+        ctl?.armL.raise ?? 0,
         (ctl?.armL.ext ?? 0) + (ctl?.armL.swing ?? 0),
-        (ctl?.armR.raise ?? 0) * (ctl?.baseR ?? 1),
+        ctl?.armR.raise ?? 0,
         (ctl?.armR.ext ?? 0) + (ctl?.armR.swing ?? 0),
       ])
       set4(gl, pack, 'uEye', [
@@ -438,6 +444,8 @@ export default function ClayRobot({
       if (uni.uMouthShape) gl.uniform1i(uni.uMouthShape, ctl?.mouthShape ?? 0)
       if (uni.uMouth) gl.uniform1fv(uni.uMouth, ctl?.mouth ?? new Float32Array(5))
       set1(gl, pack, 'uMouthOn', ctl?.mouthOn ?? 0)
+      set1(gl, pack, 'uWarm', ctl?.warm ?? 0)
+      set1(gl, pack, 'uSit', ctl?.sit ?? 0)
       set1(gl, pack, 'uWalk', travel)
       set1(gl, pack, 'uHop', hop)
       if (requested > 1) {

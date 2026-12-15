@@ -40,10 +40,10 @@ const run = (ctl: ClayControl, seconds: number, dt = 1 / 60) => {
 describe('ClayScene eye glyphs', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('the robot’s own faces keep the pill, no resting mouth and no effects', async () => {
+  it('the robot’s own faces keep the round eye and no effects; sad rests on a flat mouth, as in the drawings', async () => {
     const ctl = await mount('sad')
     run(ctl, 1)
-    expect([ctl.glyphL, ctl.glyphR, ctl.glyphFade, ctl.mouthShape]).toEqual([0, 0, 1, 0])
+    expect([ctl.glyphL, ctl.glyphR, ctl.glyphFade, ctl.mouthShape]).toEqual([0, 0, 1, 2])
     expect([ctl.blush, ctl.sweat, ctl.tear]).toEqual([0, 0, 0])
   })
 
@@ -143,5 +143,32 @@ describe('ClayScene props', () => {
     ctl.update(1 / 60)
     expect([ctl.propEyes, ctl.propHead, ctl.propNeck]).toEqual([0, propId('head', 'halo'), 0])
     expect(ctl.propPop).toEqual({ eyes: 0, head: 1, neck: 0 })
+  })
+
+  async function mountSitting(sitting: boolean, reduced = false): Promise<ClayControl> {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }) })
+    const { renderToString } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const { default: ClayScene } = await import('./ClayScene')
+    captured = null
+    renderToString(createElement(ClayScene, { pose: 'idle', expression: 'happy', sitting } as never))
+    if (!captured) throw new Error('ClayScene did not hand the robot a control')
+    return captured
+  }
+
+  it('stands by default and eases down when sitting, keeping the robot drawing on the way', async () => {
+    expect((await mountSitting(false)).sit ?? 0).toBe(0)
+    const ctl = await mountSitting(true)
+    expect(ctl.update(1 / 60)).toBe(true)
+    expect(ctl.sit).toBeGreaterThan(0)
+    expect(ctl.sit).toBeLessThan(0.2)
+    run(ctl, 4)
+    expect(ctl.sit).toBe(1)
+  })
+
+  it('sits at once under reduced motion (D-07)', async () => {
+    const ctl = await mountSitting(true, true)
+    ctl.update(1 / 60)
+    expect(ctl.sit).toBe(1)
   })
 })
