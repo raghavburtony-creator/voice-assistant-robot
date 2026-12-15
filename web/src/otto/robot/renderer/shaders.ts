@@ -241,17 +241,23 @@ vec2 sceneD(vec3 ps, bool fine) {
   vec2 d = head(p, fine);
   // Sitting (uSit 0..1): the whole robot drops, the torso settles a little and the legs swing forward onto the floor.
   float sit = uSit;
-  float sway = sin(uTime * 7.0) * clamp(abs(uWalk) * 0.025, 0.0, 0.08) * (1.0 - sit);
-  vec3 b = p - vec3(0.0, -1.24 + 0.10 * sit, 0.0);
+  // Walking: a real stride, as in the walk drawing. Each leg swings forward and lifts in turn, the arms swing
+  // against the legs, and the body rocks and bobs a little with each step.
+  float walk = clamp(abs(uWalk) / 120.0, 0.0, 1.0) * (1.0 - sit);
+  float stepPh = uTime * 8.0;
+  float stride = sin(stepPh) * walk;
+  float sway = 0.06 * stride;
+  vec3 b = p - vec3(0.0, -1.24 + 0.10 * sit + 0.04 * abs(cos(stepPh)) * walk, 0.0);
   b = rotZ(b, sway * 0.5);
   b.x *= 1.0 + 0.06 * b.y;
-  float torso = sdRoundBox(b, vec3(0.42, 0.22 - 0.08 * sit, 0.30), 0.30);
-  float liftL = max(sway, 0.0) * 0.8, liftR = max(-sway, 0.0) * 0.8;
+  // As deep as it is wide, so it sits under the big head from the side too, as in the drawings.
+  float torso = sdRoundBox(b, vec3(0.42, 0.22 - 0.08 * sit, 0.42), 0.30);
+  float liftL = 0.16 * max(stride, 0.0), liftR = 0.16 * max(-stride, 0.0);
   // Standing: short thick legs under the torso. Sitting: the same legs lying forward, feet toward the viewer.
-  vec3 legAt = mix(vec3(0.28, -0.56, 0.02), vec3(0.32, -0.30, 0.44), sit);
-  vec3 legSize = mix(vec3(0.12, 0.10, 0.14), vec3(0.13, 0.10, 0.24), sit);
-  float legs = min(sdRoundBox(b - vec3(-legAt.x, legAt.y + liftL, legAt.z), legSize, 0.12),
-                   sdRoundBox(b - vec3( legAt.x, legAt.y + liftR, legAt.z), legSize, 0.12));
+  vec3 legAt = mix(vec3(0.28, -0.56, 0.02), vec3(0.32, -0.30, 0.54), sit);
+  vec3 legSize = mix(vec3(0.12, 0.10, 0.18), vec3(0.13, 0.10, 0.26), sit);
+  float legs = min(sdRoundBox(b - vec3(-legAt.x, legAt.y + liftL, legAt.z + 0.26 * stride), legSize, 0.12),
+                   sdRoundBox(b - vec3( legAt.x, legAt.y + liftR, legAt.z - 0.26 * stride), legSize, 0.12));
   torso = sminK(torso, legs, 0.08);
   d = opU(d, vec2(torso, 1.0));
   // Arms: chunky stubs held a little out from the body. Raise turns each arm outward and up (both sides the same way),
@@ -266,8 +272,8 @@ vec2 sceneD(vec3 ps, bool fine) {
   vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.85 * upR);
   lv.z += 0.25 * upL;
   rv.z += 0.25 * upR;
-  lv.z += 0.14 * min(uLimbs.y, 1.2) + 2.4 * sway;
-  rv.z += 0.14 * min(uLimbs.w, 1.2) - 2.4 * sway;
+  lv.z += 0.14 * min(uLimbs.y, 1.2) - 0.40 * stride * (1.0 - upL);
+  rv.z += 0.14 * min(uLimbs.w, 1.2) + 0.40 * stride * (1.0 - upR);
   lv = mix(lv, vec3(0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
   rv = mix(rv, vec3(-0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
   vec3 leftEnd = leftRoot + rotZ(lv, -min(uLimbs.x * 0.8, 1.75));
