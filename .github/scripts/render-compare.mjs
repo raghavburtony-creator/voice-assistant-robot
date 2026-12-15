@@ -13,7 +13,9 @@ const shot = async name => {
   await page.waitForTimeout(150)
   // A page clip, not robot.screenshot(): that waits for the element to stand still, so walking frames came out
   // only after he had arrived.
-  const png = await page.screenshot()
+  const bb = await robot.boundingBox(), pad = 160
+  const x = Math.max(0, bb.x - pad), y = Math.max(0, bb.y - pad)
+  const png = await page.screenshot({ clip: { x, y, width: Math.min(900 - x, bb.width + 2 * pad), height: Math.min(700 - y, bb.height + 2 * pad) }, timeout: 120000 })
   await style.evaluate(el => el.remove())
   console.log(`=====BEGIN ${name}=====`)
   console.log(png.toString('base64'))
@@ -49,4 +51,4 @@ await page.waitForTimeout(3000); await shot('m5_sit')
 await face('lowBattery'); await page.waitForTimeout(2500); await shot('m6_sit_battery')
 await face('happy'); await gesture('welcomeWave'); await page.waitForTimeout(900); await shot('m7_sit_wave')
 await browser.close()
-// rerun 14
+// rerun 15
