@@ -126,11 +126,11 @@ void main() {
 `
 
 // The face, drawn on the screen in the old visor's units (q, see FACE_MAP in model.ts): two tall oval eyes, a low wide
-// smile, glyphs and effects. EYE_AT / MOUTH_Y place them; the screen fills about (0, -0.04) +- (1.19, 0.77).
+// smile, glyphs and effects. EYE_AT / MOUTH_Y place them, as on Raghav's sheet: the eyes just under the screen's middle; the screen fills about (0, -0.04) +- (1.19, 0.77).
 const FACE_GLSL = String.raw`
-const vec2 EYE_AT = vec2(0.56, 0.12);
-const vec2 EYE_R = vec2(0.13, 0.21);
-const float MOUTH_Y = -0.30;
+const vec2 EYE_AT = vec2(0.56, -0.10);
+const vec2 EYE_R = vec2(0.16, 0.25);
+const float MOUTH_Y = -0.46;
 const vec2 VISOR_AT = vec2(0.0, -0.04);
 const vec2 VISOR_R = vec2(1.19, 0.766);
 uniform vec3 uEyeCol;
@@ -179,7 +179,7 @@ float mouthGlyph(vec2 p, int id) {
 }
 float aaw(vec2 q) { return max(0.022, 1.4*fwidth(q.x)); }
 vec3 glowMix(vec3 col, float d, float shown, float aa) {
-  col += uEyeCol*(exp(-max(d, 0.0)*14.0)*0.30 + exp(-max(d, 0.0)*5.0)*0.09)*uGlow*shown;
+  col += uEyeCol*(exp(-max(d, 0.0)*12.0)*0.42 + exp(-max(d, 0.0)*4.5)*0.14)*uGlow*shown;
   return mix(col, uEyeCol*(1.0 + uGlow*0.28), (1.0 - smoothstep(-0.25*aa, aa, d))*shown);
 }
 vec3 mouthPaint(vec3 col, vec2 q, float shown, float aa) {
@@ -247,7 +247,7 @@ vec3 facePaint(vec3 base, vec2 q) {
     vec2 gp = gid == 15 ? vec2(-sx*es.x, es.y) : es;
     if (gid != 0) d = glyphSD(gid == 10 ? q - vec2(0.0, EYE_AT.y - 0.04) : gp, gid, uEffects.y);
     shown = uFace.x;
-    float blush = 1.0 - smoothstep(0.02, 0.07, abs(length(q - vec2(sx*0.70, -0.24)) - 0.09));
+    float blush = 1.0 - smoothstep(0.02, 0.07, abs(length(q - vec2(sx*0.70, EYE_AT.y - 0.30)) - 0.09));
     col = mix(col, vec3(0.92, 0.38, 0.55), blush*uFace.z*0.55);
 #endif
     col = glowMix(col, d, shown, aa);
@@ -260,7 +260,7 @@ vec3 facePaint(vec3 base, vec2 q) {
     col = mix(col, uEyeCol, (1.0 - smoothstep(0.0, aa, bar))*uMouthOn);
   }
   col = mouthPaint(col, q, (1.0 - uMouthOn)*uFace.y, aa);
-  float drop = 1.0 - smoothstep(0.02, 0.08, length(q - vec2(0.80, 0.46 + 0.08*sin(uEffects.y*2.0))) - 0.07);
+  float drop = 1.0 - smoothstep(0.02, 0.08, length(q - vec2(0.80, EYE_AT.y + 0.34 + 0.08*sin(uEffects.y*2.0))) - 0.07);
   col = mix(col, vec3(0.46, 0.82, 1.0), drop*uFace.w*0.8);
   float tearLine = abs(abs(q.x) - EYE_AT.x) - 0.025;
   float tear = (1.0 - smoothstep(0.0, 0.03, tearLine))*(1.0 - smoothstep(EYE_AT.y - 0.34, EYE_AT.y - 0.17, q.y))*uEffects.x;
@@ -339,7 +339,7 @@ uniform vec3 uPop;
 uniform vec3 uTips[2];  // the antenna tips, in q
 uniform int uHelmet;
 ${GLSL_COMMON}
-const vec2 EYE_AT = vec2(0.56, 0.12);
+const vec2 EYE_AT = vec2(0.56, -0.10);
 float sdBox(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r; }
 float sdEll(vec3 p, vec3 r) { float k0 = length(p/r); float k1 = length(p/(r*r)); return k0*(k0 - 1.0)/max(k1, 1e-4); }
 float sdCap(vec3 p, vec3 a, vec3 b, float r) { vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba)/dot(ba, ba), 0.0, 1.0); return length(pa - ba*h) - r; }
@@ -364,11 +364,12 @@ vec2 eyesProp(vec3 q, int id) {
   vec2 d = vec2(1e3, 0.0);
   vec3 a = q - vec3(-EYE_AT.x, EYE_AT.y, 1.0), b = q - vec3(EYE_AT.x, EYE_AT.y, 1.0);
   // temples: from the outer edge of the frames back to the ears, just above them
-  float temples = min(sdCap(q, vec3(-0.80, 0.14, 0.98), vec3(-1.19, 0.10, -0.15), 0.028), sdCap(q, vec3(0.80, 0.14, 0.98), vec3(1.19, 0.10, -0.15), 0.028));
+  float ty = EYE_AT.y + 0.02;
+  float temples = min(sdCap(q, vec3(-0.80, ty, 0.98), vec3(-1.19, ty - 0.04, -0.15), 0.028), sdCap(q, vec3(0.80, ty, 0.98), vec3(1.19, ty - 0.04, -0.15), 0.028));
   // roundGlasses
   if (id == 1) {
     float rims = min(extrude(abs(length(a.xy) - 0.27) - 0.035, a.z, 0.035), extrude(abs(length(b.xy) - 0.27) - 0.035, b.z, 0.035));
-    float bridge = sdCap(q, vec3(-0.19, 0.20, 1.01), vec3(0.19, 0.20, 1.01), 0.03);
+    float bridge = sdCap(q, vec3(-0.19, EYE_AT.y + 0.08, 1.01), vec3(0.19, EYE_AT.y + 0.08, 1.01), 0.03);
     // silver, so the rims show against the dark screen
     d = vec2(min(min(rims, bridge), temples), 12.0);
   }
@@ -376,7 +377,7 @@ vec2 eyesProp(vec3 q, int id) {
   if (id == 2) {
     float la = sdRoundRect2(a.xy, vec2(0.30, 0.22), 0.12), lb = sdRoundRect2(b.xy, vec2(0.30, 0.22), 0.12);
     float rims = min(extrude(abs(la) - 0.03, a.z, 0.04), extrude(abs(lb) - 0.03, b.z, 0.04));
-    float bar = sdCap(q, vec3(-0.18, 0.28, 1.02), vec3(0.18, 0.28, 1.02), 0.035);
+    float bar = sdCap(q, vec3(-0.18, EYE_AT.y + 0.16, 1.02), vec3(0.18, EYE_AT.y + 0.16, 1.02), 0.035);
     d = vec2(min(min(rims, bar), temples), 12.0);
     d = pick(d, vec2(min(extrude(la, a.z, 0.022), extrude(lb, b.z, 0.022)), 2.0));
   }
@@ -402,7 +403,7 @@ vec2 eyesProp(vec3 q, int id) {
   if (id == 5) {
     float ha = heart2((a.xy + vec2(0.0, 0.23))/0.44)*0.44, hb = heart2((b.xy + vec2(0.0, 0.23))/0.44)*0.44;
     float rims = min(extrude(abs(ha) - 0.03, a.z, 0.035), extrude(abs(hb) - 0.03, b.z, 0.035));
-    float bridge = sdCap(q, vec3(-0.17, 0.22, 1.01), vec3(0.17, 0.22, 1.01), 0.03);
+    float bridge = sdCap(q, vec3(-0.17, EYE_AT.y + 0.10, 1.01), vec3(0.17, EYE_AT.y + 0.10, 1.01), 0.03);
     d = vec2(min(min(rims, bridge), temples), 5.0);
     d = pick(d, vec2(min(extrude(ha, a.z, 0.02), extrude(hb, b.z, 0.02)), 6.0));
   }
@@ -413,7 +414,7 @@ vec2 eyesProp(vec3 q, int id) {
     d = vec2(extrude(abs(lens) - 0.05, q.z - 1.0, 0.07), 10.0);
     d = pick(d, vec2(extrude(lens, q.z - 1.02, 0.03), 15.0));
     // the strap wraps round the head
-    vec3 s = q - vec3(0.0, EYE_AT.y, -0.19);
+    vec3 s = q - vec3(0.0, EYE_AT.y, -0.14);
     float strap = max(abs(length(s.xz/vec2(1.48, 1.18)) - 1.0)*1.18 - 0.03, abs(s.y) - 0.12);
     strap = max(strap, s.z - 0.85);
     d = pick(d, vec2(strap, 13.0));
@@ -421,24 +422,24 @@ vec2 eyesProp(vec3 q, int id) {
   // headsetMic
   if (id == 7) {
     // the band arches over the head from ear to ear, the cups sit on the ears
-    vec3 h = q - vec3(0.0, -0.31, -0.30);
-    float band = max(abs(length(h.xy/vec2(1.70, 1.55)) - 1.0)*1.55 - 0.07, abs(h.z) - 0.11);
+    vec3 h = q - vec3(0.0, -0.146, -0.19);
+    float band = max(abs(length(h.xy/vec2(1.76, 1.43)) - 1.0)*1.43 - 0.07, abs(h.z) - 0.11);
     band = max(band, -h.y);
-    vec3 e = vec3(abs(q.x), q.y, q.z) - vec3(1.66, -0.31, -0.30);
+    vec3 e = vec3(abs(q.x), q.y, q.z) - vec3(1.72, -0.146, -0.19);
     float cup = sdCyl(rotZv(e, 1.5708), 0.44, 0.13, 0.08);
     d = vec2(min(band, cup), 10.0);
     d = pick(d, vec2(sdCyl(rotZv(e - vec3(-0.07, 0.0, 0.0), 1.5708), 0.36, 0.09, 0.07), 12.0));
     // the boom: from the right cup down and forward to beside the mouth
-    float boom = sdCap(q, vec3(1.72, -0.42, -0.15), vec3(1.52, -0.66, 0.70), 0.035);
-    boom = min(boom, sdCap(q, vec3(1.52, -0.66, 0.70), vec3(0.68, -0.50, 1.04), 0.035));
+    float boom = sdCap(q, vec3(1.78, -0.26, -0.04), vec3(1.56, -0.62, 0.74), 0.035);
+    boom = min(boom, sdCap(q, vec3(1.56, -0.62, 0.74), vec3(0.68, -0.62, 1.04), 0.035));
     d = pick(d, vec2(boom, 1.0));
-    d = pick(d, vec2(length(q - vec3(0.60, -0.48, 1.06)) - 0.09, 12.0));
+    d = pick(d, vec2(length(q - vec3(0.60, -0.60, 1.06)) - 0.09, 12.0));
   }
   return d;
 }
 
-const vec3 HEAD_TOP = vec3(0.0, 1.10, -0.19); // the crown of the head, in q
-const vec3 FLOWER_AT = vec3(1.00, 0.92, 0.90);
+const vec3 HEAD_TOP = vec3(0.0, 1.14, -0.14); // the crown of the head, in q
+const vec3 FLOWER_AT = vec3(1.00, 0.86, 0.88);
 vec2 headProp(vec3 q, int id) {
   vec2 d = vec2(1e3, 0.0);
   vec3 h = q - HEAD_TOP;
@@ -459,7 +460,7 @@ vec2 headProp(vec3 q, int id) {
   // spaceHelmet
   if (id == 2) {
     // only the collar here; the glass is drawn as its own sphere
-    vec3 c = q - vec3(0.0, -1.22, -0.19);
+    vec3 c = q - vec3(0.0, -1.40, -0.14);
     d = vec2(sdTorus(c, vec2(1.50, 0.15)), 4.0);
     d = pick(d, vec2(sdTorus(c - vec3(0.0, 0.12, 0.0), vec2(1.62, 0.07)), 12.0));
   }
@@ -590,7 +591,7 @@ vec2 scene(vec3 w) {
       float a = length(q - uTips[0]) - 0.16*uPop.y, b = length(q - uTips[1]) - 0.16*uPop.y;
       e = a < b ? vec2(a, 6.0) : vec2(b, 7.0);
     } else {
-      vec3 at = id == 2 ? vec3(0.0, -1.2, -0.19) : (id == 11 ? FLOWER_AT : HEAD_TOP);
+      vec3 at = id == 2 ? vec3(0.0, -1.38, -0.14) : (id == 11 ? FLOWER_AT : HEAD_TOP);
       e = headProp(at + (q - at)/uPop.y, id);
       e.x *= uPop.y;
     }
@@ -644,8 +645,8 @@ void main() {
   float gt = 1e4;
   vec3 gn = vec3(0.0);
   if (uHelmet == 1 && uPop.y > 0.001) {
-    vec3 c = (uHeadMat * vec4(uFaceMap.xyz + vec3(0.0, 0.05, -0.19)*uFaceMap.w, 1.0)).xyz;
-    float r = 1.95*uFaceMap.w*uUnit*uPop.y;
+    vec3 c = (uHeadMat * vec4(uFaceMap.xyz + vec3(0.0, -0.04, -0.14)*uFaceMap.w, 1.0)).xyz;
+    float r = 2.0*uFaceMap.w*uUnit*uPop.y;
     vec3 oc = ro - c;
     float b = dot(oc, rd), cc = dot(oc, oc) - r*r, h = b*b - cc;
     if (h > 0.0) { gt = -b - sqrt(h); gn = normalize(ro + rd*gt - c); }

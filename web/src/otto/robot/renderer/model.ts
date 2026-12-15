@@ -1,12 +1,12 @@
 // Otto's body, built from a few smooth shapes when the renderer starts (no model file to download).
-// Proportions follow Raghav's reference sheet: a big soft pillow of a head with a light grey frame that rolls round into
+// Proportions are measured off Raghav's reference sheet (its front, back and near-side views, in figure units): a big soft pillow of a head with a light grey frame that rolls round into
 // it, a dark screen, ear discs and a V antenna; a pear of a body; short tapered arms with mitten hands (a clear thumb);
 // stubby legs and rounded boots.
 //
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
 import {
-  capsule, finish, lathe, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, rotX, rotZ,
+  capsule, finish, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, rotX, rotZ,
   translation, chain, type Mesh, type Vec3,
 } from './mesh'
 
@@ -24,24 +24,28 @@ export const NODES: readonly NodeName[] = [
 export const PIVOT: Readonly<Record<NodeName, Vec3>> = {
   root: [0, 0, 0],
   torso: [0, 0.115, 0],
-  head: [0, 0.5, 0],
+  head: [0, 0.455, 0],
   antenna: [0, 0.998, 0.0],
-  shoulderL: [-0.19, 0.43, 0.0], elbowL: [-0.226, 0.337, 0.0], handL: [-0.253, 0.267, 0.0],
-  shoulderR: [0.19, 0.43, 0.0], elbowR: [0.226, 0.337, 0.0], handR: [0.253, 0.267, 0.0],
-  legL: [-0.112, 0.14, 0.0], legR: [0.112, 0.14, 0.0],
-  footL: [-0.12, 0.082, 0.0], footR: [0.12, 0.082, 0.0],
+  shoulderL: [-0.175, 0.405, 0.0], elbowL: [-0.214, 0.313, 0.0], handL: [-0.243, 0.244, 0.0],
+  shoulderR: [0.175, 0.405, 0.0], elbowR: [0.214, 0.313, 0.0], handR: [0.243, 0.244, 0.0],
+  legL: [-0.105, 0.13, 0.0], legR: [0.105, 0.13, 0.0],
+  footL: [-0.105, 0.075, 0.0], footR: [0.105, 0.075, 0.0],
 }
 
 // ---------------------------------------------------------------- measurements (figure units)
-/** The head: a squircle front of half size a x b, a pillow back, the frame rolling round into the screen. */
+/**
+ * The head: a squircle front of half size a x b, a pillow back, the frame rolling round into the screen. Measured off
+ * Raghav's sheet: it reaches down to 0.43, so it sits on the shoulders. The frame rolls further in at the top and bottom
+ * (rollB) than at the sides (rollA), so from the side the front corners are as round as the back ones.
+ */
 export const HEAD = {
-  centre: [0, 0.74, 0] as Vec3,
-  a: 0.335, b: 0.26, m: 3.5,
-  back: -0.27, front: 0.26,
-  backRound: 0.2, frontRoll: 0.046,
+  centre: [0, 0.715, 0] as Vec3,
+  a: 0.335, b: 0.285, m: 3.8,
+  back: -0.245, front: 0.26,
+  backRound: 0.25, rollA: 0.04, rollB: 0.085, bulge: 0.02,
 } as const
 /** The screen, in the head's frame: centre, half size and corner exponent, depth at its middle and edge. */
-export const SCREEN = { centre: [0, 0.725] as [number, number], a: 0.28, b: 0.18, m: 4.2, zMid: 0.242, zEdge: 0.232 } as const
+export const SCREEN = { centre: [0, 0.715] as [number, number], a: 0.28, b: 0.18, m: 4.2, zMid: 0.242, zEdge: 0.232 } as const
 /**
  * The face is drawn in the old visor's units (q): q.xy = VISOR_AT + (screen point - screen centre) / k, so every glyph,
  * prop and mouth keeps its numbers. FACE_Z (0.86) is the screen's depth in q.
@@ -52,19 +56,29 @@ export const FACE_MAP = {
   /** head-frame z that maps to q.z 0, so the screen (zMid) sits at q.z 0.86 */
   zc: SCREEN.zMid - 0.86 * FACE_K,
 } as const
-export const EAR = { x: 0.343, y: 0.66, z: -0.04, r: 0.1, t: 0.034 } as const
+/** Where the neck props (bow tie, scarf) sit: the top of the body, just under the head. */
+export const NECK_Y = 0.39
+export const EAR = { x: 0.35, y: 0.69, z: -0.005, r: 0.098, t: 0.04 } as const
 export const ANTENNA = { stem: 0.058, tip: [0.078, 0.228] as [number, number], r: 0.02, base: 0.032 } as const
-/** The pear: (height, half width), bottom pole to top pole; depth is a share of width. */
+/**
+ * The pear: (height, half width), bottom pole to top pole, off the sheet's front and back views: short, widest low down,
+ * narrowing under the head. Its depth is a share of its width, deeper low down, and the belly sits a little forward.
+ */
 const TORSO_PROFILE: [number, number][] = [
-  [0.085, 0], [0.088, 0.1], [0.098, 0.165], [0.118, 0.205], [0.15, 0.226], [0.2, 0.232], [0.26, 0.228],
-  [0.33, 0.218], [0.4, 0.203], [0.45, 0.188], [0.5, 0.165], [0.535, 0.125], [0.555, 0.07], [0.565, 0],
+  [0.09, 0], [0.093, 0.12], [0.102, 0.175], [0.12, 0.203], [0.15, 0.215], [0.2, 0.216], [0.26, 0.208],
+  [0.32, 0.195], [0.38, 0.178], [0.42, 0.163], [0.45, 0.146], [0.48, 0.11], [0.5, 0.055], [0.505, 0],
 ]
-const TORSO_DEPTH = 0.72
+const TORSO_DEPTH = 0.78
 const TORSO_EXP = 2.45
-export const ARM = { upper: 0.1, lower: 0.075, r0: 0.062, r1: 0.058, r2: 0.054, rest: 0.37 } as const
-export const HAND = { r: [0.068, 0.072, 0.06] as Vec3, at: -0.044 } as const
+/** Arms taper from the elbow to the wrist; the mitten is a flat paddle with a thumb on the inside, toward the front. */
+export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, rest: 0.4 } as const
+export const HAND = { r: [0.05, 0.065, 0.06] as Vec3, at: -0.052 } as const
 export const LEG = { r: 0.04 } as const
-export const FOOT = { r: [0.085, 0.056, 0.118] as Vec3, e: [2.7, 2.3, 2.6] as Vec3, at: [0, -0.026, 0.03] as Vec3 } as const
+/** A boot: a short round shaft up into the body on a sole that runs forward (foot frame: the ankle at the origin). */
+export const FOOT = {
+  shaft: { r: [0.066, 0.055, 0.066] as Vec3, e: [2.6, 3.2, 2.6] as Vec3, at: [0, 0.0, 0.0] as Vec3 },
+  sole: { r: [0.074, 0.037, 0.11] as Vec3, e: [2.8, 2.6, 2.7] as Vec3, at: [0, -0.037, 0.03] as Vec3 },
+} as const
 
 export type MaterialName = 'body' | 'shell' | 'frame' | 'accent' | 'screen'
 export interface Part {
@@ -125,31 +139,31 @@ function splitRings(rings: Vec3[][], cuts: number[]): Mesh[] {
  * squircle of half size (a, b) round (0, cy) with exponent m, at depth z.
  */
 export function headMeshes(segments = 64): { shell: Mesh; frame: Mesh; screen: Mesh } {
-  const { a, b, m, back, front, backRound, frontRoll } = HEAD
+  const { a, b, m, back, front, backRound, rollA, rollB, bulge } = HEAD
   const C = HEAD.centre
   type Ring = { a: number; b: number; cy: number; m: number; z: number }
   const R: Ring[] = []
   // back pole, then the pillow rounding of the back
   R.push({ a: 0, b: 0, cy: 0, m, z: back })
-  const P = 2.3
+  const P = 2.1
   for (let i = 1; i <= 12; i++) {
     const f = i / 12
     const s = Math.pow(1 - Math.pow(1 - f, P), 1 / P)
     R.push({ a: a * s, b: b * s, cy: 0, m, z: back + backRound * f })
   }
-  // the sides, a whisper fuller in the middle
-  const z0 = back + backRound, z1 = front - frontRoll
+  // the sides, a little fuller in the middle, like a pillow
+  const z0 = back + backRound, z1 = front - rollB
   for (let i = 1; i <= 8; i++) {
     const f = i / 8
-    const s = 1 + 0.012 * Math.sin(Math.PI * f)
+    const s = 1 + bulge * Math.sin(Math.PI * f)
     R.push({ a: a * s, b: b * s, cy: 0, m, z: z0 + (z1 - z0) * f })
   }
   const frameStart = R.length - 1
-  // the frame rolls round the front edge
-  for (let i = 1; i <= 8; i++) {
-    const th = (Math.PI / 2) * (i / 8)
-    const d = frontRoll * (1 - Math.cos(th))
-    R.push({ a: a - d, b: b - d, cy: 0, m, z: z1 + frontRoll * Math.sin(th) })
+  // the frame rolls round the front edge, further at the top and bottom than at the sides
+  for (let i = 1; i <= 10; i++) {
+    const th = (Math.PI / 2) * (i / 10)
+    const c = 1 - Math.cos(th)
+    R.push({ a: a - rollA * c, b: b - rollB * c, cy: 0, m, z: z1 + rollB * Math.sin(th) })
   }
   // across the front of the frame to the screen's edge, easing the shape from the head's squircle to the screen's
   const sy = SCREEN.centre[1] - C[1]
@@ -158,8 +172,8 @@ export function headMeshes(segments = 64): { shell: Mesh; frame: Mesh; screen: M
     const f = i / 6
     const e = f * f * (3 - 2 * f)
     R.push({
-      a: (a - frontRoll) + (SCREEN.a + lip - (a - frontRoll)) * e,
-      b: (b - frontRoll) + (SCREEN.b + lip - (b - frontRoll)) * e,
+      a: (a - rollA) + (SCREEN.a + lip - (a - rollA)) * e,
+      b: (b - rollB) + (SCREEN.b + lip - (b - rollB)) * e,
       cy: sy * e, m: m + (SCREEN.m - m) * e, z: front - 0.004 * Math.sin(Math.PI * f),
     })
   }
@@ -199,8 +213,19 @@ export function headMeshes(segments = 64): { shell: Mesh; frame: Mesh; screen: M
 
 function torsoMesh(): Mesh {
   const prof = catmull(TORSO_PROFILE, 5)
-  // a little deeper toward the bottom, like a sitting pear
-  return outward(lathe(prof, 56, TORSO_EXP, y => TORSO_DEPTH + 0.05 * Math.max(0, Math.min(1, (0.36 - y) / 0.26))))
+  const low = (y: number) => Math.max(0, Math.min(1, (0.36 - y) / 0.26))
+  // a little deeper toward the bottom, like a sitting pear, with the belly carried a touch forward
+  const rings: Vec3[][] = prof.map(([y, r]) => {
+    const dz = 0.03 * low(y)
+    if (r < 1e-6) return [[0, y, dz]]
+    const ring: Vec3[] = []
+    for (let j = 0; j < 56; j++) {
+      const [x, z] = squircle((2 * Math.PI * j) / 56, r, r * (TORSO_DEPTH + 0.06 * low(y)), TORSO_EXP)
+      ring.push([x, y, -z + dz])
+    }
+    return ring
+  })
+  return outward(ringSurface(rings))
 }
 
 function earMesh(side: -1 | 1): Mesh {
@@ -222,13 +247,16 @@ function foreArm(): Mesh { return outward(capsule([0, 0.004, 0], [0, -ARM.lower,
 function mitten(side: -1 | 1): Mesh {
   // the palm, and a thumb on the inside toward the front, angled up and out so it reads from the front and the side
   const palm = outward(superquadric(HAND.r, [2.3, 2.2, 2.3], 24, 14))
-  const thumb = outward(superquadric([0.019, 0.03, 0.021], [2, 2, 2], 14, 10))
+  const thumb = outward(superquadric([0.021, 0.033, 0.022], [2, 2, 2], 14, 10))
   const inner = -side
-  const t = chain(translation(inner * 0.037, 0.004, 0.018), rotZ(-inner * 0.5), rotX(-0.35))
+  const t = chain(translation(inner * 0.034, -0.004, 0.026), rotZ(-inner * 0.55), rotX(-0.4))
   return merge(at(palm, [0, HAND.at, 0]), transformMesh(thumb, t))
 }
 function legMesh(): Mesh { return outward(capsule([0, 0, 0], [0, -(PIVOT.legL[1] - PIVOT.footL[1]), 0], LEG.r, LEG.r * 1.04, 14, 5)) }
-function footMesh(): Mesh { return at(outward(superquadric(FOOT.r, FOOT.e, 28, 16)), FOOT.at) }
+function footMesh(): Mesh {
+  const { shaft, sole } = FOOT
+  return merge(at(outward(superquadric(shaft.r, shaft.e, 28, 14)), shaft.at), at(outward(superquadric(sole.r, sole.e, 28, 16)), sole.at))
+}
 
 /** Every part of Otto, each in its joint's frame. */
 export function buildOtto(): Part[] {

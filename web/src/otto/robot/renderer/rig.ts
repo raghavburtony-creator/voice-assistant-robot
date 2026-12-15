@@ -200,9 +200,9 @@ export function solvePose(p: PoseInput): Pose {
     return [c[0], c[1], c[2], r * S]
   }
   const occluders = [
-    sphere(world.head, [0, 0.24, -0.005], 0.29),
-    sphere(world.torso, [0, 0.095, 0.0], 0.205),
-    sphere(world.torso, [0, 0.29, 0.0], 0.175),
+    sphere(world.head, [0, 0.26, -0.005], 0.3),
+    sphere(world.torso, [0, 0.085, 0.01], 0.21),
+    sphere(world.torso, [0, 0.25, 0.0], 0.165),
   ]
   return { world, occluders, feet, air: p.lift + hop.y * S }
 }

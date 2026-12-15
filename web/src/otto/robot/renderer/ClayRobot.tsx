@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { PROPS } from '../robot'
 import { invert, multiply, normalMatrix, perspective, transformPoint, mat4 } from './mesh'
-import { ANTENNA, FACE_MAP, FIGURE, PIVOT, buildOtto, type MaterialName, type Part } from './model'
+import { ANTENNA, FACE_MAP, FIGURE, NECK_Y, PIVOT, buildOtto, type MaterialName, type Part } from './model'
 import { Motion, REST, solvePose, type PoseInput } from './rig'
 import { BACKDROP_FRAGMENT, FULLSCREEN_VERTEX, MESH_VERTEX, PROPS_FRAGMENT, meshFragSource, shaderVariant } from './shaders'
 
@@ -547,7 +547,7 @@ export default function ClayRobot({
         gl.uniformMatrix4fv(v('uHeadMat'), false, head)
         gl.uniformMatrix4fv(v('uNeckInv'), false, invert(posed.world.torso))
         gl.uniform4fv(v('uFaceMap'), faceMap)
-        gl.uniform3f(v('uNeckAt'), 0, 0.43 - PIVOT.torso[1], 0)
+        gl.uniform3f(v('uNeckAt'), 0, NECK_Y - PIVOT.torso[1], 0)
         gl.uniform1f(v('uUnit'), FIGURE.scale)
         gl.uniform3fv(v('uProp'), propIds)
         gl.uniform3f(v('uPop'), ctl?.propPop?.eyes ?? 1, ctl?.propPop?.head ?? 1, ctl?.propPop?.neck ?? 1)
