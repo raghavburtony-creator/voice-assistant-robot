@@ -212,7 +212,8 @@ float ellipse2(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 // Otto's look follows Raghav's own drawings: a wide, soft rounded head in dark grey clay, a thick light grey frame
 // round a black screen with big round lemon-yellow eyes and a small "D" smile, a light grey ear disc with a hub on
 // each side, two short dark antenna nubs on top, and a chunky near-black body with stubby arms held a little out and two
-// short thick legs. He can sit (uSit). Materials: 1 body, 2 screen, 3 antennas, 4 head shell, 5 frame and ears.
+// short thick legs. He can sit (uSit). Materials: 1 body, 2 screen, 3 antennas, 4 head shell, 5 frame and ears,
+// 6 hands and feet (the same light grey as the frame, like the navy hands and feet on his sheet).
 float windowSD(vec3 q) { return sdRoundRect2(q.xy - VISOR_AT, VISOR_R, VISOR_ROUND); }
 vec2 head(vec3 p, bool fine) {
   vec3 q = headSpace(p);
@@ -267,16 +268,18 @@ vec2 sceneD(vec3 ps, bool fine) {
   vec3 footSize = mix(vec3(0.14, 0.06, 0.22), vec3(0.10, 0.14, 0.04), sit);
   float footR0 = 0.10 + 0.06 * sit;
   float feet = min(sdRoundBox(b - footL, footSize, footR0), sdRoundBox(b - footR, footSize, footR0));
-  legs = sminK(legs, feet, 0.06);
   torso = sminK(torso, legs, 0.05);
   d = opU(d, vec2(torso, 1.0));
+  d = opU(d, vec2(feet, 6.0));
   // Arms: short, thick round sleeves from the shoulders, hanging close to the sides, with mitten hands (a round
   // palm and a thumb toward the front). Raise turns each arm outward and up (both sides the same way), reach (y, w)
   // lengthens it and brings it forward, walking swings them, and sitting rests the hands on the legs. A raised arm
   // also reaches out, so the hand clears the big head, as in the wave on the sheet.
-  vec3 leftRoot = vec3(-0.70, -0.70 + 0.10 * sit, 0.04);
-  vec3 rightRoot = vec3(0.70, -0.70 + 0.10 * sit, 0.04);
-  vec3 hang = vec3(0.16, -0.46, 0.06);
+  // The shoulders sit inside the upper torso, so no part of the sleeve pokes out above it as a separate bump, and
+  // the arm hangs a little away from the side so the grey hand shows beside the hip, as on the sheet.
+  vec3 leftRoot = vec3(-0.62, -0.80 + 0.10 * sit, 0.04);
+  vec3 rightRoot = vec3(0.62, -0.80 + 0.10 * sit, 0.04);
+  vec3 hang = vec3(0.30, -0.48, 0.06);
   float upL = clamp((uLimbs.x - 0.5) / 1.2, 0.0, 1.0), upR = clamp((uLimbs.z - 0.5) / 1.2, 0.0, 1.0);
   vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.80 * upL);
   vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.80 * upR);
@@ -286,16 +289,17 @@ vec2 sceneD(vec3 ps, bool fine) {
   rv.z += 0.14 * min(uLimbs.w, 1.2) + 0.40 * stride * (1.0 - upR);
   lv = mix(lv, vec3(0.14, -0.28, 0.50), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
   rv = mix(rv, vec3(-0.14, -0.28, 0.50), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
-  float angL = -min(uLimbs.x * 1.05, 1.95), angR = min(uLimbs.z * 1.05, 1.95);
+  float angL = -min(uLimbs.x * 0.93, 1.72), angR = min(uLimbs.z * 0.93, 1.72);
   vec3 leftEnd = leftRoot + rotZ(lv, angL);
   vec3 rightEnd = rightRoot + rotZ(rv, angR);
-  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.19), sdCapsule(p, rightRoot, rightEnd, 0.19));
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.17), sdCapsule(p, rightRoot, rightEnd, 0.17));
   vec3 thumbL = leftEnd + rotZ(vec3(0.15, 0.06, 0.13), angL);
   vec3 thumbR = rightEnd + rotZ(vec3(-0.15, 0.06, 0.13), angR);
   float hands = min(length((p - leftEnd) / vec3(1.0, 1.1, 0.9)) - 0.23, length((p - rightEnd) / vec3(1.0, 1.1, 0.9)) - 0.23);
   hands = sminK(hands, min(length(p - thumbL) - 0.09, length(p - thumbR) - 0.09), 0.04);
-  arms = sminK(arms, hands, 0.05);
-  d = opU(d, vec2(sminK(arms, torso, 0.03), 1.0));
+  // A wider blend where the sleeve meets the torso, so the join reads as one piece with no notch or crease.
+  d = opU(d, vec2(sminK(arms, torso, 0.08), 1.0));
+  d = opU(d, vec2(hands, 6.0));
   return d;
 }
 vec3 normalAt(vec3 p) {
@@ -478,7 +482,7 @@ void main() {
   vec3 screenCol = mix(uVisor, vec3(0.24, 0.16, 0.09), uWarm);
   if (mat > 1.5 && mat < 2.5) albedo = screenCol;
   if (mat > 2.5 && mat < 4.5) albedo = shellCol;
-  if (mat > 4.5) albedo = frameCol;
+  if (mat > 4.5) albedo = frameCol; // the frame and ears (5), and the hands and feet (6)
   vec3 lightDir = normalize(vec3(0.50,0.80,0.75));
   float wrap = clamp(dot(n,lightDir)*0.6+0.4,0.0,1.0);
   float shadow = softShadow(hit+n*0.012,lightDir);
