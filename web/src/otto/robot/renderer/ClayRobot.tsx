@@ -422,10 +422,12 @@ export default function ClayRobot({
         ctl?.roll ?? 0,
       ])
       set3(gl, pack, 'uBody', [ctl?.turn ?? 0, ctl?.lean ?? 0, ctl?.lift ?? 0])
+      // A gesture's raise is the whole lift: base only says how much of the resting hang is left, so scaling the
+      // raise by it (as before) zeroed every wave and cheer while it played.
       set4(gl, pack, 'uLimbs', [
-        (ctl?.armL.raise ?? 0) * (ctl?.baseL ?? 1),
+        ctl?.armL.raise ?? 0,
         (ctl?.armL.ext ?? 0) + (ctl?.armL.swing ?? 0),
-        (ctl?.armR.raise ?? 0) * (ctl?.baseR ?? 1),
+        ctl?.armR.raise ?? 0,
         (ctl?.armR.ext ?? 0) + (ctl?.armR.swing ?? 0),
       ])
       set4(gl, pack, 'uEye', [
