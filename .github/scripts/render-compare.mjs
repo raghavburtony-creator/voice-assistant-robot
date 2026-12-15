@@ -55,4 +55,4 @@ await page.waitForTimeout(3000); await shot('m5_sit'); await shot('z_sit', true)
 await face('lowBattery'); await page.waitForTimeout(2500); await shot('m6_sit_battery')
 await face('happy'); await gesture('welcomeWave'); await page.waitForTimeout(900); await shot('m7_sit_wave')
 await browser.close()
-// rerun 20
+// rerun 21
