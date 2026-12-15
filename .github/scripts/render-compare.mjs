@@ -8,7 +8,11 @@ const robot = page.locator('.otto-robot').first()
 await robot.waitFor({ state: 'visible', timeout: 30000 })
 await page.waitForTimeout(6000)
 const shot = async name => {
+  // Hide the lab's own text for the picture only, so Otto stands on a clean page (visibility keeps the layout still).
+  const style = await page.addStyleTag({ content: 'body * { visibility: hidden !important } .otto-robot, .otto-robot * { visibility: visible !important }' })
+  await page.waitForTimeout(150)
   const png = await robot.screenshot()
+  await style.evaluate(el => el.remove())
   console.log(`=====BEGIN ${name}=====`)
   console.log(png.toString('base64'))
   console.log(`=====END ${name}=====`)
@@ -39,4 +43,4 @@ await page.waitForTimeout(3000); await shot('m5_sit')
 await face('lowBattery'); await page.waitForTimeout(2500); await shot('m6_sit_battery')
 await face('happy'); await gesture('welcomeWave'); await page.waitForTimeout(900); await shot('m7_sit_wave')
 await browser.close()
-// rerun 8
+// rerun 9
