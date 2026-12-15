@@ -12,8 +12,8 @@
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
 import {
-  capsule, finish, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, tubeLoop, rotX, rotZ,
-  translation, chain, type Mesh, type Vec3,
+  capsule, finish, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, tubeLoop,
+  translation, type Mesh, type Vec3,
 } from './mesh'
 
 export const FIGURE = { scale: 3.19, ground: -2.03 } as const
@@ -84,15 +84,19 @@ const TORSO_EXP = 2.45
 /** Arms taper from the elbow to the wrist; the mitten is a rounded palm with a thumb set apart on the front. */
 export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, rest: 0.4 } as const
 /**
- * The mitten, in the hand's frame (the wrist at the origin, hanging along -y): a rounded palm (half extents across the
- * palm's face, along it and front to back) whose top narrows into a wrist that sinks into the forearm, fingers that curl
- * a little toward the body, and a thumb on the front, standing off the palm with a soft gap.
+ * The mitten, in the hand's frame (the wrist at the origin, hanging along -y): one soft shape. A rounded palm (half
+ * extents across the palm's face, along it and front to back) whose top narrows into a wrist that sinks into the
+ * forearm, fingers that curl a little toward the body, and a thumb that grows out of the palm's front, toward the body,
+ * marked only by a shallow crease below it.
  */
 export const HAND = {
   palm: { r: [0.044, 0.066, 0.049] as Vec3, at: -0.048 },
   wrist: { from: -0.03, to: 0.02, narrow: 0.38 },
   curl: 0.014,
-  thumb: { r: [0.019, 0.03, 0.02] as Vec3, at: [0.03, -0.042, 0.036] as Vec3, tilt: 0.55, splay: 0.7 },
+  /** Where the thumb grows from (a direction from the palm's centre), which way it grows, how far, and its width (an angle). */
+  thumb: { from: [0.55, 0.05, 0.83] as Vec3, dir: [0.6, -0.4, 1] as Vec3, len: 0.036, width: 0.62 },
+  /** The crease under the thumb: where it sits (a direction from the palm's centre), how deep, and how wide. */
+  crease: { at: [0.45, -0.55, 0.75] as Vec3, depth: 0.006, width: 0.03 },
 } as const
 export const LEG = { r: 0.04 } as const
 /**
@@ -384,19 +388,28 @@ const pill = (p: { at: number; r: Vec3; taper: number }) =>
     return [x * k, y + p.at, z * k]
   }))
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
 function mitten(side: -1 | 1): Mesh {
-  const { palm, wrist, curl, thumb } = HAND
+  const { palm, wrist, curl, thumb, crease } = HAND
   const inner = -side
-  // one soft shape: the palm's top narrows into a wrist that sinks into the forearm, and the fingers curl toward the body
-  const body = warp(superquadric(palm.r, [2.2, 2.1, 2.2], 28, 18), ([x, y, z]) => {
+  const flip = (v: Vec3): Vec3 => [v[0] * inner, v[1], v[2]]
+  const tFrom = unit(flip(thumb.from)), tDir = unit(flip(thumb.dir)), cAt = unit(flip(crease.at))
+  return outward(warp(superquadric(palm.r, [2.2, 2.1, 2.2], 72, 44), ([x, y, z]) => {
+    // the thumb: the palm's surface swells out along the thumb's direction, strongest at its root and fading smoothly,
+    // so thumb and palm are one surface; a shallow crease just under it marks where the thumb starts
+    const u = unit([x / palm.r[0], y / palm.r[1], z / palm.r[2]])
+    const near = (c: Vec3, w: number) => Math.exp(-(1 - (u[0] * c[0] + u[1] * c[1] + u[2] * c[2])) / w)
+    const a = Math.acos(Math.min(1, u[0] * tFrom[0] + u[1] * tFrom[1] + u[2] * tFrom[2])) / thumb.width
+    // a rounded dome (so the thumb's tip is round, not a point) that meets the palm in a soft fillet
+    const grow = a < 1 ? thumb.len * Math.sqrt(1 - a * a) * smooth(0, 0.45, 1 - a) : 0
+    const dent = crease.depth * near(cAt, crease.width)
+    x += tDir[0] * grow - u[0] * dent; y += tDir[1] * grow - u[1] * dent; z += tDir[2] * grow - u[2] * dent
+    // the palm's top narrows into the wrist, and the fingers curl toward the body
     const wy = y + palm.at
     const k = 1 - wrist.narrow * smooth(wrist.from, wrist.to, wy)
-    const tip = Math.max(0, -(wy - palm.at)) / palm.r[1]
+    const tip = Math.max(0, -y) / palm.r[1]
     return [x * k + inner * curl * tip * tip, wy, z * k]
-  })
-  // the thumb stands on the front, tipped forward and out, with a soft gap between it and the palm below
-  const t = chain(translation(inner * thumb.at[0], thumb.at[1], thumb.at[2]), rotZ(inner * thumb.splay), rotX(thumb.tilt))
-  return merge(outward(body), transformMesh(outward(superquadric(thumb.r, [2, 2, 2], 16, 12)), t))
+  }))
 }
 function footMesh(): Mesh {
   const { shoe, collar } = FOOT
