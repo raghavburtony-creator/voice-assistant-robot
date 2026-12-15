@@ -127,9 +127,10 @@ const DEFAULTS = {
 /**
  * Otto's tones, all from the one clay colour, so a theme only sets that: how far each part lifts toward white.
  * The body is the clay itself (charcoal by default), the head shell a touch lighter, and the screen frame, ears,
- * antenna, mittens and boots a soft grey. Change a number here to recolour a part for every theme.
+ * antenna, mittens and boots a soft grey. The joints between the parts go the other way (a negative tone darkens
+ * toward black), so the gaps always read darker than the shells. Change a number here to recolour a part for every theme.
  */
-export const TONES: Readonly<Record<Exclude<MaterialName, 'screen'>, number>> = { body: 0, shell: 0.1, frame: 0.42, accent: 0.42 }
+export const TONES: Readonly<Record<Exclude<MaterialName, 'screen' | 'trim'>, number>> = { body: 0, shell: 0.1, frame: 0.42, accent: 0.42, joint: -0.5 }
 
 /** Hats that sit over the antenna fold it away while they are on; the halo, the bobble and the flower keep it. */
 const KEEPS_ANTENNA = new Set(['halo', 'antennaBobble', 'flower'].map(name => (PROPS.head as readonly string[]).indexOf(name) + 1))
@@ -219,7 +220,9 @@ function upload(gl: WebGL2RenderingContext, part: Part): GpuPart | null {
   gl.bindVertexArray(null)
   return { part, vao, count: part.mesh.indices.length, buffers: [pos, nor, idx] }
 }
-const mix3 = (a: Float32Array, t: number) => new Float32Array([a[0] + (1 - a[0]) * t, a[1] + (1 - a[1]) * t, a[2] + (1 - a[2]) * t])
+/** Lift a colour toward white by t, or (t < 0) darken it toward black. */
+const mix3 = (a: Float32Array, t: number) =>
+  t >= 0 ? new Float32Array([a[0] + (1 - a[0]) * t, a[1] + (1 - a[1]) * t, a[2] + (1 - a[2]) * t]) : new Float32Array([a[0] * (1 + t), a[1] * (1 + t), a[2] * (1 + t)])
 
 export default function ClayRobot({
   background,
@@ -504,7 +507,9 @@ export default function ClayRobot({
       gl.uniform1f(u('uMouthOn'), ctl?.mouthOn ?? 0)
       const albedo: Record<MaterialName, Float32Array> = {
         body: mix3(clay, TONES.body), shell: mix3(clay, TONES.shell), frame: mix3(clay, TONES.frame),
-        accent: mix3(clay, TONES.accent), screen: visor,
+        accent: mix3(clay, TONES.accent), joint: mix3(clay, TONES.joint), screen: visor,
+        // the trim rings take the eyes' colour, a little deeper, so they follow every theme
+        trim: new Float32Array([eye[0] * 0.85, eye[1] * 0.85, eye[2] * 0.85]),
       }
       for (const p of parts) {
         const node = p.part.node
@@ -513,7 +518,7 @@ export default function ClayRobot({
         gl.uniformMatrix4fv(u('uModel'), false, world)
         gl.uniformMatrix3fv(u('uNormalMat'), false, normalMatrix(world, nm))
         gl.uniform3fv(u('uAlbedo'), albedo[p.part.material])
-        gl.uniform1i(u('uKind'), p.part.material === 'screen' ? 1 : 0)
+        gl.uniform1i(u('uKind'), p.part.material === 'screen' ? 1 : p.part.material === 'joint' ? 2 : 0)
         // a part never shades itself: the head (and antenna) skip the head's sphere, the body its own two
         const onHead = node === 'head' || node === 'antenna'
         const onTorso = node === 'torso'

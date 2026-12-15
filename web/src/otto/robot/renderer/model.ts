@@ -3,6 +3,13 @@
 // it, a dark screen, ear discs and a V antenna; a pear of a body; short tapered arms with mitten hands (a clear thumb);
 // stubby legs and rounded boots.
 //
+// He is built like a small robot, not one piece of clay: every part is a rigid shell on its own joint, and the joints
+// show. Dark graphite ball joints sit in the gaps at the neck, waist, shoulders, elbows, wrists, hips and ankles; the
+// shells have rolled (bevelled) ends that catch the light; the body is a chest and a pelvis turning on a waist ring.
+// Thin trim rings in the eyes' colour sit where the arm shells and the boots meet their joints.
+// Where the rig lengthens a limb (a reaching arm, a stepping leg), a dark rod slides out of the shells like a piston,
+// so no shell is ever stretched.
+//
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
 import {
@@ -16,8 +23,11 @@ export type NodeName =
   | 'root' | 'torso' | 'head' | 'antenna'
   | 'shoulderL' | 'elbowL' | 'handL' | 'shoulderR' | 'elbowR' | 'handR'
   | 'legL' | 'legR' | 'footL' | 'footR'
+  // the arm shells: the shoulder's and elbow's frames without the stretch, so a reaching arm slides out of them
+  | 'upperArmL' | 'foreArmL' | 'upperArmR' | 'foreArmR'
 export const NODES: readonly NodeName[] = [
   'root', 'torso', 'head', 'antenna', 'shoulderL', 'elbowL', 'handL', 'shoulderR', 'elbowR', 'handR', 'legL', 'legR', 'footL', 'footR',
+  'upperArmL', 'foreArmL', 'upperArmR', 'foreArmR',
 ]
 
 /** Where each joint sits at rest, in figure units. L is the viewer's left (-x), as in ClayControl's armL. */
@@ -30,6 +40,8 @@ export const PIVOT: Readonly<Record<NodeName, Vec3>> = {
   shoulderR: [0.175, 0.405, 0.0], elbowR: [0.214, 0.313, 0.0], handR: [0.243, 0.244, 0.0],
   legL: [-0.105, 0.13, 0.0], legR: [0.105, 0.13, 0.0],
   footL: [-0.105, 0.075, 0.0], footR: [0.105, 0.075, 0.0],
+  upperArmL: [-0.175, 0.405, 0.0], foreArmL: [-0.214, 0.313, 0.0],
+  upperArmR: [0.175, 0.405, 0.0], foreArmR: [0.214, 0.313, 0.0],
 }
 
 // ---------------------------------------------------------------- measurements (figure units)
@@ -72,7 +84,7 @@ const TORSO_DEPTH = 0.78
 const TORSO_EXP = 2.45
 /** Arms taper from the elbow to the wrist; the mitten is a flat paddle with a thumb on the inside, toward the front. */
 export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, rest: 0.4 } as const
-export const HAND = { r: [0.05, 0.065, 0.06] as Vec3, at: -0.052 } as const
+export const HAND = { r: [0.05, 0.065, 0.06] as Vec3, at: -0.06 } as const
 export const LEG = { r: 0.04 } as const
 /** A boot: a short round shaft up into the body on a sole that runs forward (foot frame: the ankle at the origin). */
 export const FOOT = {
@@ -80,7 +92,24 @@ export const FOOT = {
   sole: { r: [0.074, 0.037, 0.11] as Vec3, e: [2.8, 2.6, 2.7] as Vec3, at: [0, -0.037, 0.03] as Vec3 },
 } as const
 
-export type MaterialName = 'body' | 'shell' | 'frame' | 'accent' | 'screen'
+/**
+ * The joints: ball joints (radius) in the gaps between the shells, and the rods a stretching limb slides out on. The
+ * shells stop short of each joint by a little more than the gap, so a dark ring shows round every joint at any angle.
+ */
+export const JOINT = {
+  neck: { y: 0.418, r: 0.165, h: 0.026 },
+  waist: { lo: 0.201, hi: 0.217, scale: 0.94 },
+  shoulder: 0.036, elbow: 0.031, wrist: 0.025, hip: 0.04, ankle: 0.034,
+  upperRod: 0.022, lowerRod: 0.019, legRod: 0.03,
+  /** Where the shells end along the arm (shoulder frame, then elbow frame), and their rolled ends. */
+  upper: [-0.02, -0.093] as [number, number], fore: [-0.017, -0.068] as [number, number], bevel: 0.014,
+  /** How much fuller the arm shells are than the bare arm, so they read as covers over the mechanism. */
+  shellScale: 1.14,
+  /** The thin trim rings in the eyes' colour where each shell meets its joint: half height, and how far they stand out. */
+  ring: { h: 0.0045, out: 0.003 },
+} as const
+
+export type MaterialName = 'body' | 'shell' | 'frame' | 'accent' | 'screen' | 'joint' | 'trim'
 export interface Part {
   name: string
   node: NodeName
@@ -211,10 +240,38 @@ export function headMeshes(segments = 64): { shell: Mesh; frame: Mesh; screen: M
   return { shell, frame, screen }
 }
 
-function torsoMesh(): Mesh {
-  const prof = catmull(TORSO_PROFILE, 5)
+/** The pear's half width at height y (the profile, interpolated). */
+const PEAR = catmull(TORSO_PROFILE, 5)
+function pearR(y: number): number {
+  if (y <= PEAR[0][0]) return PEAR[0][1]
+  for (let k = 1; k < PEAR.length; k++) {
+    if (PEAR[k][0] >= y) { const [y0, r0] = PEAR[k - 1], [y1, r1] = PEAR[k]; return r0 + (r1 - r0) * (y - y0) / Math.max(1e-6, y1 - y0) }
+  }
+  return 0
+}
+/**
+ * A piece of the pear between two heights, each open end closed by a rolled (bevelled) edge turning in to a flat cap.
+ * scale shrinks it (the waist ring sits inside the shells).
+ */
+function pearPiece(y0: number, y1: number, roll0: number, roll1: number, scale = 1): Mesh {
   const low = (y: number) => Math.max(0, Math.min(1, (0.36 - y) / 0.26))
-  // a little deeper toward the bottom, like a sitting pear, with the belly carried a touch forward
+  // the profile as (y, r): the pear's own curve between the ends, then a quarter round at each rolled end
+  const prof: [number, number][] = []
+  const edge = (y: number, r: number, roll: number, dir: -1 | 1) => {
+    // dir -1: the bottom end (curving down to a cap); +1: the top end
+    const pts: [number, number][] = []
+    for (let k = 0; k <= 5; k++) {
+      const a = (Math.PI / 2) * (k / 5)
+      pts.push([y - dir * roll + dir * roll * Math.sin(a), r - roll + roll * Math.cos(a)])
+    }
+    return pts
+  }
+  if (roll0 > 0) { prof.push([y0, 0]); prof.push(...edge(y0, pearR(y0 + roll0) * scale, roll0, -1).reverse()) }
+  const a0 = roll0 > 0 ? y0 + roll0 : y0, a1 = roll1 > 0 ? y1 - roll1 : y1
+  for (const [y, r] of PEAR) if (y > a0 + 1e-4 && y < a1 - 1e-4) prof.push([y, r * scale])
+  if (roll1 > 0) { prof.push(...edge(y1, pearR(y1 - roll1) * scale, roll1, 1)); prof.push([y1, 0]) }
+  else prof.push([y1, 0])
+  if (roll0 === 0) prof.unshift([y0, 0])
   const rings: Vec3[][] = prof.map(([y, r]) => {
     const dz = 0.03 * low(y)
     if (r < 1e-6) return [[0, y, dz]]
@@ -227,10 +284,49 @@ function torsoMesh(): Mesh {
   })
   return outward(ringSurface(rings))
 }
+/** The body: a pelvis and a chest, with the waist ring between them. */
+function torsoMeshes(): { pelvis: Mesh; waist: Mesh; chest: Mesh } {
+  const { lo, hi, scale } = JOINT.waist
+  return {
+    pelvis: pearPiece(TORSO_PROFILE[0][0], lo + 0.004, 0, 0.014),
+    waist: pearPiece(lo - 0.006, hi + 0.006, 0.008, 0.008, scale),
+    chest: pearPiece(hi - 0.004, TORSO_PROFILE[TORSO_PROFILE.length - 1][0], 0.014, 0),
+  }
+}
+/** The neck: a dark collar between the chest and the head, so the head reads as a unit sitting on a joint. */
+function neckMesh(): Mesh {
+  const { y, r, h } = JOINT.neck
+  return at(outward(superquadric([r, h / 2, r * 0.8], [2, 2.6, 2], 40, 10)), [0, y, 0.005])
+}
+
+/** A closed tube along -y from y0 down to y1, radius r0 to r1, each end rolled over (bevelled) to a flat cap. */
+function shellTube(y0: number, y1: number, r0: number, r1: number, bevel: number, segments = 22): Mesh {
+  const prof: [number, number][] = [[y1, 0]]
+  for (let k = 0; k <= 4; k++) { const a = (Math.PI / 2) * (k / 4); prof.push([y1 + bevel - bevel * Math.cos(a), r1 - bevel + bevel * Math.sin(a)]) }
+  for (let k = 4; k >= 0; k--) { const a = (Math.PI / 2) * (k / 4); prof.push([y0 - bevel + bevel * Math.cos(a), r0 - bevel + bevel * Math.sin(a)]) }
+  prof.push([y0, 0])
+  const rings: Vec3[][] = prof.map(([y, r]) => {
+    if (r < 1e-6) return [[0, y, 0]]
+    const ring: Vec3[] = []
+    for (let j = 0; j < segments; j++) { const t = (2 * Math.PI * j) / segments; ring.push([r * Math.cos(t), y, -r * Math.sin(t)]) }
+    return ring
+  })
+  return outward(ringSurface(rings))
+}
+const ball = (r: number, centre: Vec3 = [0, 0, 0]) => at(outward(superquadric([r, r, r], [2, 2, 2], 20, 12)), centre)
+/** A thin trim ring round a limb at y (in its frame), radius r. */
+const ring = (y: number, r: number) => shellTube(y + JOINT.ring.h, y - JOINT.ring.h, r + JOINT.ring.out, r + JOINT.ring.out, JOINT.ring.h * 0.9, 26)
+/** A rod along -y from the joint, length len: it is the part the rig stretches. */
+const rod = (r: number, len: number) => outward(capsule([0, 0, 0], [0, -len, 0], r, r, 14, 3))
 
 function earMesh(side: -1 | 1): Mesh {
-  const e = superquadric([EAR.t, EAR.r, EAR.r], [2.6, 2.0, 2.0], 28, 16)
-  return at(e, [side * EAR.x, EAR.y, EAR.z])
+  // the cap stands a little off the head on a dark hub, like a rotary joint
+  const e = superquadric([EAR.t * 0.85, EAR.r * 0.94, EAR.r * 0.94], [2.6, 2.0, 2.0], 28, 16)
+  return at(e, [side * (EAR.x + 0.012), EAR.y, EAR.z])
+}
+function earHub(side: -1 | 1): Mesh {
+  const e = superquadric([EAR.t * 0.7, EAR.r * 0.74, EAR.r * 0.74], [2.4, 2.0, 2.0], 24, 12)
+  return at(outward(e), [side * (EAR.x - 0.006), EAR.y, EAR.z])
 }
 
 function antennaMesh(): Mesh {
@@ -241,21 +337,23 @@ function antennaMesh(): Mesh {
   return merge(outward(base), outward(stem), ...arms.map(outward))
 }
 
-/** One arm, in its shoulder's frame (hanging along -y): upper arm, and separately the forearm and the mitten. */
-function upperArm(): Mesh { return outward(capsule([0, 0.012, 0], [0, -ARM.upper, 0], ARM.r0, ARM.r1, 18, 6)) }
-function foreArm(): Mesh { return outward(capsule([0, 0.004, 0], [0, -ARM.lower, 0], ARM.r1 * 0.98, ARM.r2, 18, 6)) }
+/** One arm, in its shoulder's frame (hanging along -y): a shell over the upper arm, and separately the forearm and the mitten. */
+const SH = JOINT.shellScale
+function upperArm(): Mesh { const [a, b] = JOINT.upper; return shellTube(a, b, ARM.r0 * SH, ARM.r1 * SH, JOINT.bevel) }
+function foreArm(): Mesh { const [a, b] = JOINT.fore; return shellTube(a, b, ARM.r1 * 0.96 * SH, ARM.r2 * SH, JOINT.bevel) }
 function mitten(side: -1 | 1): Mesh {
   // the palm, and a thumb on the inside toward the front, angled up and out so it reads from the front and the side
   const palm = outward(superquadric(HAND.r, [2.3, 2.2, 2.3], 24, 14))
   const thumb = outward(superquadric([0.021, 0.033, 0.022], [2, 2, 2], 14, 10))
   const inner = -side
-  const t = chain(translation(inner * 0.034, -0.004, 0.026), rotZ(-inner * 0.55), rotX(-0.4))
+  const t = chain(translation(inner * 0.034, -0.012, 0.026), rotZ(-inner * 0.55), rotX(-0.4))
   return merge(at(palm, [0, HAND.at, 0]), transformMesh(thumb, t))
 }
-function legMesh(): Mesh { return outward(capsule([0, 0, 0], [0, -(PIVOT.legL[1] - PIVOT.footL[1]), 0], LEG.r, LEG.r * 1.04, 14, 5)) }
 function footMesh(): Mesh {
   const { shaft, sole } = FOOT
-  return merge(at(outward(superquadric(shaft.r, shaft.e, 28, 14)), shaft.at), at(outward(superquadric(sole.r, sole.e, 28, 16)), sole.at))
+  // the boot's cuff is a short shell with a rolled top; the ankle joint shows above it
+  const cuff = shellTube(0.028, -0.02, shaft.r[0], shaft.r[0] * 1.02, 0.014, 28)
+  return merge(at(cuff, shaft.at), at(outward(superquadric(sole.r, sole.e, 28, 16)), sole.at))
 }
 
 /** Every part of Otto, each in its joint's frame. */
@@ -265,20 +363,40 @@ export function buildOtto(): Part[] {
     parts.push({ name, node, material, mesh: at(worldMesh, sub([0, 0, 0], PIVOT[node])) })
   const local = (name: string, node: NodeName, material: MaterialName, mesh: Mesh) => parts.push({ name, node, material, mesh })
 
-  add('torso', 'torso', 'body', torsoMesh())
+  const body = torsoMeshes()
+  add('pelvis', 'torso', 'body', body.pelvis)
+  add('waist', 'torso', 'joint', body.waist)
+  add('torso', 'torso', 'body', body.chest)
+  add('neck', 'torso', 'joint', neckMesh())
   const head = headMeshes()
   add('head_shell', 'head', 'shell', head.shell)
   add('head_frame', 'head', 'frame', head.frame)
   add('screen', 'head', 'screen', head.screen)
+  add('ear_hub_L', 'head', 'joint', earHub(-1))
+  add('ear_hub_R', 'head', 'joint', earHub(1))
   add('ear_L', 'head', 'accent', earMesh(-1))
   add('ear_R', 'head', 'accent', earMesh(1))
   local('antenna', 'antenna', 'accent', antennaMesh())
   for (const [s, side] of [['L', -1], ['R', 1]] as const) {
-    local('upper_arm_' + s, ('shoulder' + s) as NodeName, 'body', upperArm())
-    local('fore_arm_' + s, ('elbow' + s) as NodeName, 'body', foreArm())
-    local('hand_' + s, ('hand' + s) as NodeName, 'accent', mitten(side))
-    local('leg_' + s, ('leg' + s) as NodeName, 'body', legMesh())
-    local('foot_' + s, ('foot' + s) as NodeName, 'accent', footMesh())
+    const n = (k: string) => (k + s) as NodeName
+    // joints and rods (the rods stretch with the rig; the balls and shells never do)
+    local('shoulder_joint_' + s, n('upperArm'), 'joint', ball(JOINT.shoulder))
+    local('upper_rod_' + s, n('shoulder'), 'joint', rod(JOINT.upperRod, ARM.upper))
+    local('elbow_joint_' + s, n('foreArm'), 'joint', ball(JOINT.elbow))
+    local('lower_rod_' + s, n('elbow'), 'joint', rod(JOINT.lowerRod, ARM.lower))
+    local('wrist_joint_' + s, n('hand'), 'joint', ball(JOINT.wrist))
+    add('hip_joint_' + s, 'torso', 'joint', ball(JOINT.hip, PIVOT[n('leg')]))
+    local('leg_' + s, n('leg'), 'joint', rod(JOINT.legRod, LEG_LENGTH))
+    local('foot_ankle_' + s, n('foot'), 'joint', ball(JOINT.ankle, [0, 0.034, 0]))
+    // the shells
+    local('upper_arm_' + s, n('upperArm'), 'body', upperArm())
+    local('fore_arm_' + s, n('foreArm'), 'body', foreArm())
+    local('hand_' + s, n('hand'), 'accent', mitten(side))
+    local('foot_' + s, n('foot'), 'accent', footMesh())
+    // trim rings where the shells meet their joints, in the eyes' colour: they mark each joint at a glance
+    local('ring_shoulder_' + s, n('upperArm'), 'trim', ring(JOINT.upper[0] - 0.007, ARM.r0 * SH))
+    local('ring_elbow_' + s, n('foreArm'), 'trim', ring(JOINT.fore[0] - 0.007, ARM.r1 * 0.96 * SH))
+    local('ring_ankle_' + s, n('foot'), 'trim', ring(FOOT.shaft.at[1] + 0.02, FOOT.shaft.r[0] * 1.01))
   }
   return parts
 }

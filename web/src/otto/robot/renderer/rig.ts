@@ -101,7 +101,7 @@ export function armAngles(arm: ArmInput, sit: number, walkSwing: number, air: nu
   const rest = 1 - smooth(0, 1, r)
   forward += 0.55 * sit * rest
   out -= 0.07 * sit * rest
-  // ext stretches the clay arm: a reaching arm is longer than a hanging one
+  // ext lengthens the arm: a reaching arm is longer than a hanging one (its rods slide out of the shells)
   return { out, forward, elbowUp, elbowForward, stretch: 1 + 0.45 * clamp(arm.ext, 0, 1) }
 }
 
@@ -165,10 +165,13 @@ export function solvePose(p: PoseInput): Pose {
     const g = armAngles(arm, sit, walkSwing, hop.air)
     const shoulder = chain(torso, T(rel(('shoulder' + s) as NodeName, 'torso')), rotX(-g.forward), rotZ(side * g.out))
     const elbow = chain(shoulder, translation(0, -ARM.upper * g.stretch, 0), rotZ(side * g.elbowUp), rotX(-g.elbowForward))
-    // the arm pieces stretch along their length; the joints below are placed from the unstretched frames
+    // the rods stretch along their length; the joints below are placed from the unstretched frames
     fig[('shoulder' + s) as NodeName] = g.stretch === 1 ? shoulder : chain(shoulder, scaling(1, g.stretch, 1))
     fig[('elbow' + s) as NodeName] = g.stretch === 1 ? elbow : chain(elbow, scaling(1, g.stretch, 1))
     fig[('hand' + s) as NodeName] = chain(elbow, translation(0, -ARM.lower * g.stretch, 0), rotZ(side * 0.08 * g.elbowUp))
+    // the shells ride the unstretched frames: a reaching arm slides its rods out of them instead of stretching them
+    fig[('upperArm' + s) as NodeName] = shoulder
+    fig[('foreArm' + s) as NodeName] = elbow
   }
 
   // feet: step in the walk, lie forward with the soles out when sitting; legs stretch from hip to ankle

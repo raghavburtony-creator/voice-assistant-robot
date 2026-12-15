@@ -281,7 +281,7 @@ in vec3 vLocal;
 out vec4 fragColor;
 uniform vec3 uCam;
 uniform vec3 uAlbedo;
-uniform int uKind;      // 0 clay, 1 the screen
+uniform int uKind;      // 0 clay, 1 the screen, 2 a joint (darker, a little glossier, like graphite)
 uniform vec3 uOccOn;    // which of the occluders shade this part (a part never shades itself)
 uniform vec4 uFaceMap;  // the screen: q = (head-frame point - xyz) / w
 ${GLSL_COMMON}
@@ -306,6 +306,11 @@ void main() {
     col += vec3(0.6, 0.66, 0.75)*fres*0.10;
   } else {
     col = clayLight(uAlbedo, n, vWorld, v, uOccOn, 1.0);
+    if (uKind == 2) {
+      // The joints: a tight highlight, so the balls and rods read as harder parts than the shells round them.
+      vec3 hv = normalize(normalize(vec3(0.50, 0.80, 0.75)) + v);
+      col += vec3(pow(max(dot(n, hv), 0.0), 50.0)*0.22);
+    }
   }
   col = pow(max(col, vec3(0.0)), vec3(0.94));
   fragColor = vec4(col, 1.0);
