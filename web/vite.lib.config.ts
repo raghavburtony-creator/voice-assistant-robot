@@ -2,7 +2,7 @@
 // loaded chunk for the robot's WebGL scene, and dist-lib/types (from tsconfig.lib.json).
 //
 // Dependencies: React and ReactDOM render Otto inside his shadow root and are bundled, so a page needs nothing else (a
-// React app gets a second, private copy, isolated in the element). There is no Three.js: the robot is one WebGL 2 shader.
+// React app gets a second, private copy, isolated in the element). There is no Three.js: the robot is plain WebGL 2 meshes built in code (D-42).
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 

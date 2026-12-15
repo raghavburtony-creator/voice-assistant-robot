@@ -1,9 +1,9 @@
-// What Otto wears: the pop-out / swap / pop-in rules (props.ts, core), and how the robot's shader picks the variant
-// that draws them (renderer/shaders.ts), so wearing nothing stays the robot's own, cheapest program.
+// What Otto wears: the pop-out / swap / pop-in rules (props.ts, core), and how the renderer picks the programs that
+// draw them (renderer/shaders.ts), so wearing nothing never runs the props pass.
 import { describe, expect, it } from 'vitest'
 import { NO_PROPS, PROPS, PROP_SLOTS, propId, type PropSet } from './robot'
 import { PROP_IN_S, PROP_OUT_S, PROP_OVERSHOOT, createPropEase, popIn, stepProps, type PropEase } from './props'
-import { PROPS_PATCHES, fragSource, shaderVariant, type ClayControl } from './renderer/ClayRobot'
+import { PROPS_FRAGMENT, meshFragSource, shaderVariant, type ClayControl } from './renderer/ClayRobot'
 
 const DT = 1 / 60
 const wear = (over: Partial<PropSet>): PropSet => ({ ...NO_PROPS, ...over })
@@ -155,42 +155,18 @@ describe('the shader variant that draws what he wears', () => {
     expect(shaderVariant(ctl({ propEyes: 6, glyphL: 3 }))).toBe(2) // the props variant carries the faces code too
   })
 
-  it('compiles no props code into the default or faces variants', () => {
+  it('keeps props out of Otto’s own programs, and the faces code out of the plain one', () => {
     for (const faces of [false, true]) {
-      const src = preprocess(fragSource(faces))
-      expect(src).not.toMatch(/uProp|uPop|propsHead|neckProp|propOverlay|propPaint/)
-      expect(src).toContain('vec2 head(vec3 p, bool fine)')
+      const src = preprocess(meshFragSource(faces))
+      expect(src).not.toMatch(/uProp|uPop|eyesProp|headProp|neckProp/)
+      expect(src).toContain('facePaint(')
+      expect(/glyphSD\(/.test(src), String(faces)).toBe(faces)
     }
-    expect(fragSource(false)).toBe(fragSource(false, false))
-    const dressed = preprocess(fragSource(true, true))
-    expect(dressed).toMatch(/propsMarch\(ro, rd/)
-    expect(dressed).toMatch(/glyphSD/) // with the faces code
-  })
-
-  it('keeps props out of the robot’s own field, so its shadows, occlusion and normals cost what they did', () => {
-    const body = (src: string, name: string) => { const i = src.indexOf(name); return src.slice(i, src.indexOf('\n}\n', i)) }
-    const plain = preprocess(fragSource(true)), dressed = preprocess(fragSource(true, true))
-    for (const fn of ['vec2 head(vec3 p, bool fine)', 'vec2 sceneD(vec3 ps, bool fine)', 'float softShadow(', 'float calcAO(']) {
-      expect(body(dressed, fn), fn).toBe(body(plain, fn))
-    }
-    // The props field is compiled into the march and the normal's loop only.
-    expect(dressed.match(/propsD\(/g)?.length).toBe(3) // its definition and those two calls
+    expect(PROPS_FRAGMENT).toMatch(/uProp/)
+    expect(PROPS_FRAGMENT).toMatch(/gl_FragDepth/) // so a prop hides behind his hand and in front of his head
   })
 
   it('draws every prop the kit lists', () => {
-    const dressed = preprocess(fragSource(true, true))
-    for (const slot of PROP_SLOTS) for (const name of PROPS[slot]) expect(dressed, `${slot} ${name}`).toContain(`// ${name}`)
-  })
-
-  it('splices the props code in at anchors that each occur once, every piece marked as Otto’s (D-39)', () => {
-    for (const faces of [false, true]) {
-      const plain = fragSource(faces)
-      const dressed = fragSource(faces, true)
-      for (const [anchor, text] of PROPS_PATCHES) {
-        expect(plain.split(anchor).length - 1, anchor).toBe(1)
-        expect(dressed).toContain(text)
-        expect(text, anchor).toMatch(/Otto/)
-      }
-    }
+    for (const slot of PROP_SLOTS) for (const name of PROPS[slot]) expect(PROPS_FRAGMENT, `${slot} ${name}`).toContain(`// ${name}`)
   })
 })
