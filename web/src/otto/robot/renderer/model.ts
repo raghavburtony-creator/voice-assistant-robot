@@ -13,7 +13,7 @@
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
 import {
-  capsule, finish, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, rotX, rotZ,
+  capsule, finish, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, tubeLoop, rotX, rotZ,
   translation, chain, type Mesh, type Vec3,
 } from './mesh'
 
@@ -36,12 +36,12 @@ export const PIVOT: Readonly<Record<NodeName, Vec3>> = {
   torso: [0, 0.115, 0],
   head: [0, 0.455, 0],
   antenna: [0, 0.998, 0.0],
-  shoulderL: [-0.175, 0.405, 0.0], elbowL: [-0.214, 0.313, 0.0], handL: [-0.243, 0.244, 0.0],
-  shoulderR: [0.175, 0.405, 0.0], elbowR: [0.214, 0.313, 0.0], handR: [0.243, 0.244, 0.0],
+  shoulderL: [-0.19, 0.405, 0.03], elbowL: [-0.233, 0.313, 0.03], handL: [-0.264, 0.244, 0.03],
+  shoulderR: [0.19, 0.405, 0.03], elbowR: [0.233, 0.313, 0.03], handR: [0.264, 0.244, 0.03],
   legL: [-0.105, 0.13, 0.0], legR: [0.105, 0.13, 0.0],
   footL: [-0.105, 0.075, 0.0], footR: [0.105, 0.075, 0.0],
-  upperArmL: [-0.175, 0.405, 0.0], foreArmL: [-0.214, 0.313, 0.0],
-  upperArmR: [0.175, 0.405, 0.0], foreArmR: [0.214, 0.313, 0.0],
+  upperArmL: [-0.19, 0.405, 0.03], foreArmL: [-0.233, 0.313, 0.03],
+  upperArmR: [0.19, 0.405, 0.03], foreArmR: [0.233, 0.313, 0.03],
 }
 
 // ---------------------------------------------------------------- measurements (figure units)
@@ -98,8 +98,12 @@ export const FOOT = {
  */
 export const JOINT = {
   neck: { y: 0.418, r: 0.165, h: 0.026 },
-  waist: { lo: 0.201, hi: 0.217, scale: 0.94 },
-  shoulder: 0.036, elbow: 0.031, wrist: 0.025, hip: 0.04, ankle: 0.034,
+  /** Where the pelvis ends underneath: high enough that the hip joints and legs show from the front. */
+  pelvisBottom: 0.158,
+  /** The head's seam: a dark line round the shell where its back meets its sides (depth from the head's centre). */
+  headSeam: { z: 0.005, r: 0.0055 },
+  waist: { lo: 0.203, hi: 0.215, scale: 0.965 },
+  shoulder: 0.036, elbow: 0.031, wrist: 0.025, hip: 0.037, ankle: 0.029,
   upperRod: 0.022, lowerRod: 0.019, legRod: 0.03,
   /** Where the shells end along the arm (shoulder frame, then elbow frame), and their rolled ends. */
   upper: [-0.02, -0.093] as [number, number], fore: [-0.017, -0.068] as [number, number], bevel: 0.014,
@@ -288,10 +292,21 @@ function pearPiece(y0: number, y1: number, roll0: number, roll1: number, scale =
 function torsoMeshes(): { pelvis: Mesh; waist: Mesh; chest: Mesh } {
   const { lo, hi, scale } = JOINT.waist
   return {
-    pelvis: pearPiece(TORSO_PROFILE[0][0], lo + 0.004, 0, 0.014),
-    waist: pearPiece(lo - 0.006, hi + 0.006, 0.008, 0.008, scale),
-    chest: pearPiece(hi - 0.004, TORSO_PROFILE[TORSO_PROFILE.length - 1][0], 0.014, 0),
+    pelvis: pearPiece(JOINT.pelvisBottom, lo + 0.003, 0.016, 0.006),
+    waist: pearPiece(lo - 0.004, hi + 0.004, 0.004, 0.004, scale),
+    chest: pearPiece(hi - 0.003, TORSO_PROFILE[TORSO_PROFILE.length - 1][0], 0.006, 0),
   }
+}
+/** The head's seam: a thin dark line round the shell where its rounded back meets its sides, so the head reads as two halves fitted together. */
+function headSeam(): Mesh {
+  const { a, b, m, back, backRound } = HEAD
+  const { z, r } = JOINT.headSeam
+  const f = Math.min(1, Math.max(0, (z - back) / backRound))
+  const sc = Math.pow(1 - Math.pow(1 - f, 2.1), 1 / 2.1)
+  const path: [number, number][] = []
+  for (let j = 0; j < 96; j++) path.push(squircle((2 * Math.PI * j) / 96, a * sc, b * sc, m))
+  const C = HEAD.centre
+  return outward(tubeLoop(path, (u, v, _out, up) => [C[0] + u, C[1] + v, C[2] + z + up], r, r, 10))
 }
 /** The neck: a dark collar between the chest and the head, so the head reads as a unit sitting on a joint. */
 function neckMesh(): Mesh {
@@ -352,7 +367,7 @@ function mitten(side: -1 | 1): Mesh {
 function footMesh(): Mesh {
   const { shaft, sole } = FOOT
   // the boot's cuff is a short shell with a rolled top; the ankle joint shows above it
-  const cuff = shellTube(0.028, -0.02, shaft.r[0], shaft.r[0] * 1.02, 0.014, 28)
+  const cuff = shellTube(0.014, -0.02, shaft.r[0], shaft.r[0] * 1.02, 0.012, 28)
   return merge(at(cuff, shaft.at), at(outward(superquadric(sole.r, sole.e, 28, 16)), sole.at))
 }
 
@@ -371,6 +386,7 @@ export function buildOtto(): Part[] {
   const head = headMeshes()
   add('head_shell', 'head', 'shell', head.shell)
   add('head_frame', 'head', 'frame', head.frame)
+  add('head_seam', 'head', 'joint', headSeam())
   add('screen', 'head', 'screen', head.screen)
   add('ear_hub_L', 'head', 'joint', earHub(-1))
   add('ear_hub_R', 'head', 'joint', earHub(1))
@@ -387,7 +403,7 @@ export function buildOtto(): Part[] {
     local('wrist_joint_' + s, n('hand'), 'joint', ball(JOINT.wrist))
     add('hip_joint_' + s, 'torso', 'joint', ball(JOINT.hip, PIVOT[n('leg')]))
     local('leg_' + s, n('leg'), 'joint', rod(JOINT.legRod, LEG_LENGTH))
-    local('foot_ankle_' + s, n('foot'), 'joint', ball(JOINT.ankle, [0, 0.034, 0]))
+    local('foot_ankle_' + s, n('foot'), 'joint', ball(JOINT.ankle, [0, 0.024, 0]))
     // the shells
     local('upper_arm_' + s, n('upperArm'), 'body', upperArm())
     local('fore_arm_' + s, n('foreArm'), 'body', foreArm())
@@ -396,7 +412,7 @@ export function buildOtto(): Part[] {
     // trim rings where the shells meet their joints, in the eyes' colour: they mark each joint at a glance
     local('ring_shoulder_' + s, n('upperArm'), 'trim', ring(JOINT.upper[0] - 0.007, ARM.r0 * SH))
     local('ring_elbow_' + s, n('foreArm'), 'trim', ring(JOINT.fore[0] - 0.007, ARM.r1 * 0.96 * SH))
-    local('ring_ankle_' + s, n('foot'), 'trim', ring(FOOT.shaft.at[1] + 0.02, FOOT.shaft.r[0] * 1.01))
+    local('ring_ankle_' + s, n('foot'), 'trim', ring(FOOT.shaft.at[1] + 0.006, FOOT.shaft.r[0] * 1.01))
   }
   return parts
 }
