@@ -277,22 +277,22 @@ vec2 sceneD(vec3 ps, bool fine) {
   // also reaches out, so the hand clears the big head, as in the wave on the sheet.
   // The shoulders sit inside the upper torso, so no part of the sleeve pokes out above it as a separate bump, and
   // the arm hangs a little away from the side so the grey hand shows beside the hip, as on the sheet.
-  vec3 leftRoot = vec3(-0.62, -0.80 + 0.10 * sit, 0.04);
-  vec3 rightRoot = vec3(0.62, -0.80 + 0.10 * sit, 0.04);
-  vec3 hang = vec3(0.30, -0.48, 0.06);
+  vec3 leftRoot = vec3(-0.64, -0.80 + 0.10 * sit, 0.04);
+  vec3 rightRoot = vec3(0.64, -0.80 + 0.10 * sit, 0.04);
+  vec3 hang = vec3(0.24, -0.50, 0.10);
   float upL = clamp((uLimbs.x - 0.5) / 1.2, 0.0, 1.0), upR = clamp((uLimbs.z - 0.5) / 1.2, 0.0, 1.0);
-  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.80 * upL);
-  vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.80 * upR);
+  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.55 * upL);
+  vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.55 * upR);
   lv.z += 0.25 * upL;
   rv.z += 0.25 * upR;
   lv.z += 0.14 * min(uLimbs.y, 1.2) - 0.40 * stride * (1.0 - upL);
   rv.z += 0.14 * min(uLimbs.w, 1.2) + 0.40 * stride * (1.0 - upR);
-  lv = mix(lv, vec3(0.14, -0.28, 0.50), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
-  rv = mix(rv, vec3(-0.14, -0.28, 0.50), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
+  lv = mix(lv, vec3(0.08, -0.30, 0.74), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
+  rv = mix(rv, vec3(-0.08, -0.30, 0.74), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
   float angL = -min(uLimbs.x * 0.93, 1.72), angR = min(uLimbs.z * 0.93, 1.72);
   vec3 leftEnd = leftRoot + rotZ(lv, angL);
   vec3 rightEnd = rightRoot + rotZ(rv, angR);
-  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.17), sdCapsule(p, rightRoot, rightEnd, 0.17));
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.19), sdCapsule(p, rightRoot, rightEnd, 0.19));
   vec3 thumbL = leftEnd + rotZ(vec3(0.15, 0.06, 0.13), angL);
   vec3 thumbR = rightEnd + rotZ(vec3(-0.15, 0.06, 0.13), angR);
   float hands = min(length((p - leftEnd) / vec3(1.0, 1.1, 0.9)) - 0.23, length((p - rightEnd) / vec3(1.0, 1.1, 0.9)) - 0.23);
