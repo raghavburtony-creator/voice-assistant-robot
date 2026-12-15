@@ -11,7 +11,10 @@ const shot = async name => {
   // Hide the lab's own text for the picture only, so Otto stands on a clean page (visibility keeps the layout still).
   const style = await page.addStyleTag({ content: 'body * { visibility: hidden !important } .otto-robot, .otto-robot * { visibility: visible !important }' })
   await page.waitForTimeout(150)
-  const png = await robot.screenshot()
+  // A page clip, not robot.screenshot(): that waits for the element to stand still, so walking frames came out
+  // only after he had arrived.
+  const bb = await robot.boundingBox()
+  const png = await page.screenshot({ clip: { x: bb.x, y: bb.y, width: bb.width, height: bb.height } })
   await style.evaluate(el => el.remove())
   console.log(`=====BEGIN ${name}=====`)
   console.log(png.toString('base64'))
@@ -33,13 +36,10 @@ await page.waitForTimeout(2500)
 await robot.click(); await page.waitForTimeout(150); await shot('m3_hop')
 await page.waitForTimeout(1500)
 await page.getByRole('button', { name: 'Left', exact: true }).click()
-for (let i = 0; i < 12; i++) { const bb = await robot.boundingBox(); console.log(`WALKDBG t=${i * 150} x=${bb && Math.round(bb.x)}`); await page.waitForTimeout(150) }
-console.log('WALKDBG reduced=' + await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
-console.log('WALKDBG log=' + (await page.locator('body').innerText()).split('\n').filter(l => /walk|depart|arriv|Otto:/i.test(l)).slice(0, 12).join(' | '))
-await page.getByRole('button', { name: 'Home', exact: true }).click()
-await page.waitForTimeout(500); await shot('m4_walk_a')
-await page.waitForTimeout(60); await shot('m4_walk_b')
-await page.waitForTimeout(60); await shot('m4_walk_c')
+await page.waitForTimeout(900); await shot('m4_walk_a')
+await page.waitForTimeout(100); await shot('m4_walk_b')
+await page.waitForTimeout(100); await shot('m4_walk_c')
+await page.waitForTimeout(100); await shot('m4_walk_d')
 await page.waitForTimeout(5000)
 await page.getByRole('button', { name: 'Home', exact: true }).click()
 await page.waitForTimeout(6000)
@@ -48,4 +48,4 @@ await page.waitForTimeout(3000); await shot('m5_sit')
 await face('lowBattery'); await page.waitForTimeout(2500); await shot('m6_sit_battery')
 await face('happy'); await gesture('welcomeWave'); await page.waitForTimeout(900); await shot('m7_sit_wave')
 await browser.close()
-// rerun 12
+// rerun 13
