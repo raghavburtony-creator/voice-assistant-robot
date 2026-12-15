@@ -187,7 +187,9 @@ export default function ClayScene({ pose, expression, mouth, onActivate, gesture
         // Walking: the stage moves the frame; the legs match its speed, the body turns its way and leans into it.
         const heading = loco && !loco.hidden ? loco.heading : 0
         ctl.travel = loco && !still ? loco.v : 0
-        ctl.turn = heading * BODY_TURN + view
+        const turn = heading * BODY_TURN + view
+        moved += Math.abs(turn - ctl.turn)
+        ctl.turn = turn
         ctl.lean = loco ? LEAN * Math.sign(loco.v) * loco.speed : 0
         const walking = Math.abs(heading)
         moved += Math.abs(ctl.travel) + walking
