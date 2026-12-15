@@ -250,14 +250,16 @@ vec2 sceneD(vec3 ps, bool fine) {
   vec3 b = p - vec3(0.0, -1.24 + 0.10 * sit + 0.04 * abs(cos(stepPh)) * walk, 0.0);
   b = rotZ(b, sway * 0.5);
   b.x *= 1.0 + 0.06 * b.y;
-  // As deep as it is wide, so it sits under the big head from the side too, as in the drawings.
-  float torso = sdRoundBox(b, vec3(0.42, 0.22 - 0.08 * sit, 0.42), 0.30);
+  // A soft, rounded bean rather than a box, as deep as it is wide, so it sits under the big head from the side
+  // too, as in the drawings: a small core with a big rounding, blended into a squashed ball for the belly.
+  float torso = sdRoundBox(b, vec3(0.24, 0.08 - 0.05 * sit, 0.20), 0.46);
+  torso = sminK(torso, length(b / vec3(0.70, 0.58, 0.66)) * 0.58 - 0.58, 0.12);
   float liftL = 0.16 * max(stride, 0.0), liftR = 0.16 * max(-stride, 0.0);
   // Standing: short thick legs under the torso. Sitting: the same legs lying forward, feet toward the viewer.
   vec3 legAt = mix(vec3(0.28, -0.56, 0.02), vec3(0.32, -0.30, 0.54), sit);
-  vec3 legSize = mix(vec3(0.12, 0.10, 0.18), vec3(0.13, 0.10, 0.26), sit);
-  float legs = min(sdRoundBox(b - vec3(-legAt.x, legAt.y + liftL, legAt.z + 0.26 * stride), legSize, 0.12),
-                   sdRoundBox(b - vec3( legAt.x, legAt.y + liftR, legAt.z - 0.26 * stride), legSize, 0.12));
+  vec3 legSize = mix(vec3(0.06, 0.05, 0.10), vec3(0.07, 0.05, 0.18), sit);
+  float legs = min(sdRoundBox(b - vec3(-legAt.x, legAt.y + liftL, legAt.z + 0.26 * stride), legSize, 0.17),
+                   sdRoundBox(b - vec3( legAt.x, legAt.y + liftR, legAt.z - 0.26 * stride), legSize, 0.17));
   torso = sminK(torso, legs, 0.08);
   d = opU(d, vec2(torso, 1.0));
   // Arms: chunky stubs held a little out from the body. Raise turns each arm outward and up (both sides the same way),
