@@ -239,36 +239,42 @@ vec2 head(vec3 p, bool fine) {
 vec2 sceneD(vec3 ps, bool fine) {
   vec3 p = bodySpace(ps);
   vec2 d = head(p, fine);
+  // The lower body follows Raghav's reference sheet: a soft pear of a torso that widens a little toward the
+  // bottom, short legs mostly hidden under it, rounded chunky feet, and short round arms with mitten hands.
   // Sitting (uSit 0..1): the whole robot drops, the torso settles a little and the legs swing forward onto the floor.
   float sit = uSit;
-  // Walking: a real stride, as in the walk drawing. Each leg swings forward and lifts in turn, the arms swing
-  // against the legs, and the body rocks and bobs a little with each step.
+  // Walking: a real stride. Each foot swings forward and lifts in turn, the arms swing against the legs, and the
+  // body rocks and bobs a little with each step.
   float walk = clamp(abs(uWalk) / 120.0, 0.0, 1.0) * (1.0 - sit);
   float stepPh = uTime * 8.0;
   float stride = sin(stepPh) * walk;
   float sway = 0.06 * stride;
   vec3 b = p - vec3(0.0, -1.24 + 0.10 * sit + 0.04 * abs(cos(stepPh)) * walk, 0.0);
   b = rotZ(b, sway * 0.5);
-  b.x *= 1.0 + 0.06 * b.y;
-  // A soft, rounded bean rather than a box, as deep as it is wide, so it sits under the big head from the side
-  // too, as in the drawings: a small core with a big rounding, blended into a squashed ball for the belly.
-  float torso = sdRoundBox(b, vec3(0.24, 0.08 - 0.05 * sit, 0.20), 0.46);
-  torso = sminK(torso, length(b / vec3(0.70, 0.58, 0.66)) * 0.58 - 0.58, 0.12);
-  float liftL = 0.16 * max(stride, 0.0), liftR = 0.16 * max(-stride, 0.0);
-  // Standing: short thick legs under the torso. Sitting: the same legs lying forward, feet toward the viewer.
-  vec3 legAt = mix(vec3(0.28, -0.56, 0.02), vec3(0.32, -0.30, 0.54), sit);
-  vec3 legSize = mix(vec3(0.06, 0.05, 0.10), vec3(0.07, 0.05, 0.18), sit);
-  float legs = min(sdRoundBox(b - vec3(-legAt.x, legAt.y + liftL, legAt.z + 0.26 * stride), legSize, 0.17),
-                   sdRoundBox(b - vec3( legAt.x, legAt.y + liftR, legAt.z - 0.26 * stride), legSize, 0.17));
-  torso = sminK(torso, legs, 0.08);
+  // Pear: narrower at the shoulders, fuller at the bottom, in width and in depth, with no hard corners.
+  vec3 t = b;
+  t.xz *= 1.0 + 0.20 * clamp(t.y, -0.7, 0.7);
+  float torso = sdRoundBox(t, vec3(0.30, 0.16 - 0.05 * sit, 0.22), 0.44);
+  torso = sminK(torso, (length(t / vec3(0.76, 0.62, 0.68)) - 1.0) * 0.62, 0.10);
+  // Legs: short stubs under the torso, ending in rounded feet that point a little forward.
+  float liftL = 0.12 * max(stride, 0.0), liftR = 0.12 * max(-stride, 0.0);
+  vec3 footAt = mix(vec3(0.30, -0.64, 0.08), vec3(0.34, -0.26, 0.66), sit);
+  vec3 hipL = vec3(-0.28, -0.42, 0.04), hipR = vec3(0.28, -0.42, 0.04);
+  vec3 footL = vec3(-footAt.x, footAt.y + liftL, footAt.z + 0.22 * stride);
+  vec3 footR = vec3( footAt.x, footAt.y + liftR, footAt.z - 0.22 * stride);
+  float legs = min(sdCapsule(b, hipL, footL + vec3(0.0, 0.06, -0.06), 0.14), sdCapsule(b, hipR, footR + vec3(0.0, 0.06, -0.06), 0.14));
+  vec3 footSize = mix(vec3(0.10, 0.05, 0.17), vec3(0.11, 0.17, 0.06), sit);
+  float feet = min(sdRoundBox(b - footL, footSize, 0.10), sdRoundBox(b - footR, footSize, 0.10));
+  legs = sminK(legs, feet, 0.06);
+  torso = sminK(torso, legs, 0.05);
   d = opU(d, vec2(torso, 1.0));
-  // Arms: chunky stubs held a little out from the body. Raise turns each arm outward and up (both sides the same way),
-  // reach (y, w) lengthens it and brings it forward, walking swings them, and sitting rests the hands on the legs.
-  // A raised arm also reaches out, so the hand clears the big head (as in the drawings' wave), and the turn is
-  // eased so even a full cheer keeps the hands beside the head rather than behind it.
-  vec3 leftRoot = vec3(-0.70, -0.96 + 0.10 * sit, 0.04);
-  vec3 rightRoot = vec3(0.70, -0.96 + 0.10 * sit, 0.04);
-  vec3 hang = vec3(0.24, -0.38, 0.10);
+  // Arms: short round sleeves from the shoulders, hanging close to the sides, with mitten hands (a round palm and
+  // a thumb toward the front). Raise turns each arm outward and up (both sides the same way), reach (y, w)
+  // lengthens it and brings it forward, walking swings them, and sitting rests the hands on the legs. A raised arm
+  // also reaches out, so the hand clears the big head, as in the wave on the sheet.
+  vec3 leftRoot = vec3(-0.64, -0.88 + 0.10 * sit, 0.04);
+  vec3 rightRoot = vec3(0.64, -0.88 + 0.10 * sit, 0.04);
+  vec3 hang = vec3(0.16, -0.40, 0.06);
   float upL = clamp((uLimbs.x - 0.5) / 1.2, 0.0, 1.0), upR = clamp((uLimbs.z - 0.5) / 1.2, 0.0, 1.0);
   vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.25 * min(uLimbs.y, 1.2) + 0.85 * upL);
   vec3 rv = hang * (1.0 + 0.25 * min(uLimbs.w, 1.2) + 0.85 * upR);
@@ -276,13 +282,18 @@ vec2 sceneD(vec3 ps, bool fine) {
   rv.z += 0.25 * upR;
   lv.z += 0.14 * min(uLimbs.y, 1.2) - 0.40 * stride * (1.0 - upL);
   rv.z += 0.14 * min(uLimbs.w, 1.2) + 0.40 * stride * (1.0 - upR);
-  lv = mix(lv, vec3(0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
-  rv = mix(rv, vec3(-0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
-  vec3 leftEnd = leftRoot + rotZ(lv, -min(uLimbs.x * 0.8, 1.75));
-  vec3 rightEnd = rightRoot + rotZ(rv, min(uLimbs.z * 0.8, 1.75));
-  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.16), sdCapsule(p, rightRoot, rightEnd, 0.16));
-  arms = sminK(arms, min(length(p - leftEnd) - 0.18, length(p - rightEnd) - 0.18), 0.06);
-  d = opU(d, vec2(sminK(arms, torso, 0.04), 1.0));
+  lv = mix(lv, vec3(0.10, -0.22, 0.40), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
+  rv = mix(rv, vec3(-0.10, -0.22, 0.40), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
+  float angL = -min(uLimbs.x * 0.8, 1.75), angR = min(uLimbs.z * 0.8, 1.75);
+  vec3 leftEnd = leftRoot + rotZ(lv, angL);
+  vec3 rightEnd = rightRoot + rotZ(rv, angR);
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.15), sdCapsule(p, rightRoot, rightEnd, 0.15));
+  vec3 thumbL = leftEnd + rotZ(vec3(0.12, 0.05, 0.11), angL);
+  vec3 thumbR = rightEnd + rotZ(vec3(-0.12, 0.05, 0.11), angR);
+  float hands = min(length((p - leftEnd) / vec3(1.0, 1.1, 0.9)) - 0.19, length((p - rightEnd) / vec3(1.0, 1.1, 0.9)) - 0.19);
+  hands = sminK(hands, min(length(p - thumbL) - 0.075, length(p - thumbR) - 0.075), 0.04);
+  arms = sminK(arms, hands, 0.05);
+  d = opU(d, vec2(sminK(arms, torso, 0.03), 1.0));
   return d;
 }
 vec3 normalAt(vec3 p) {
