@@ -71,7 +71,7 @@ float propsD(vec3 p) {
     d = min(d, hat * HEAD_SCALE / max(uPop.y, 0.08));
   }
   if (uProp.z > 0.5 && uPop.z > 0.001) {
-    vec3 n = p - vec3(0.0, -0.86, 0.44);
+    vec3 n = bodySpace(p) - vec3(0.0, -0.74, 0.52);
     int neckId = int(uProp.z + 0.5);
     float neck = sdRoundBox(n, vec3(0.42, 0.10, 0.12), 0.08);
     // bowTie
@@ -143,6 +143,7 @@ uniform int uMouthShape;
 uniform float uMouth[5];
 uniform float uMouthOn;
 uniform float uWarm;
+uniform float uSit;
 uniform float uWalk;
 uniform float uHop;
 uniform float uSquash;
@@ -176,6 +177,7 @@ vec3 bodySpace(vec3 p) {
   p = rotY(p, uBody.x);
   p += vec3(0.0, -0.58, 0.0);
   p.y -= uBody.z + uHop;
+  p.y += 0.36 * uSit;
   p.x *= 1.0 + uSquash;
   p.y *= 1.0 - uSquash;
   return p;
@@ -209,8 +211,8 @@ float ellipse2(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 // The head field is stable across the plain, face and wardrobe programs.
 // Otto's look follows Raghav's own drawings: a wide, soft rounded head in dark grey clay, a thick light grey frame
 // round a black screen with big round lemon-yellow eyes and a small "D" smile, a light grey ear disc with a hub on
-// each side, two short dark antenna nubs on top, and a small near-black body with arms held at its sides and two
-// short thick legs. Materials: 1 body, 2 screen, 3 antennas, 4 head shell, 5 frame and ears.
+// each side, two short dark antenna nubs on top, and a chunky near-black body with stubby arms held a little out and two
+// short thick legs. He can sit (uSit). Materials: 1 body, 2 screen, 3 antennas, 4 head shell, 5 frame and ears.
 float windowSD(vec3 q) { return sdRoundRect2(q.xy - VISOR_AT, VISOR_R, VISOR_ROUND); }
 vec2 head(vec3 p, bool fine) {
   vec3 q = headSpace(p);
@@ -237,25 +239,37 @@ vec2 head(vec3 p, bool fine) {
 vec2 sceneD(vec3 ps, bool fine) {
   vec3 p = bodySpace(ps);
   vec2 d = head(p, fine);
-  float sway = sin(uTime * 7.0) * clamp(abs(uWalk) * 0.025, 0.0, 0.08);
-  vec3 b = p - vec3(0.0, -1.10, 0.0);
+  // Sitting (uSit 0..1): the whole robot drops, the torso settles a little and the legs swing forward onto the floor.
+  float sit = uSit;
+  float sway = sin(uTime * 7.0) * clamp(abs(uWalk) * 0.025, 0.0, 0.08) * (1.0 - sit);
+  vec3 b = p - vec3(0.0, -1.24 + 0.10 * sit, 0.0);
   b = rotZ(b, sway * 0.5);
-  b.x *= 1.0 + 0.08 * b.y;
-  float torso = sdRoundBox(b, vec3(0.34, 0.20, 0.24), 0.28);
+  b.x *= 1.0 + 0.06 * b.y;
+  float torso = sdRoundBox(b, vec3(0.42, 0.22 - 0.08 * sit, 0.30), 0.30);
   float liftL = max(sway, 0.0) * 0.8, liftR = max(-sway, 0.0) * 0.8;
-  float legs = min(sdRoundBox(b - vec3(-0.25, -0.64 + liftL, 0.02), vec3(0.09, 0.16, 0.10), 0.12),
-                   sdRoundBox(b - vec3( 0.25, -0.64 + liftR, 0.02), vec3(0.09, 0.16, 0.10), 0.12));
-  torso = sminK(torso, legs, 0.05);
+  // Standing: short thick legs under the torso. Sitting: the same legs lying forward, feet toward the viewer.
+  vec3 legAt = mix(vec3(0.28, -0.56, 0.02), vec3(0.32, -0.30, 0.44), sit);
+  vec3 legSize = mix(vec3(0.12, 0.10, 0.14), vec3(0.13, 0.10, 0.24), sit);
+  float legs = min(sdRoundBox(b - vec3(-legAt.x, legAt.y + liftL, legAt.z), legSize, 0.12),
+                   sdRoundBox(b - vec3( legAt.x, legAt.y + liftR, legAt.z), legSize, 0.12));
+  torso = sminK(torso, legs, 0.08);
   d = opU(d, vec2(torso, 1.0));
-  vec3 leftRoot = vec3(-0.58, -0.82, 0.04);
-  vec3 rightRoot = vec3(0.58, -0.82, 0.04);
-  vec3 leftEnd = leftRoot + rotZ(vec3(-0.06, -0.34, 0.16), uLimbs.x);
-  vec3 rightEnd = rightRoot + rotZ(vec3(0.06, -0.34, 0.16), -uLimbs.z);
-  leftEnd.y -= uLimbs.y * 0.10;
-  rightEnd.y -= uLimbs.w * 0.10;
-  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.13), sdCapsule(p, rightRoot, rightEnd, 0.13));
-  arms = sminK(arms, min(length(p - leftEnd) - 0.15, length(p - rightEnd) - 0.15), 0.06);
-  d = opU(d, vec2(arms, 1.0));
+  // Arms: chunky stubs held a little out from the body. Raise turns each arm outward and up (both sides the same way),
+  // reach (y, w) lengthens it and brings it forward, walking swings them, and sitting rests the hands on the legs.
+  vec3 leftRoot = vec3(-0.66, -0.96 + 0.10 * sit, 0.04);
+  vec3 rightRoot = vec3(0.66, -0.96 + 0.10 * sit, 0.04);
+  vec3 hang = vec3(0.18, -0.40, 0.08);
+  vec3 lv = vec3(-hang.x, hang.y, hang.z) * (1.0 + 0.35 * min(uLimbs.y, 1.2));
+  vec3 rv = hang * (1.0 + 0.35 * min(uLimbs.w, 1.2));
+  lv.z += 0.14 * min(uLimbs.y, 1.2) + 2.4 * sway;
+  rv.z += 0.14 * min(uLimbs.w, 1.2) - 2.4 * sway;
+  lv = mix(lv, vec3(0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.x, 0.0, 1.0)));
+  rv = mix(rv, vec3(-0.06, -0.22, 0.36), sit * (1.0 - clamp(uLimbs.z, 0.0, 1.0)));
+  vec3 leftEnd = leftRoot + rotZ(lv, -uLimbs.x);
+  vec3 rightEnd = rightRoot + rotZ(rv, uLimbs.z);
+  float arms = min(sdCapsule(p, leftRoot, leftEnd, 0.16), sdCapsule(p, rightRoot, rightEnd, 0.16));
+  arms = sminK(arms, min(length(p - leftEnd) - 0.18, length(p - rightEnd) - 0.18), 0.06);
+  d = opU(d, vec2(sminK(arms, torso, 0.04), 1.0));
   return d;
 }
 vec3 normalAt(vec3 p) {

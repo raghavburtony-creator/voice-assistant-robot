@@ -70,6 +70,8 @@ export interface ClayControl {
   tear: number
   /** 0..1, tints the screen a warm brown (sad). */
   warm?: number
+  /** 0..1, sits him down: the body drops and the legs lie forward on the floor. */
+  sit?: number
   mouthShape: number
   mouthFade?: number
   fxTime?: number
@@ -181,7 +183,7 @@ function buildPack(gl: WebGL2RenderingContext, variant: 0 | 1 | 2): Pack | null 
   const names = [
     'uRes','uTime','uClay','uVisor','uEyeCol','uBgTop','uBgBot','uShadowCol','uTransparent','uGlow',
     'uShadowDepth','uSquash','uHead','uBody','uLimbs','uEye','uGaze','uFace','uEffects','uGlyphL','uGlyphR',
-    'uMouthShape','uMouth','uMouthOn','uWarm','uWalk','uHop','uProp','uPop',
+    'uMouthShape','uMouth','uMouthOn','uWarm','uSit','uWalk','uHop','uProp','uPop',
   ]
   const uniforms: Record<string, WebGLUniformLocation | null> = {}
   for (const name of names) uniforms[name] = gl.getUniformLocation(program, name)
@@ -441,6 +443,7 @@ export default function ClayRobot({
       if (uni.uMouth) gl.uniform1fv(uni.uMouth, ctl?.mouth ?? new Float32Array(5))
       set1(gl, pack, 'uMouthOn', ctl?.mouthOn ?? 0)
       set1(gl, pack, 'uWarm', ctl?.warm ?? 0)
+      set1(gl, pack, 'uSit', ctl?.sit ?? 0)
       set1(gl, pack, 'uWalk', travel)
       set1(gl, pack, 'uHop', hop)
       if (requested > 1) {

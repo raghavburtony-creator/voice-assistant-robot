@@ -30,6 +30,8 @@ type Props = {
   locomotion?: StageFrame
   /** Dozing (idle.ts). */
   asleep?: boolean
+  /** Sitting down (Otto sits while he dozes; a host may sit him at any time). */
+  sitting?: boolean
   /** What he wears (eyes, head, neck); passed to the scene as is. */
   worn?: PropSet
   onActivate?: () => void
@@ -90,7 +92,7 @@ function useTyped(text: string, clock?: SpeechClock): string {
   return shown
 }
 
-export default function OttoRobot({ pose, expression, say = '', mouth, gestures, speech, locomotion, asleep, worn, onActivate, onFrame, onError, className }: Props) {
+export default function OttoRobot({ pose, expression, say = '', mouth, gestures, speech, locomotion, asleep, sitting, worn, onActivate, onFrame, onError, className }: Props) {
   const [canDraw] = useState(hasWebGL)
   const report = useRef(onError)
   report.current = onError
@@ -107,7 +109,7 @@ export default function OttoRobot({ pose, expression, say = '', mouth, gestures,
       {canDraw && <Quiet onError={() => report.current?.('failed')}>
         <Suspense fallback={null}>
           <ClayScene pose={pose} expression={expression} mouth={mouth} gestures={gestures} onActivate={onActivate}
-            locomotion={locomotion} asleep={asleep} worn={worn} onFrame={onFrame} />
+            locomotion={locomotion} asleep={asleep} sitting={sitting} worn={worn} onFrame={onFrame} />
         </Suspense>
       </Quiet>}
     </div>

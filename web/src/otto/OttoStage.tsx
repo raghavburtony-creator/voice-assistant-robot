@@ -32,6 +32,8 @@ type Props = {
   expression: RobotExpression
   /** What he wears, chosen by the host; a slot set by an avatar `prop` event (the awareness overlay) takes over until a later event changes it. */
   worn?: PropSet
+  /** Sit him down (he also sits by himself while he dozes). */
+  sitting?: boolean
   say?: string
   mouth?: MouthSource
   speech?: SpeechClock
@@ -67,7 +69,7 @@ type Props = {
 }
 
 export default function OttoStage({
-  stage, pose, expression, worn, say, mouth, speech, gestures, events, busy = false, conversing = false, obstacles, obstaclesKey,
+  stage, pose, expression, worn, sitting = false, say, mouth, speech, gestures, events, busy = false, conversing = false, obstacles, obstaclesKey,
   container, onActivate, onRobotFrame, onRobotError, className, idle = true, idleTimes, onIdleState, idleControls, onReaction, awarenessRef, children,
 }: Props) {
   const config = useOttoConfig()
@@ -151,7 +153,7 @@ export default function OttoStage({
     <div ref={element} className={['otto-stage', className].filter(Boolean).join(' ')} data-idle={life.state}>
       <OttoRobot className="otto-stage__robot" pose={shownPose} expression={face} worn={shownWorn}
         say={say || aware.bubble} mouth={mouth} speech={say ? speech : undefined} gestures={gestures} locomotion={stage.frame}
-        asleep={asleep} onActivate={onActivate} onFrame={onRobotFrame} onError={onRobotError} />
+        asleep={asleep} sitting={asleep || sitting} onActivate={onActivate} onFrame={onRobotFrame} onError={onRobotError} />
       {/* The robot is a picture; what Otto has to say about events is said here, for screen readers. */}
       <p className="otto-sr" role="status" aria-live="polite">{aware.announce}</p>
       {children}

@@ -144,4 +144,31 @@ describe('ClayScene props', () => {
     expect([ctl.propEyes, ctl.propHead, ctl.propNeck]).toEqual([0, propId('head', 'halo'), 0])
     expect(ctl.propPop).toEqual({ eyes: 0, head: 1, neck: 0 })
   })
+
+  async function mountSitting(sitting: boolean, reduced = false): Promise<ClayControl> {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }) })
+    const { renderToString } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const { default: ClayScene } = await import('./ClayScene')
+    captured = null
+    renderToString(createElement(ClayScene, { pose: 'idle', expression: 'happy', sitting } as never))
+    if (!captured) throw new Error('ClayScene did not hand the robot a control')
+    return captured
+  }
+
+  it('stands by default and eases down when sitting, keeping the robot drawing on the way', async () => {
+    expect((await mountSitting(false)).sit ?? 0).toBe(0)
+    const ctl = await mountSitting(true)
+    expect(ctl.update(1 / 60)).toBe(true)
+    expect(ctl.sit).toBeGreaterThan(0)
+    expect(ctl.sit).toBeLessThan(0.2)
+    run(ctl, 4)
+    expect(ctl.sit).toBe(1)
+  })
+
+  it('sits at once under reduced motion (D-07)', async () => {
+    const ctl = await mountSitting(true, true)
+    ctl.update(1 / 60)
+    expect(ctl.sit).toBe(1)
+  })
 })
