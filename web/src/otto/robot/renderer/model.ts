@@ -13,7 +13,7 @@
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
 import {
-  capsule, finish, catmull, merge, ringSurface, signedVolume, squircle, superquadric, transformMesh, tubeLoop,
+  capsule, finish, catmull, merge, place, ringSurface, signedVolume, squircle, superquadric, transformMesh, tubeLoop,
   translation, type Mesh, type Vec3,
 } from './mesh'
 
@@ -87,7 +87,8 @@ export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, r
 /**
  * The hand, in the hand's frame (the wrist at the origin, hanging along -y), built like a vinyl toy's: a round ball of a
  * palm a little wider than the forearm, a ring at the wrist where it meets the arm, and three short round-ended pegs (a
- * thumb on the side toward the body and two stubby fingers underneath) whose tips are capped in the rings' colour.
+ * thumb on the side toward the body, pointing forward, and two stubby fingers close together at the lower front) whose
+ * tips wear thin caps in the rings' colour.
  */
 export const HAND = {
   /** The palm ball: its radius and how far below the wrist its centre sits. */
@@ -95,10 +96,10 @@ export const HAND = {
   /** The wrist's ring: how far below the wrist, and its radius (it sits where the ball meets the forearm). */
   cuff: { at: -0.004, r: 0.036 },
   /** The pegs: where each leaves the ball (a direction from its centre, x toward the body), their radius, how far each
-   *  stands out past the ball, and where along that its cap starts (a fraction). */
-  thumb: [0.85, -0.42, 0.3] as Vec3,
-  fingers: [[0.4, -0.87, 0.28], [-0.17, -0.94, 0.28]] as Vec3[],
-  peg: { r: 0.021, out: 0.04, cap: 0.6 },
+   *  stands out past the ball to its cap, and the cap's half thickness (a fraction of the peg's radius). */
+  thumb: [0.74, 0.02, 0.67] as Vec3,
+  fingers: [[0.27, -0.6, 0.75], [-0.17, -0.62, 0.77]] as Vec3[],
+  peg: { r: 0.019, out: 0.018, cap: 0.7 },
 } as const
 export const LEG = { r: 0.04 } as const
 /**
@@ -396,22 +397,25 @@ const pegDirs = (side: -1 | 1): Vec3[] =>
   [HAND.thumb, ...HAND.fingers].map(([x, y, z]) => unit([x * -side, y, z]))
 /** A point `d` (a unit direction) at distance `k` from the palm ball's centre. */
 const fromPalm = (d: Vec3, k: number): Vec3 => [d[0] * k, HAND.palm.at + d[1] * k, d[2] * k]
+/** Where a peg's cap sits: just past the ball's surface, so the pegs stay short accents and the ball reads first. */
+const tipAt = (d: Vec3) => fromPalm(d, HAND.palm.r + HAND.peg.out)
 function mitten(side: -1 | 1): Mesh {
   const { palm, peg } = HAND
-  // the ball, and each peg's shaft rooted well inside it so it reads as plugged in, with no gap at any angle; the shaft
-  // ends under its cap
+  // the ball, and each peg's short shaft rooted well inside it, so it reads as plugged in with no gap at any angle; the
+  // shaft's round end stays under its cap
   const ballMesh = outward(superquadric([palm.r, palm.r, palm.r], [2, 2, 2], 40, 26))
   const pegs = pegDirs(side).map(d =>
-    outward(capsule(fromPalm(d, palm.r * 0.6), fromPalm(d, palm.r + peg.out * peg.cap), peg.r, peg.r, 18, 4)))
+    outward(capsule(fromPalm(d, palm.r * 0.6), fromPalm(d, palm.r + peg.out - peg.r * 0.3), peg.r, peg.r, 18, 4)))
   return merge(at(ballMesh, [0, palm.at, 0]), ...pegs)
 }
-/** The rounded caps that end the hand's pegs, in the rings' colour: a hair wider than the shaft, like a slipped-on tip,
- *  whose round end comes out to the peg's full length. */
+/** The caps on the hand's pegs, in the rings' colour: thin, flattened domes a hair wider than the peg, like a slipped-on tip. */
 function fingertips(side: -1 | 1): Mesh {
-  const { palm, peg } = HAND
-  return merge(...pegDirs(side).map(d => outward(capsule(
-    fromPalm(d, palm.r + peg.out * peg.cap), fromPalm(d, Math.max(palm.r + peg.out * peg.cap + 0.001, palm.r + peg.out - peg.r * 1.06)),
-    peg.r * 1.06, peg.r * 1.06, 18, 6))))
+  const { peg } = HAND
+  return merge(...pegDirs(side).map(d => {
+    const c = tipAt(d)
+    const cap = superquadric([peg.r * 1.04, peg.r * peg.cap, peg.r * 1.04], [2, 2.4, 2], 18, 10)
+    return outward(place(cap, [c[0] + d[0] * peg.r * 0.25, c[1] + d[1] * peg.r * 0.25, c[2] + d[2] * peg.r * 0.25], d))
+  }))
 }
 function footMesh(): Mesh {
   const { shoe, collar } = FOOT
