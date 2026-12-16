@@ -87,19 +87,21 @@ export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, r
 /**
  * The hand, in the hand's frame (the wrist at the origin, hanging along -y), built like a vinyl toy's: a round ball of a
  * palm a little wider than the forearm, a ring at the wrist where it meets the arm, and three stubby grey pegs: a thumb
- * on the inner front of the ball and two fingers close together at the lower front. Each ends in a small round cap in
- * the rings' colour, a little narrower than the peg.
+ * set apart on the inner side pointing forward, and two fingers close together at the lower front that curl forward.
+ * Each ends in a small round cap in the rings' colour, a little narrower than the peg.
  */
 export const HAND = {
   /** The palm ball: its radius and how far below the wrist its centre sits. */
   palm: { r: 0.064, at: -0.062 },
   /** The wrist's ring: how far below the wrist, and its radius (it sits where the ball meets the forearm). */
   cuff: { at: -0.004, r: 0.036 },
-  /** The pegs: where each leaves the ball (a direction from its centre, x toward the body), its radius, and how far
-   *  its tip stands out past the ball. The thumb is a third peg on the inner front, angled forward and a little down. */
-  thumb: { dir: [0.66, -0.3, 0.69] as Vec3, r: 0.019, out: 0.028 },
-  fingers: [[0.26, -0.72, 0.64], [-0.16, -0.74, 0.65]] as Vec3[],
-  peg: { r: 0.019, out: 0.034 },
+  /** The pegs: where each leaves the ball (a direction from its centre, x toward the body), its radius, how far its
+   *  first segment stands out past the ball, then the direction and length of the segment it curls into. The thumb
+   *  stands apart on the inner side pointing forward; the two fingers leave the lower front close together, pointing
+   *  down, and curl forward. */
+  thumb: { dir: [0.8, -0.12, 0.59] as Vec3, r: 0.019, out: 0.014, curl: [0.4, -0.1, 0.91] as Vec3, len: 0.03 },
+  fingers: [[0.22, -0.84, 0.49], [-0.12, -0.86, 0.5]] as Vec3[],
+  peg: { r: 0.019, out: 0.016, curl: [0, -0.35, 0.94] as Vec3, len: 0.034 },
   /** Each peg's round cap: its half length, as a fraction of the peg's radius (it is a little narrower than the peg). */
   tip: 0.45,
 } as const
@@ -395,33 +397,43 @@ const pill = (p: { at: number; r: Vec3; taper: number }) =>
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
 /** Where each of the hand's pegs points (thumb first), mirrored so the thumb is always on the side toward the body. */
-type Peg = { d: Vec3; r: number; out: number }
+type Peg = { root: Vec3; knuckle: Vec3; d: Vec3; tip: Vec3; r: number }
+const fromPalm = (d: Vec3, k: number): Vec3 => [d[0] * k, HAND.palm.at + d[1] * k, d[2] * k]
 const pegs = (side: -1 | 1): Peg[] => {
   const flip = ([x, y, z]: Vec3) => unit([x * -side, y, z])
+  const peg = (dir: Vec3, r: number, out: number, curl: Vec3, len: number): Peg => {
+    const d0 = flip(dir), d = flip(curl)
+    const knuckle = fromPalm(d0, HAND.palm.r + out - r * 0.4)
+    return {
+      root: fromPalm(d0, HAND.palm.r * 0.6), knuckle, d, r,
+      tip: [knuckle[0] + d[0] * len, knuckle[1] + d[1] * len, knuckle[2] + d[2] * len],
+    }
+  }
+  const { thumb, peg: f } = HAND
   return [
-    { d: flip(HAND.thumb.dir), r: HAND.thumb.r, out: HAND.thumb.out },
-    ...HAND.fingers.map(f => ({ d: flip(f), r: HAND.peg.r, out: HAND.peg.out })),
+    peg(thumb.dir, thumb.r, thumb.out, thumb.curl, thumb.len),
+    ...HAND.fingers.map(dir => peg(dir, f.r, f.out, f.curl, f.len)),
   ]
 }
-const fromPalm = (d: Vec3, k: number): Vec3 => [d[0] * k, HAND.palm.at + d[1] * k, d[2] * k]
 function mitten(side: -1 | 1): Mesh {
   const { palm } = HAND
   const ballMesh = outward(superquadric([palm.r, palm.r, palm.r], [2, 2, 2], 40, 26))
-  // Each peg's round end reaches just to its tip, under the cap on its end.
-  const shafts = pegs(side).map(({ d, r, out }) =>
-    outward(capsule(fromPalm(d, palm.r * 0.6), fromPalm(d, palm.r + out - r * 1.02), r, r, 18, 4)))
+  // each peg is two round-ended segments: out of the ball, then curled at a soft knuckle toward its tip, where its
+  // round end stops just under the cap
+  const shafts = pegs(side).flatMap(({ root, knuckle, d, tip, r }) => [
+    outward(capsule(root, knuckle, r, r, 18, 4)),
+    outward(capsule(knuckle, [tip[0] - d[0] * r, tip[1] - d[1] * r, tip[2] - d[2] * r], r, r, 18, 4)),
+  ])
   return merge(at(ballMesh, [0, palm.at, 0]), ...shafts)
 }
 function fingertips(side: -1 | 1): Mesh {
-  const { palm, tip } = HAND
-  return merge(...pegs(side).map(({ d, r, out }) => {
+  const { tip: t } = HAND
+  return merge(...pegs(side).map(({ d, tip, r }) => {
     // a small round cap, narrower than the peg, over the very end of its dome, so the grey peg reads first and the
     // yellow is only an accent at the tip
-    const h = r * tip
-    const w = r * 0.86
-    const c = fromPalm(d, palm.r + out + r * 0.05 - h)
-    const cap = superquadric([w, h, w], [2, 2, 2], 18, 12)
-    return outward(place(cap, c, d))
+    const h = r * t
+    const c: Vec3 = [tip[0] + d[0] * (r * 0.05 - h), tip[1] + d[1] * (r * 0.05 - h), tip[2] + d[2] * (r * 0.05 - h)]
+    return outward(place(superquadric([r * 0.86, h, r * 0.86], [2, 2, 2], 18, 12), c, d))
   }))
 }
 function footMesh(): Mesh {
