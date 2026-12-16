@@ -271,11 +271,11 @@ def test_tool_enums_match_the_config():
     assert list(get_args(tools.Command)) == COMMANDS
 
 
-def test_web_config_has_the_same_pages_and_commands():
-    text = WEB_CONFIG.read_text(encoding="utf-8")
-    assert re.findall(r"\{ id: '([a-z0-9-]+)', title:", text) == PAGE_IDS
-    commands = re.search(r"COMMANDS = \[([^\]]*)\]", text)
-    assert commands and re.findall(r"'([a-z_]+)'", commands.group(1)) == COMMANDS
+def test_web_config_reads_the_same_site_map_as_the_server():
+    """D-45: one file, read by both ends, so the page and command lists can't drift."""
+    from app.voice.site_map import DEFAULT_SITE_FILE
+    assert DEFAULT_SITE_FILE == WEB_CONFIG.parent / "site.json"
+    assert "import site from './site.json'" in WEB_CONFIG.read_text(encoding="utf-8")
 
 
 def test_destination_context_contract_matches_the_web_kit():

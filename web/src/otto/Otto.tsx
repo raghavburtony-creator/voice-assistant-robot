@@ -16,7 +16,7 @@
 // Put it once near the top of your app. `page` is the current static page id, or a runtime destination id the page reports.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ASSISTANT_NAME, LANGUAGE, OTTO_CONFIG, STORAGE_PREFIX } from '../otto.config'
+import { ASSISTANT_NAME, LANGUAGE, OTTO_CONFIG, siteSection, STORAGE_PREFIX } from '../otto.config'
 import { toOttoEvents, type AvatarEvent } from './awareness/avatar'
 import { busyContext, EMPTY_BUSY, nextBusy } from './awareness/busy'
 import { createOttoEvents, type OttoEvents } from './awareness/events'
@@ -38,7 +38,8 @@ import { readStored, readStoredText, writeStoredText } from './storage'
 import { createSpotlight } from './guidance/spotlight'
 import { watchPageContext } from './awareness/collectPage'
 import { toSpoken } from './gemini/channels'
-import { findGuideTask, listGuideTargets, listGuideTasks, onGuideTargetsChange, onGuideTasksChange } from './guidance/targets'
+import { findGuideTask, listGuideTargets, listGuideTasks, onGuideTargetsChange, onGuideTasksChange, registerGuideTarget } from './guidance/targets'
+import { findSection, isLeadFresh, LEAD_FIND_MS, LEAD_STORAGE_SUFFIX, parseLead, sectionAbsence, sectionTargetId } from './guidance/lead'
 import { observeGuidance } from './guidance/observe'
 import { createGestureChannel, type GestureChannel } from './robot/gestures'
 import { useGestureSounds } from './useGestureSounds'
@@ -119,8 +120,60 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   const opener = useRef<HTMLElement | null>(null)
   const ownGuide = useMemo(createOttoGuide, [])
   const ottoGuide = guide ?? ownGuide
+  // lead_to (D-45): the lead waits in this tab's storage while the host changes page, then Otto points at the section.
+  const pageNow = useRef(page)
+  pageNow.current = page
+  const leadTarget = useRef<(() => void) | null>(null)
+  const leadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const runLead = useCallback(() => {
+    const key = `${STORAGE_PREFIX}:${LEAD_STORAGE_SUFFIX}`
+    const lead = parseLead(readStoredText(key, 'session'))
+    if (!lead) return
+    if (!isLeadFresh(lead, Date.now())) { writeStoredText(key, null, 'session'); return }
+    if (lead.page !== pageNow.current) return
+    writeStoredText(key, null, 'session')
+    const section = lead.section ? siteSection(lead.page, lead.section) : null
+    if (!lead.section || !section) return
+    const id = sectionTargetId(lead.page, lead.section)
+    const started = Date.now()
+    const look = () => {
+      leadTimer.current = null
+      if (pageNow.current !== lead.page) return
+      const element = findSection(section)
+      if (element) {
+        leadTarget.current?.()
+        leadTarget.current = registerGuideTarget(id, element, { label: section.label, description: section.description })
+        ottoGuide.show({ target: id, reason: 'asked', say: null })
+      } else if (Date.now() - started < LEAD_FIND_MS) {
+        leadTimer.current = setTimeout(look, 100) // the page may still be drawing it
+      } else {
+        const absence = sectionAbsence(section)
+        publishContext('lead', { page: lead.page, section: lead.section, found: false, ...(absence === 'hidden' ? { hidden: true } : {}) },
+          absence === 'hidden' ? 'lead_section_hidden' : 'lead_section_missing')
+      }
+    }
+    look()
+  }, [ottoGuide])
+  // Each page: drop the last page's section target, and finish a lead that was waiting for this page.
+  useEffect(() => {
+    runLead()
+    return () => {
+      if (leadTimer.current) clearTimeout(leadTimer.current)
+      leadTimer.current = null
+      leadTarget.current?.()
+      leadTarget.current = null
+    }
+  }, [page, runLead])
   // A voice 'guide' action (already checked against the page's targets) is shown by Otto's body; the model speaks.
   const handleAction = useCallback((action: AssistantAction) => {
+    // A lead (checked against the site map): keep it, then either point now or ask the host to open the page.
+    if (action.action === 'lead') {
+      const lead = { page: action.page, ...(action.section ? { section: action.section } : {}), at: Date.now() }
+      writeStoredText(`${STORAGE_PREFIX}:${LEAD_STORAGE_SUFFIX}`, JSON.stringify(lead), 'session')
+      if (action.page === pageNow.current) runLead()
+      else onAction({ action: 'navigate', page: action.page })
+      return
+    }
     if (action.action === 'guide') ottoGuide.show({ target: action.target, reason: 'asked', say: null })
     // A voice 'task' action (checked against the page's offered tasks): Otto walks the visitor through it, step by step.
     if (action.action === 'task') { const spec = findGuideTask(action.task); if (spec) ottoGuide.startTask(spec) }
@@ -132,7 +185,7 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
     // A voice 'task_move' (checked against the fixed moves): stop the running task, or go back or on a step.
     if (action.action === 'task_move') ottoGuide.move(action.move)
     onAction(action)
-  }, [ottoGuide, onAction])
+  }, [ottoGuide, onAction, runLead])
   // The server's avatar events (working, asking permission...) go through the one event path (D-19): Otto's own judgement decides.
   const handleAvatar = useCallback((avatar: AvatarEvent) => toOttoEvents(avatar).forEach(event => otto.notify(event)), [otto])
   const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar,

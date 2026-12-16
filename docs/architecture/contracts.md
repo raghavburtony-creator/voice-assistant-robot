@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** Contracts are shared by the route docstring, browser message schema, registry metadata and tests. Neither model output nor a diagram defines the wire contract.
 > **Relationships and contracts:** JSON control messages and binary audio frames have explicit shapes; tool results distinguish validated output, permission outcomes and failure/verification state.
 > **Status:** Protocol definitions and test files are present; current verification is not claimed.
-> **Decisions:** D-02, D-03, D-18, D-22, D-23; Q-08.
+> **Decisions:** D-02, D-03 (superseded by D-45), D-18, D-22, D-23, D-45; Q-08.
 > **Implementation:** server/app/voice/route.py; tool_registry.py; research.py; web/src/otto/messages.ts; web/src/otto/gemini/channels.ts.
 > **Tests:** server/tests/test_voice.py; test_integration_chain.py; test_research.py; web message-schema tests.
 > **Related:** A4, A6, A7; contracts-and-protocol and tools-and-permissions decisions; UML 04–05.

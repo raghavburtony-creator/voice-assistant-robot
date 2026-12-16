@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "site": {
+    "description": "a demo web app that shows how the Otto voice guide works"
+  },
+  "pages": {
+    "home": {
+      "title": "Home",
+      "path": "#home",
+      "purpose": "The starting page of the demo app.",
+      "how_to": ["Use the menu at the top to move between pages.", "Press Talk to Otto to open the voice guide."],
+      "sections": {}
+    },
+    "features": {
+      "title": "Features",
+      "path": "#features",
+      "purpose": "A list of what the app can do.",
+      "how_to": ["Scroll through the list.", "Press Show a message to see Otto's example custom action."],
+      "sections": {
+        "show-message": {
+          "label": "the Show a message button",
+          "description": "Shows an example message on the page.",
+          "target": "show-message",
+          "keywords": ["example message", "custom action", "try a command"]
+        }
+      }
+    },
+    "about": {
+      "title": "About",
+      "path": "#about",
+      "purpose": "Who made the app and how the voice guide handles your voice.",
+      "how_to": ["Read the privacy note about the voice guide."],
+      "sections": {
+        "privacy": {
+          "label": "the privacy note",
+          "description": "What happens to your voice and what you type while the voice guide is open.",
+          "anchor": "privacy",
+          "keywords": ["privacy", "is my voice saved", "data", "recording"]
+        }
+      }
+    }
+  },
+  "faq": [
+    {
+      "q": "Is my voice saved?",
+      "a": "No. While the voice guide is open, your voice is sent to Google's Gemini to answer you. This app saves none of it."
+    }
+  ],
+  "commands": [
+    { "id": "show_message", "label": "Showed a message" },
+    { "id": "toggle_theme", "label": "Switched the theme" }
+  ]
+}
