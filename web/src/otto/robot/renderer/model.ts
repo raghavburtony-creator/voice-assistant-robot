@@ -1,13 +1,14 @@
 // Otto's body, built from a few smooth shapes when the renderer starts (no model file to download).
 // Proportions are measured off Raghav's reference sheet (its front, back and near-side views, in figure units): a big soft pillow of a head with a light grey frame that rolls round into
-// it, a dark screen, ear discs and a V antenna; a pear of a body; short tapered arms with mitten hands (a clear thumb);
+// it, a dark screen, ear discs and a V antenna; a pear of a body; short tapered arms with toy ball hands (a round palm,
+// a thumb peg and two finger pegs);
 // stubby legs and rounded boots.
 //
 // He is built like a small robot, not one piece of clay: every part is its own piece on its own joint, and the joints
 // show. Dark graphite ball joints sit at the shoulders, elbows and hips, a dark collar at the neck, and the body is a
 // chest and a pelvis turning on a thin waist ring; a seam runs round the head.
 // The arms are vinyl-toy soft: short rounded pills between fat ball joints, one deep-gold ring round each arm joint
-// like a socket, and the wrists and ankles hidden in soft cuffs.
+// like a socket, one more at each wrist, and the ankles hidden in soft cuffs.
 //
 // Figure units: the ground is y 0 and the top of the head is y 1. +x is the viewer's right (Otto's own left), +z points
 // at the viewer. The renderer scales the figure by FIGURE.scale and puts the ground at FIGURE.ground.
@@ -81,22 +82,23 @@ const TORSO_PROFILE: [number, number][] = [
 ]
 const TORSO_DEPTH = 0.78
 const TORSO_EXP = 2.45
-/** Arms taper from the elbow to the wrist; the mitten is a rounded palm with a thumb set apart on the front. */
+/** Arms taper from the elbow to the wrist, which ends in a ball hand (HAND). */
 export const ARM = { upper: 0.1, lower: 0.075, r0: 0.05, r1: 0.054, r2: 0.042, rest: 0.4 } as const
 /**
- * The mitten, in the hand's frame (the wrist at the origin, hanging along -y): one soft shape. A rounded palm (half
- * extents across the palm's face, along it and front to back) whose top narrows into a wrist that sinks into the
- * forearm, fingers that curl a little toward the body, and a thumb that grows out of the palm's front, toward the body,
- * marked only by a shallow crease below it.
+ * The hand, in the hand's frame (the wrist at the origin, hanging along -y), built like a vinyl toy's: a round ball of a
+ * palm a little wider than the forearm, a ring at the wrist where it meets the arm, and three short round-ended pegs (a
+ * thumb on the side toward the body and two stubby fingers underneath) whose tips are capped in the rings' colour.
  */
 export const HAND = {
-  palm: { r: [0.044, 0.066, 0.049] as Vec3, at: -0.048 },
-  wrist: { from: -0.03, to: 0.02, narrow: 0.38 },
-  curl: 0.014,
-  /** Where the thumb grows from (a direction from the palm's centre), which way it grows, how far, and its width (an angle). */
-  thumb: { from: [0.55, 0.05, 0.83] as Vec3, dir: [0.6, -0.4, 1] as Vec3, len: 0.036, width: 0.62 },
-  /** The crease under the thumb: where it sits (a direction from the palm's centre), how deep, and how wide. */
-  crease: { at: [0.45, -0.55, 0.75] as Vec3, depth: 0.006, width: 0.03 },
+  /** The palm ball: its radius and how far below the wrist its centre sits. */
+  palm: { r: 0.064, at: -0.062 },
+  /** The wrist's ring: how far below the wrist, and its radius (it sits where the ball meets the forearm). */
+  cuff: { at: -0.004, r: 0.036 },
+  /** The pegs: where each leaves the ball (a direction from its centre, x toward the body), their radius, how far each
+   *  stands out past the ball, and the round cap's radius. */
+  thumb: [0.86, -0.12, 0.5] as Vec3,
+  fingers: [[0.3, -0.92, 0.26], [-0.2, -0.94, 0.3]] as Vec3[],
+  peg: { r: 0.0185, out: 0.017, tip: 0.0195 },
 } as const
 export const LEG = { r: 0.04 } as const
 /**
@@ -372,7 +374,7 @@ function antennaMesh(): Mesh {
 
 /**
  * One arm, in its shoulder's frame (hanging along -y): two short, soft pills (no flat faces anywhere) between fat ball
- * joints, and the mitten with a soft cuff that hides the wrist. The pills ride the rig's stretching frames, so a reaching
+ * joints, and the ball hand with a ring at the wrist. The pills ride the rig's stretching frames, so a reaching
  * arm lengthens its pills a little instead of opening a gap.
  */
 /** A mesh with every point moved by `f`, and smooth normals worked out again from its faces. */
@@ -389,27 +391,25 @@ const pill = (p: { at: number; r: Vec3; taper: number }) =>
   }))
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
+/** Where each of the hand's pegs points (thumb first), mirrored so the thumb is always on the side toward the body. */
+const pegDirs = (side: -1 | 1): Vec3[] =>
+  [HAND.thumb, ...HAND.fingers].map(([x, y, z]) => unit([x * -side, y, z]))
 function mitten(side: -1 | 1): Mesh {
-  const { palm, wrist, curl, thumb, crease } = HAND
-  const inner = -side
-  const flip = (v: Vec3): Vec3 => [v[0] * inner, v[1], v[2]]
-  const tFrom = unit(flip(thumb.from)), tDir = unit(flip(thumb.dir)), cAt = unit(flip(crease.at))
-  return outward(warp(superquadric(palm.r, [2.2, 2.1, 2.2], 72, 44), ([x, y, z]) => {
-    // the thumb: the palm's surface swells out along the thumb's direction, strongest at its root and fading smoothly,
-    // so thumb and palm are one surface; a shallow crease just under it marks where the thumb starts
-    const u = unit([x / palm.r[0], y / palm.r[1], z / palm.r[2]])
-    const near = (c: Vec3, w: number) => Math.exp(-(1 - (u[0] * c[0] + u[1] * c[1] + u[2] * c[2])) / w)
-    const a = Math.acos(Math.min(1, u[0] * tFrom[0] + u[1] * tFrom[1] + u[2] * tFrom[2])) / thumb.width
-    // a rounded dome (so the thumb's tip is round, not a point) that meets the palm in a soft fillet
-    const grow = a < 1 ? thumb.len * Math.sqrt(1 - a * a) * smooth(0, 0.45, 1 - a) : 0
-    const dent = crease.depth * near(cAt, crease.width)
-    x += tDir[0] * grow - u[0] * dent; y += tDir[1] * grow - u[1] * dent; z += tDir[2] * grow - u[2] * dent
-    // the palm's top narrows into the wrist, and the fingers curl toward the body
-    const wy = y + palm.at
-    const k = 1 - wrist.narrow * smooth(wrist.from, wrist.to, wy)
-    const tip = Math.max(0, -y) / palm.r[1]
-    return [x * k + inner * curl * tip * tip, wy, z * k]
-  }))
+  const { palm, peg } = HAND
+  const c: Vec3 = [0, palm.at, 0]
+  // the ball, and each peg rooted well inside it so it reads as plugged in, with no gap at any angle
+  const ballMesh = outward(superquadric([palm.r, palm.r, palm.r], [2, 2, 2], 40, 26))
+  const pegs = pegDirs(side).map(d => outward(capsule(
+    [c[0] + d[0] * palm.r * 0.6, c[1] + d[1] * palm.r * 0.6, c[2] + d[2] * palm.r * 0.6],
+    [c[0] + d[0] * (palm.r + peg.out), c[1] + d[1] * (palm.r + peg.out), c[2] + d[2] * (palm.r + peg.out)],
+    peg.r, peg.r, 18, 4)))
+  return merge(at(ballMesh, c), ...pegs)
+}
+/** The round caps on the hand's pegs, in the rings' colour. */
+function fingertips(side: -1 | 1): Mesh {
+  const { palm, peg } = HAND
+  return merge(...pegDirs(side).map(d => ball(peg.tip,
+    [d[0] * (palm.r + peg.out + peg.tip * 0.25), palm.at + d[1] * (palm.r + peg.out + peg.tip * 0.25), d[2] * (palm.r + peg.out + peg.tip * 0.25)])))
 }
 function footMesh(): Mesh {
   const { shoe, collar } = FOOT
@@ -455,6 +455,8 @@ export function buildOtto(): Part[] {
     local('fore_arm_' + s, n('elbow'), 'body', pill(JOINT.forePill))
     local('leg_' + s, n('leg'), 'joint', rod(JOINT.legCore, LEG_LENGTH))
     local('hand_' + s, n('hand'), 'accent', mitten(side))
+    local('fingertips_' + s, n('hand'), 'trim', fingertips(side))
+    local('ring_wrist_' + s, n('hand'), 'trim', ring(HAND.cuff.at, HAND.cuff.r))
     local('foot_' + s, n('foot'), 'accent', outward(footMesh()))
     local('sole_' + s, n('foot'), 'body', soleMesh())
     // one ring per arm joint, round the ball like a socket, in a deeper shade of the eyes' colour
