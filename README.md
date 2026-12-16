@@ -15,7 +15,7 @@ Where the project is going, and how to work on it: [docs/architecture/README.md]
 
 - **Voice and checked actions:** real-time audio/text, server-owned tools and host-controlled page actions ([A4](docs/architecture/voice-session.md), [A6](docs/architecture/tools-and-actions.md)).
 - **Awareness and guidance:** page context, guided tasks, target highlighting and readable cards ([A6](docs/architecture/tools-and-actions.md)).
-- **Robot experiences:** original WebGL 2 mascot and movement ([A2](docs/architecture/frontend.md)). Camera and screen sharing moved to their own repository (D-45), as hand control did (D-43); phone AR was removed (D-44).
+- **Robot experiences:** original WebGL 2 mascot and movement ([A2](docs/architecture/frontend.md)). Camera and screen sharing moved to their own repository (D-46), as hand control did (D-43); phone AR was removed (D-44).
 - **Memory and longer-running work:** visitor-controlled memory, privacy rules and durable tasks ([A7](docs/architecture/memory-and-privacy.md), [A8](docs/architecture/extensions-and-tasks.md)).
 - **Operations:** privacy-filtered session/turn telemetry and bounded metrics ([A4](docs/architecture/voice-session.md)).
 
@@ -44,15 +44,30 @@ Checks: `cd server && .venv/bin/python -m pytest`, `cd web && npm test` (the ges
 
 ## Using it in a new project
 
-The two files you edit every time are the two config files. Their static page and command lists must match (a server test checks it).
+Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the server both read it, so there is nothing to keep in sync: its pages, the **sections** inside them that Otto can lead a visitor to, the FAQ and the commands. The server refuses to start on a bad file. Set `OTTO_SITE_FILE` if the server runs somewhere the file isn't.
 
-What Otto only shows, walks the visitor through or opens for them (guide targets, guided tasks and destinations) can be reported by the page at runtime instead, as ids checked on both ends. Commands, which change something in your app, always stay in both config lists. The page can't add one (D-23).
+```json
+"pricing": {
+  "title": "Pricing", "path": "/pricing", "purpose": "Plans and prices.",
+  "sections": {
+    "enterprise": { "label": "the Enterprise plan", "anchor": "enterprise",
+                    "description": "SSO, invoice billing, priority support.", "keywords": ["company plan", "SSO", "invoice"] }
+  }
+}
+```
+
+A section is found on the page by `anchor` (an element id, best), then `target` (a `data-otto-target` id), then `selector` (last resort). Write `keywords` in the words your visitors use. When someone asks "where do I set up SSO?", Otto calls `lead_to("pricing.enterprise")`: your `onAction` gets `navigate` to `pricing` if the page has to change, and once it shows, Otto points at the section himself. If it isn't there, he says so. The model only ever sees ids, labels and keywords, never a path or a selector.
+
+Before you deploy, check the file against your running site: `cd web && npm run check:site-map -- --base http://localhost:5173`. It fails on a missing section and warns about selector-only ones.
+
+What Otto only shows, walks the visitor through or opens for them can also be reported by the page at runtime (guide targets, guided tasks and destinations), as ids checked on both ends. Commands, which change something in your app, are only ever listed in `site.json`. The page can't add one (D-23).
 
 | What | Web | Server |
 |---|---|---|
-| Otto's name, your pages, your commands | `web/src/otto.config.ts` | `server/app/voice/app_config.py` |
-| What Otto knows and how it speaks | | `app_config.py`: `PAGES`, `FAQ`, `APP_DESCRIPTION`, `system_instruction()` |
-| What Otto can do | `App.tsx` `onAction` | `server/app/voice/tools.py` |
+| Your pages, sections, FAQ and commands | `web/src/site.json` (both ends read it) | |
+| Otto's name, look and voice settings | `web/src/otto.config.ts` | |
+| How Otto speaks, and app events | | `server/app/voice/app_config.py`: `PERSONA`, `EVENTS`, `system_instruction()` |
+| What Otto can do | `App.tsx` `onAction` (use `sitePath(page)` for URL-based routing) | `server/app/voice/tools.py` |
 
 In your app:
 
@@ -94,8 +109,8 @@ Copy `web/src/otto/`, `web/src/otto.config.ts`, `web/public/otto/` and `server/a
 
 1. Write the checked function in `server/app/voice/tools.py` and add it to `TOOL_FUNCTIONS`. Check every argument: the model's output is untrusted. Add matching metadata in `server/app/voice/tool_registry.py` (family, description, JSON schemas derived from annotations, risk, permission, timeout, async and verification flags); the registry rejects missing or duplicate entries.
 2. If it changes the page, return an action through `_send(...)`, for example `{"action": "command", "name": "open_cart"}`.
-3. Allow that action in the browser: add the command to `COMMANDS` in both config files (and to the `Command` type in `tools.py`), or, for a new kind of action, add a variant to `AssistantAction` in `web/src/otto/messages.ts`, with its check in `toAssistantAction` and any new field in `messageSchema` (`move_guided_task` and its `task_move` action are a worked example).
-4. Handle it in your `onAction`, and describe it so the panel's "Otto did" list says what happened: in `COMMAND_LABELS` for a command, or in `describeAction` (`web/src/otto/session/wording.ts`) for a new kind of action.
+3. Allow that action in the browser: add the command, with its panel label, to `commands` in `web/src/site.json`, or, for a new kind of action, add a variant to `AssistantAction` in `web/src/otto/messages.ts`, with its check in `toAssistantAction` and any new field in `messageSchema` (`move_guided_task` and its `task_move` action are a worked example).
+4. Handle it in your `onAction`, and describe it so the panel's "Otto did" list says what happened: in its `label` in `site.json` for a command, or in `describeAction` (`web/src/otto/session/wording.ts`) for a new kind of action.
 5. Tell Otto when to use it in `system_instruction()`.
 
 The registry gateway applies a fail-closed, per-call policy decision from reviewed risk and permission metadata before dispatch. A bounded session-local audit stores the decision and outcome without raw arguments or user content. The server binds it to one pending request and rejects mismatched or replayed receipts. These browser-transported records are marked native-host-reported, not cryptographically attested.

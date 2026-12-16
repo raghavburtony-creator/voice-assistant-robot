@@ -53,6 +53,7 @@ TOOL_FAMILIES = frozenset({
 
 _FIRST_PARTY_METADATA: tuple[ToolMetadata, ...] = (
     ToolMetadata("navigate_to", "browser", "Navigate to a known page or reported destination.", "medium", "voice_session", 10, False, False, ("browser_navigation",)),
+    ToolMetadata("lead_to", "browser", "Open a site-map page and point at a section on it.", "medium", "voice_session", 10, False, False, ("browser_navigation", "visual_pointer")),
     ToolMetadata("explain_page", "browser", "Explain a known page and its usage.", "low", "voice_session", 5, False, False),
     ToolMetadata("get_screen_context", "screen", "Read the current page and its reported context.", "low", "voice_session", 5, False, False),
     ToolMetadata("run_command", "browser", "Run a command from the app's known command list.", "medium", "voice_session", 10, False, False, ("browser_command",)),

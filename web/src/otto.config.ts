@@ -1,7 +1,8 @@
-// EDIT THIS FILE for each new project: Otto's name, your pages, and the commands Otto may run.
-// PAGES and COMMANDS must match server/app/voice/app_config.py (server/tests/test_voice.py checks it).
+// EDIT THIS FILE for each new project: Otto's name, look and voice settings. Your pages, their sections, the FAQ and the
+// commands Otto may run are in ./site.json, which the server reads too (D-45): edit them there, once.
 
 import { defineOttoConfig } from './otto/config'
+import site from './site.json'
 import type { VadSettings } from './otto/gemini/vad'
 
 export const ASSISTANT_NAME = 'Otto'
@@ -21,26 +22,36 @@ export const SHORTCUT_LABEL = SHORTCUT_KEY ? `Alt+${SHORTCUT_KEY.toUpperCase()}`
 /** The language sent to the server and used by the wake-word recogniser. */
 export const LANGUAGE = 'en'
 
-export const PAGES = [
-  { id: 'home', title: 'Home' },
-  { id: 'features', title: 'Features' },
-  { id: 'about', title: 'About' },
-] as const
+/** A place inside a page that Otto can lead the visitor to (lead_to). Found by `anchor` (an element id), then `target` (a
+ * guide target id), then `selector`. The model sees only the id, label and keywords; the rest stays in the browser. */
+export type SiteSection = { label: string; description?: string; anchor?: string; target?: string; selector?: string; keywords?: string[] }
+/** A page of the site. `path` is where it lives (a path or a hash route), for hosts that navigate by URL. */
+export type SitePage = { title: string; path: string; purpose: string; how_to?: string[]; sections?: Record<string, SiteSection> }
 
-export type PageId = (typeof PAGES)[number]['id']
+/** The site map (./site.json): the server checks it at start-up; see server/app/voice/site_map.py. */
+export const SITE_PAGES: Readonly<Record<string, SitePage>> = site.pages
 
-export const isPage = (value: unknown): value is PageId => PAGES.some(page => page.id === value)
+export const PAGES: readonly { id: string; title: string }[] = Object.entries(SITE_PAGES).map(([id, page]) => ({ id, title: page.title }))
 
-/** Commands the server's `run_command` tool may send. Add yours here, in app_config.py COMMANDS, and in tools.py `Command`. */
-export const COMMANDS = ['show_message', 'toggle_theme'] as const
+export type PageId = string
 
-export type CommandName = (typeof COMMANDS)[number]
+export const isPage = (value: unknown): value is PageId => typeof value === 'string' && Object.hasOwn(SITE_PAGES, value)
+
+/** The section `section` of page `page`, or null when the site map has no such section. */
+export const siteSection = (page: string, section: string): SiteSection | null =>
+  (Object.hasOwn(SITE_PAGES, page) && SITE_PAGES[page].sections && Object.hasOwn(SITE_PAGES[page].sections!, section)
+    ? SITE_PAGES[page].sections![section] : null)
+
+/** Where a page lives, from the site map: hand it to your router, or to `location.assign` on a multi-page site. */
+export const sitePath = (page: string): string | null => (isPage(page) ? SITE_PAGES[page].path : null)
+
+/** Commands the server's `run_command` tool may send: "commands" in ./site.json. */
+export const COMMANDS: readonly string[] = site.commands.map(command => command.id)
+
+export type CommandName = string
 
 /** How each command is described in the panel's "Otto did" list. */
-export const COMMAND_LABELS: Record<CommandName, string> = {
-  show_message: 'Showed a message',
-  toggle_theme: 'Switched the theme',
-}
+export const COMMAND_LABELS: Readonly<Record<CommandName, string>> = Object.fromEntries(site.commands.map(command => [command.id, command.label]))
 
 /**
  * "Hey Otto", with spellings speech recognisers often write for the name. Change this if you rename Otto.

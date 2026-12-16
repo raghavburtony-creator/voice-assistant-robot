@@ -2,7 +2,7 @@
 
 Pure and dependency-free (standard library only; no settings, no storage). Two parts:
 
-1. `DATA_CLASSES`, a policy table as data, and `persist_allowed` (D-17, D-26, D-45).
+1. `DATA_CLASSES`, a policy table as data, and `persist_allowed` (D-17, D-26, D-46).
 2. `redact_text`, a pattern redactor for a CLOSED list of categories.
 
 Redaction is best-effort, not a guarantee. It does not cover names, addresses or free-form
@@ -38,11 +38,11 @@ _POLICIES = (
     ),
     DataClassPolicy(
         "screenshot", False, "sensitive",
-        "Never kept. Otto takes no screenshots: screen sharing moved out of Otto (D-45).", _NOT_STORED,
+        "Never kept. Otto takes no screenshots: screen sharing moved out of Otto (D-46).", _NOT_STORED,
     ),
     DataClassPolicy(
         "camera_frame", False, "sensitive",
-        "Never kept. Otto takes no camera frames: camera sharing moved out of Otto (D-45).", _NOT_STORED,
+        "Never kept. Otto takes no camera frames: camera sharing moved out of Otto (D-46).", _NOT_STORED,
     ),
     DataClassPolicy(
         "file", False, "sensitive",

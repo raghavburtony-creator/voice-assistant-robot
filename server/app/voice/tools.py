@@ -17,7 +17,8 @@ from app.voice.tool_registry import ToolRegistry
 from app.voice.research import ResearchRequest, ResearchService
 from app.voice.project_knowledge import ProjectKnowledgeProvider
 
-from app.voice.app_config import COMMANDS, PAGE_IDS, PAGES
+from app.voice.app_config import COMMANDS, DESTINATION_IDS, PAGE_IDS, PAGES
+from app.voice.site_map import SITE
 from app.voice.runtime import RUNTIME_ID, is_runtime_id, runtime_title
 from app.voice.context import clear_page_context
 from app.voice.sink import sink
@@ -28,9 +29,13 @@ from app.voice.memory_service import MemoryKind, memory_owner_for_session
 
 logger = logging.getLogger(__name__)
 
-#: ADK turns a Literal into an enum the model sees. Written out because a Literal must be static; a test checks it equals PAGE_IDS.
-PageId = Literal["home", "features", "about"]
-Command = Literal["show_message", "toggle_theme"]
+#: ADK turns a Literal into an enum the model sees. These are built from the site map (web/src/site.json, D-45) when the
+#: server starts, so the model is offered exactly the ids the file lists.
+PageId = Literal[tuple(PAGE_IDS)]  # type: ignore[valid-type]
+#: A site with no commands still loads: run_command then refuses every name.
+Command = Literal[tuple(COMMANDS)] if COMMANDS else str  # type: ignore[valid-type]
+#: Pages and "<page>.<section>" ids lead_to may take the visitor to.
+DestinationId = Literal[tuple(DESTINATION_IDS)]  # type: ignore[valid-type]
 #: The voice's moves on a running guided task; a test checks it equals GUIDE_TASK_MOVES in web/src/otto/guidance/task.ts.
 TaskMove = Literal["stop", "back", "next"]
 MemoryWriteKind = Literal["user_fact", "preference", "instruction", "episodic", "session", "temporary"]
@@ -75,6 +80,33 @@ def navigate_to(page: str, tool_context: ToolContext) -> dict:
     tool_context.state["page"] = page
     tool_context.state["page_title"] = title
     return {"ok": True, "now_on": title}
+
+
+def lead_to(destination: DestinationId, tool_context: ToolContext) -> dict:
+    """Take the user straight to a page, or to a section inside a page, from the app's site map; Otto opens the page if
+    needed and then points at the section. destination is a page id or "page.section" id from the list in your
+    instructions; never a URL or path."""
+    if not isinstance(destination, str) or destination not in DESTINATION_IDS:
+        return {"ok": False, "error": "Unknown destination. Use a page id or a page.section id from the site map.",
+                "known": DESTINATION_IDS}
+    page_id, _, section_id = destination.partition(".")
+    page = SITE.pages[page_id]
+    if tool_context.state.get("page") != page_id:
+        screens = tool_context.state.get("screens")
+        if isinstance(screens, dict):
+            clear_page_context(screens)
+    _send(tool_context, {"action": "lead", "page": page_id, **({"section": section_id} if section_id else {})})
+    # Later tools in this turn see the new page.
+    tool_context.state["page"] = page_id
+    tool_context.state["page_title"] = page.title
+    out: dict = {"ok": True, "now_on": page.title}
+    if section_id:
+        section = page.sections[section_id]
+        out["showing"] = section.label
+        if section.description:
+            out["description"] = section.description
+        out["note"] = "Otto is pointing at it. If the page reports it missing, say you could not find that part."
+    return out
 
 
 def explain_page(page: PageId, tool_context: ToolContext) -> dict:
@@ -427,6 +459,7 @@ def get_background_tasks(tool_context: ToolContext) -> dict:
 
 TOOL_FUNCTIONS = (
     navigate_to,
+    lead_to,
     explain_page,
     get_screen_context,
     run_command,

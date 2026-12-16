@@ -23,7 +23,7 @@ def test_context_is_timestamped_and_consent_checked() -> None:
 
 
 def test_camera_and_screen_are_not_sources_any_more() -> None:
-    # D-45: camera and screen sharing moved out of Otto.
+    # D-46: camera and screen sharing moved out of Otto.
     gateway = PerceptionGateway()
     for source in ("camera", "screen"):
         gateway.set_consent(source, True)  # type: ignore[arg-type]

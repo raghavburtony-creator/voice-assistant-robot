@@ -53,7 +53,7 @@
 
 **Where:** `web/src/otto/Otto.tsx`, `VoiceAssistant.tsx`, `OttoDock.tsx`, `voice.css`, `layers.test.ts`, `web/src/lab.tsx`, `web/src/site/Features.tsx`, `web/e2e/lab.spec.ts`; README; [A2](../architecture/frontend.md), [plan](../architecture/plan.md). The removed code was `web/src/otto/robot/usePhoneAR.ts`, `phoneAR.ts`, `PhoneARControls.tsx`, their tests and `web/e2e/fakeXR.ts`.
 
-## D-45 Camera and screen sharing move out of Otto
+## D-46 Camera and screen sharing move out of Otto
 
 **Decision:** Otto stays a web voice agent with its mascot. Camera and screen sharing leave Otto, together with environmental awareness (D-30), which only worked on a shared camera. They continue in the separate private repository `hand-control`, next to hand control (D-43), which also keeps a copy of the phone AR code that D-44 removed; the owner plans to rename it `otto-spatial`. In Otto:
 - The voice panel has no Share screen or Show camera controls.

@@ -40,7 +40,8 @@ export default function App() {
 
   const goTo = (next: PageId) => { window.location.hash = next }
 
-  // Otto's actions arrive here, already checked against otto.config.ts. Handle each kind your server's tools can send.
+  // Otto's actions arrive here, already checked against the site map (site.json). Handle each kind your server's tools can send.
+  // lead_to arrives as 'navigate' when the page has to change; Otto points at the section himself once it shows.
   const onAction = useCallback((action: AssistantAction) => {
     if (action.action === 'navigate') {
       if (isPage(action.page)) goTo(action.page)
@@ -115,7 +116,7 @@ export default function App() {
           Show a message
         </button>
       </>}
-      {page === 'about' && <p>While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This app saves none of it.</p>}
+      {page === 'about' && <p id="privacy">While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This app saves none of it.</p>}
       {message && <p className="app-message" role="status">{message}</p>}
     </main>
     <Otto page={page} onAction={onAction} guide={guide} events={events} />
