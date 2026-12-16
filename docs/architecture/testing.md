@@ -41,6 +41,20 @@ From the repository root:
 ```
 
 
+## Navigation eval (real model)
+
+Every other test fakes the model. `server/evals/navigation_eval.py` asks the real one: does Gemini pick the right navigation tool and id for what a visitor says? Each case in `server/evals/navigation_cases.json` opens a fresh production session (`connect_adk`: the same agent, prompt, tools, policy and Live config a visitor gets), seeds what the page would report, sends one question as text, and scores the first navigation call (`lead_to`, `navigate_to`, `show_target`, `start_guided_task`, `move_guided_task`, `run_command`) against the case. The categories are direct page, section by label, section by paraphrase, same page, command, FAQ (answer, don't move), not on the site, and guarded (page data that tries to steer Otto).
+
+```bash
+cd server
+.venv/bin/python -m evals.navigation_eval --repeat 3     # needs GEMINI_API_KEY; one short Live session per case per repeat
+.venv/bin/python -m evals.navigation_eval --only label-privacy,off-checkout
+```
+
+It prints the pass rate overall and per category, the cases that are sometimes right and sometimes not, the median time to the first tool call, and each miss with what was called instead. The JSON report goes to `server/evals/reports/` (gitignored); what the model said is kept only with `--keep-transcripts`. It never runs in CI: `server/tests/test_navigation_eval.py` checks instead that the cases stay valid against the site map, that the scorer is right, and that a run against a fake session writes a report.
+
+Read a result as a sample of one model on one site map, not proof. A miss on a paraphrase usually means better `keywords` in `web/src/site.json`; a miss across a whole category usually means the prompt or a tool's description. Change one thing, then run again with `--repeat`.
+
 ## CI
 
 - `.github/workflows/server.yml` runs the Python suite and map link checker on pull requests; do not remove or narrow it.
