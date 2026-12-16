@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from app import telemetry
+
 from app.voice.app_config import PAGES, event_prompt
 from app.voice.context import clear_page_context
 from app.voice.perception import PerceptionRejected
@@ -52,6 +54,8 @@ async def update_context(host: SessionHost, event: dict) -> None:
     except PerceptionRejected:
         pass
     announce = event.get("announce")
+    if announce == "lead_section_missing" and key == "lead":
+        telemetry.event("lead.section_missing")  # a count only: which section is never recorded (D-38)
     prompt = event_prompt(announce) if isinstance(announce, str) else None
     now = asyncio.get_running_loop().time()
     if prompt and now - host.last_announce >= ANNOUNCE_GAP_SECONDS:

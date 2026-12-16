@@ -44,7 +44,7 @@ No linter or formatter is configured. `npm run typecheck` (`tsc -b`) is the stri
 - **The Gemini key never reaches the browser** (D-01). No `VITE_` variable holds a secret. `CORS_ORIGINS` is an explicit list; no wildcard (D-09).
 - **The page snapshot is privacy-filtered (D-17).** It never reads `[data-otto-private]`, Otto's own panel, password, hidden or payment fields, or any typed value, and is sent only while a conversation is open. Don't add an option that turns an exclusion off.
 - **Two channels (D-18).** Speech stays plain; what must be read goes on a `show_card` card, rendered as text: no HTML, no links from the model.
-- **Two configs, one list.** Pages and commands live in `web/src/otto.config.ts` and `server/app/voice/app_config.py`, plus the `PageId` and `Command` literals in `tools.py`. Change all of them together; `server/tests/test_voice.py` checks they match (D-03).
+- **One site map.** Pages, sections, the FAQ and commands live only in `web/src/site.json`, which both ends read; the `PageId`, `Command` and `DestinationId` literals in `tools.py` are built from it (D-45). Don't copy those lists anywhere else.
 - **The wire protocol has two ends.** A message type added in `server/app/voice/bridge.py` or `route.py` needs its schema in `messageSchema` in `web/src/otto/messages.ts`, its handler, and `web/src/lab/fakeServer.ts`. Both ends ship in the same change. Binary frames stay 16 kHz mono PCM16 up and 24 kHz mono PCM16 down.
 - **Live audio is billed per minute.** Keep the session caps (`max_session_seconds`, `max_sessions` in `server/app/config.py`) (D-04).
 - **Otto is decorative.** The robot is hidden from screen readers. Everything he says or does is also in the panel as text (D-06).

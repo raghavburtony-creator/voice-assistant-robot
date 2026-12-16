@@ -1,7 +1,7 @@
 // What the panel says about a voice session: errors, endings, microphone notes, and each action Otto took with its undo.
 // Shell (it reads this app's config and the guidance lookups); useVoiceAssistant.ts re-exports it.
 
-import { ASSISTANT_NAME, COMMAND_LABELS, PAGES } from '../../otto.config'
+import { ASSISTANT_NAME, COMMAND_LABELS, PAGES, siteSection } from '../../otto.config'
 import { findDestination } from '../context'
 import type { GuideTaskMove } from '../guidance/task'
 import { findGuideTarget, findGuideTask } from '../guidance/targets'
@@ -19,6 +19,13 @@ export function describeAction(action: AssistantAction, before: string): { label
     const title = PAGES.find(item => item.id === action.page)?.title ?? findDestination(action.page)?.label ?? action.page
     const back = PAGES.find(item => item.id === before)
     return { label: `Opened ${title}`, inverse: back && back.id !== action.page ? { action: 'navigate', page: back.id } : null }
+  }
+  if (action.action === 'lead') {
+    const title = PAGES.find(item => item.id === action.page)?.title ?? action.page
+    const back = PAGES.find(item => item.id === before)
+    const inverse: AssistantAction | null = back && back.id !== action.page ? { action: 'navigate', page: back.id } : null
+    const section = action.section ? siteSection(action.page, action.section) : null
+    return { label: section ? `Took you to ${section.label}, on ${title}` : `Opened ${title}`, inverse }
   }
   if (action.action === 'guide') return { label: `Showed you: ${findGuideTarget(action.target)?.info.label ?? action.target}`, inverse: null }
   if (action.action === 'task') return { label: `Started: ${findGuideTask(action.task)?.title ?? action.task}`, inverse: null }

@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** The model proposes, but is not an authorisation source. Registry and policy checks gate each server call; the browser checks host actions again and the host owns final execution.
 > **Relationships and contracts:** Registry schemas, risk/permission metadata, per-call checks, session audit and action sink form one chain. Environmental observations are proposals through that chain, not another action channel.
 > **Status:** The current authority chain is implemented and has architecture/integration test coverage; this migration does not claim test execution.
-> **Decisions:** D-02, D-14, D-16, D-19, D-22, D-30; Q-04, Q-10.
+> **Decisions:** D-02, D-14, D-16, D-19, D-22, D-30, D-45; Q-04, Q-10.
 > **Implementation:** server/app/voice/tool_registry.py; policy.py; tools.py; sink.py; bridge.py; web/src/otto/messages.ts; host App.tsx onAction.
 > **Tests:** server/tests/test_architecture.py; test_integration_chain.py; test_voice.py; test_environmental.py.
 > **Related:** A3–A5, A7–A8; tools-and-permissions and architecture-boundaries decisions; UML 02 and 05.
@@ -131,6 +131,16 @@ Otto notices how he is touched. The rules are a small state machine over pointer
 | **Carry**: hold more than 200 ms, then drag | scared face, `dangle` gesture, `chirpSqueak`; the stage lifts him (`stage.carry(x)`, `StageFrame.carried`) and `stage.drop()` settles him clear of obstacles |
 
 Under reduced motion he snaps to the drop point instead of settling, and the mouth and sounds still work (D-07). A plain tap is still a click on him, and opens the panel once the clicks stop: a click waits 300 ms for another (`createActivateGate`, `ACTIVATE_SETTLE_MS` in `touch.ts`), a run of fewer than five then opens the panel once, and a poke burst opens nothing. Opening it on the first click made Otto step aside for the panel (or hide, on a phone) under the pointer, so the rest of the burst missed him. To see touch decisions in your own code, pass `onReaction` to `<Otto>`: it is called with every `(event, reaction)` pair Otto decides on, with the reasons (the lab logs them, and the site's Play chapter reads them).
+
+## Leading to a part of the site (`lead_to`, D-45)
+
+The site map (`web/src/site.json`) names each page's sections. The model sees them in its instructions as `page.section: label (also: keywords)` and calls `lead_to` with one of those ids; `DestinationId` is an enum built from the file, so it can't pass anything else.
+
+1. **Server** (`tools.py`): checks the id against the site map, sends `{action: 'lead', page, section?}`, and sets the session's page, as `navigate_to` does.
+2. **Browser** (`messages.ts`): checks the page and the section again against the same file, and drops anything else.
+3. **Otto** (`Otto.tsx`, `guidance/lead.ts`): keeps the lead in this tab's session storage (ids and a time, 10 s at most), asks the host to `navigate` if the page has to change, then looks for the section by anchor, target or selector for up to 2 s. Found: it is registered as the guide target `page.section` and shown with Otto's spotlight. Missing: the page reports `lead` with the announce `lead_section_missing`, the server counts it (`lead.section_missing`), and Otto tells the visitor he could not find that part.
+
+The host never sees a `lead` action: it gets the `navigate` it already handles. `sitePath(page)` gives the page's `path` for a host that routes by URL.
 
 ## Interactive guidance
 
