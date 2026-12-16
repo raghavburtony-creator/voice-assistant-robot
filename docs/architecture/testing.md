@@ -45,7 +45,7 @@ From the repository root:
 
 - `.github/workflows/server.yml` runs the Python suite and map link checker on pull requests; do not remove or narrow it.
 - `.github/workflows/web.yml` runs Vitest, build, library/dist check and browser tests for web changes; do not remove or narrow it.
-- Other workflows, including sign-language ML and label sync, are retained.
+- `.github/workflows/sync-labels.yml` creates the labels and milestones.
 
 A test file is not proof that a capability passed tests. Record the exact command, environment and result before labelling a feature **Tested**.
 

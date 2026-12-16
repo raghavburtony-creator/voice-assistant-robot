@@ -41,7 +41,7 @@ This is the single index for Otto's accepted decisions (`D-xx`) and open/resolve
 | D-18 | Two channels: the voice speaks plainly, cards carry what must be read | channels | [contracts-and-protocol](contracts-and-protocol.md) | current |
 | D-19 | New capabilities extend the existing pipeline | architecture | [scope-and-process](scope-and-process.md) | current |
 | D-20 | A running task survives a reload in the same tab, as ids only | tasks | [extensions-and-tasks](extensions-and-tasks.md) | current |
-| D-21 | Camera and screen are sent only while the visitor shares them, as still frames, and never kept | privacy | [memory-and-privacy](memory-and-privacy.md) | amended by D-31 |
+| D-21 | Camera and screen are sent only while the visitor shares them, as still frames, and never kept | privacy | [memory-and-privacy](memory-and-privacy.md) | amended by D-43 |
 | D-22 | Runtime authority is a chain of checks, not one component | architecture | [architecture-boundaries](architecture-boundaries.md) | current |
 | D-23 | What the page may report at runtime, and what the deployment must register | contracts | [contracts-and-protocol](contracts-and-protocol.md) | current |
 | D-24 | Desktop context is opt-in, metadata-only and limited to the active conversation | privacy | [memory-and-privacy](memory-and-privacy.md) | superseded by D-32 |
