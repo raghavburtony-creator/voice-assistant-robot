@@ -40,7 +40,7 @@ Click the robot, or press **Alt+O** (change it with `SHORTCUT_KEY` in `web/src/o
 
 To explore Otto without a key or server, open `http://localhost:5173/lab.html`. The lab scenarios are documented in [A9](docs/architecture/testing.md#lab-scenarios).
 
-Checks: `cd server && .venv/bin/python -m pytest`, `cd web && npm test` (the gesture engine and the lifecycle rules) and `cd web && npm run build`. Browser tests: `cd web && npm run test:e2e` (Playwright, Chromium, against the lab and the mascot; the first time, run `npx playwright install chromium`).
+Checks: `cd server && .venv/bin/python -m pytest`, `cd web && npm test` (the gesture engine and the lifecycle rules) and `cd web && npm run build`. Browser tests: `cd web && npm run test:e2e` (Playwright, Chromium, against the lab and the mascot; the first time, run `npx playwright install chromium`). Whether the real model picks the right navigation tool: `cd server && .venv/bin/python -m evals.navigation_eval --repeat 3` (needs a Gemini key; see [A9](docs/architecture/testing.md#navigation-eval-real-model)).
 
 ## Using it in a new project
 
