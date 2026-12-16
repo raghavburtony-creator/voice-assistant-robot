@@ -95,10 +95,10 @@ export const HAND = {
   /** The wrist's ring: how far below the wrist, and its radius (it sits where the ball meets the forearm). */
   cuff: { at: -0.004, r: 0.036 },
   /** The pegs: where each leaves the ball (a direction from its centre, x toward the body), their radius, how far each
-   *  stands out past the ball, and the round cap's radius. */
-  thumb: [0.86, -0.12, 0.5] as Vec3,
-  fingers: [[0.3, -0.92, 0.26], [-0.2, -0.94, 0.3]] as Vec3[],
-  peg: { r: 0.0185, out: 0.017, tip: 0.0195 },
+   *  stands out past the ball, and where along that its cap starts (a fraction). */
+  thumb: [0.85, -0.42, 0.3] as Vec3,
+  fingers: [[0.4, -0.87, 0.28], [-0.17, -0.94, 0.28]] as Vec3[],
+  peg: { r: 0.021, out: 0.04, cap: 0.6 },
 } as const
 export const LEG = { r: 0.04 } as const
 /**
@@ -394,22 +394,24 @@ const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] 
 /** Where each of the hand's pegs points (thumb first), mirrored so the thumb is always on the side toward the body. */
 const pegDirs = (side: -1 | 1): Vec3[] =>
   [HAND.thumb, ...HAND.fingers].map(([x, y, z]) => unit([x * -side, y, z]))
+/** A point `d` (a unit direction) at distance `k` from the palm ball's centre. */
+const fromPalm = (d: Vec3, k: number): Vec3 => [d[0] * k, HAND.palm.at + d[1] * k, d[2] * k]
 function mitten(side: -1 | 1): Mesh {
   const { palm, peg } = HAND
-  const c: Vec3 = [0, palm.at, 0]
-  // the ball, and each peg rooted well inside it so it reads as plugged in, with no gap at any angle
+  // the ball, and each peg's shaft rooted well inside it so it reads as plugged in, with no gap at any angle; the shaft
+  // ends under its cap
   const ballMesh = outward(superquadric([palm.r, palm.r, palm.r], [2, 2, 2], 40, 26))
-  const pegs = pegDirs(side).map(d => outward(capsule(
-    [c[0] + d[0] * palm.r * 0.6, c[1] + d[1] * palm.r * 0.6, c[2] + d[2] * palm.r * 0.6],
-    [c[0] + d[0] * (palm.r + peg.out), c[1] + d[1] * (palm.r + peg.out), c[2] + d[2] * (palm.r + peg.out)],
-    peg.r, peg.r, 18, 4)))
-  return merge(at(ballMesh, c), ...pegs)
+  const pegs = pegDirs(side).map(d =>
+    outward(capsule(fromPalm(d, palm.r * 0.6), fromPalm(d, palm.r + peg.out * peg.cap), peg.r, peg.r, 18, 4)))
+  return merge(at(ballMesh, [0, palm.at, 0]), ...pegs)
 }
-/** The round caps on the hand's pegs, in the rings' colour. */
+/** The rounded caps that end the hand's pegs, in the rings' colour: a hair wider than the shaft, like a slipped-on tip,
+ *  whose round end comes out to the peg's full length. */
 function fingertips(side: -1 | 1): Mesh {
   const { palm, peg } = HAND
-  return merge(...pegDirs(side).map(d => ball(peg.tip,
-    [d[0] * (palm.r + peg.out + peg.tip * 0.25), palm.at + d[1] * (palm.r + peg.out + peg.tip * 0.25), d[2] * (palm.r + peg.out + peg.tip * 0.25)])))
+  return merge(...pegDirs(side).map(d => outward(capsule(
+    fromPalm(d, palm.r + peg.out * peg.cap), fromPalm(d, Math.max(palm.r + peg.out * peg.cap + 0.001, palm.r + peg.out - peg.r * 1.06)),
+    peg.r * 1.06, peg.r * 1.06, 18, 6))))
 }
 function footMesh(): Mesh {
   const { shoe, collar } = FOOT
