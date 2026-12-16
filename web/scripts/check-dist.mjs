@@ -55,7 +55,20 @@ for (const [f, src] of gemini) {
   if (src.includes('customElements')) fail(`${f} references customElements`)
 }
 
-for (const f of ['react', 'gemini', 'element'].map(n => `types/otto/${n}/index.d.ts`)) {
+// The navigation adapter (D-46): plain DOM, no React, no element, and none of this repo's demo site (each site loads its own).
+const navigation = closure('navigation.js')
+if (!join(navigation).includes('site map could not be loaded')) fail('navigation.js lost its adapter code (marker missing)')
+for (const [f, src] of navigation) {
+  if (/(?:from\s*|import\s*\(?\s*)["']react(?:-dom)?(?:\/[^"']*)?["']/.test(src)) fail(`${f} imports react`)
+  if (src.includes('customElements')) fail(`${f} references customElements`)
+}
+// The demo's site.json belongs to this repo's app, never to the package.
+for (const [name, files] of [['otto-mascot.js', root], ['navigation.js', navigation], ['gemini.js', gemini]]) {
+  if (join(files).includes('a demo web app that shows how the Otto voice guide works')) fail(`${name} bundles the demo site map`)
+}
+if (join(root).includes('site map could not be loaded')) fail('otto-mascot.js (or its chunks) contains the navigation adapter')
+
+for (const f of ['react', 'gemini', 'navigation', 'element'].map(n => `types/otto/${n}/index.d.ts`)) {
   if (!existsSync(resolve(dist, f))) fail(`${f} is missing (run tsc -p tsconfig.lib.json)`)
 }
 
@@ -63,4 +76,4 @@ if (problems.length) {
   console.error('check-dist FAILED:\n- ' + problems.join('\n- '))
   process.exit(1)
 }
-console.log('check-dist OK\n  ' + ['otto-mascot.js', 'react.js', 'gemini.js'].map(size).join('\n  '))
+console.log('check-dist OK\n  ' + ['otto-mascot.js', 'react.js', 'gemini.js', 'navigation.js'].map(size).join('\n  '))

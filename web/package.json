@@ -54,6 +54,10 @@
     "./gemini": {
       "types": "./dist-lib/types/otto/gemini/index.d.ts",
       "import": "./dist-lib/gemini.js"
+    },
+    "./navigation": {
+      "types": "./dist-lib/types/otto/navigation/index.d.ts",
+      "import": "./dist-lib/navigation.js"
     }
   },
   "module": "./dist-lib/otto-mascot.js",

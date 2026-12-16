@@ -41,12 +41,21 @@ export type GeminiVoiceBridgeOptions = {
   onVisual?: (parts: VisualPart[]) => void
   onError?: (error: Error) => void
   onState?: (state: BridgeState) => void
+  /** What a server tool asked the page to do, unchecked. Pass it to an action handler that checks it against your own
+   *  allow-list, such as `createOttoNavigator(...).handle` from otto-mascot/navigation (D-02, D-46). Without one, actions
+   *  are dropped, as before. */
+  onAction?: (action: Record<string, unknown>) => void
 }
 
 export type GeminiVoiceBridge = {
   /** Call from a click: audio and the microphone need a user gesture. Resolves once the session is ready. */
   connect(): Promise<void>
   sendText(text: string): void
+  /** Tell the server which page the visitor is on (a site-map id). Kept and sent once the session is ready. */
+  setPage(page: string, title?: string): void
+  /** Report page context under `key` (null clears it), as the React kit does; `announce` names a server event. Only the
+   *  latest value per key is kept until the session is ready. */
+  publish(key: string, data: Record<string, unknown> | null, announce?: string): void
   startMic(): Promise<void>
   stopMic(): void
   /** Releases everything: socket, audio context and nodes, recorder, Otto's audio tap. Safe to call twice. */
@@ -78,6 +87,7 @@ export function mapEvent(event: BridgeEvent, audible: boolean): OttoAction[] {
     case 'error': return [{ do: 'face', face: 'glitch' }, { do: 'sound', cue: 'chirpNegative' }]
     case 'closed': return [{ do: 'gesture', name: 'goodbyeWave' }, { do: 'face', face: 'resting' }, { do: 'state', state: 'idle' }]
     case 'text': return []
+    case 'action': return []
   }
 }
 
@@ -100,6 +110,15 @@ export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: Gemini
   const spoken = (text: string) => { if (text) said = said ? `${said} ${text}` : text }
   const visual = (parts: VisualPart[]) => { if (parts.length) options.onVisual?.(parts) }
   let settle: { resolve: () => void; reject: (e: Error) => void } | null = null
+  // Page and context reported before the session is ready wait here; the latest value per key wins.
+  let waitingPage: { page: string; title?: string } | null = null
+  const waitingContext = new Map<string, { data: Record<string, unknown> | null; announce?: string }>()
+  const flush = () => {
+    if (!transport || state !== 'open') return
+    if (waitingPage) { transport.sendPage(waitingPage.page, waitingPage.title); waitingPage = null }
+    for (const [key, { data, announce }] of waitingContext) transport.sendContext(key, data, announce)
+    waitingContext.clear()
+  }
 
   const setState = (next: BridgeState) => { if (state !== next) { state = next; options.onState?.(next) } }
 
@@ -161,7 +180,9 @@ export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: Gemini
     mapEvent(event, !!player?.playing).forEach(apply)
     switch (event.type) {
       case 'ready':
-        setState('open'); settle?.resolve(); settle = null; break
+        setState('open'); flush(); settle?.resolve(); settle = null; break
+      case 'action':
+        options.onAction?.(event.action); break
       case 'audio':
         ensureAudio().play(event.pcm); break
       case 'text': {
@@ -233,6 +254,16 @@ export function createGeminiVoiceBridge(otto: VoiceBridgeTarget, options: Gemini
       if (!clean || !transport) return
       transport.sendText(clean)
       handle({ type: 'thinking' })
+    },
+
+    setPage(page, title) {
+      waitingPage = { page, ...(title ? { title } : {}) }
+      flush()
+    },
+
+    publish(key, data, announce) {
+      waitingContext.set(key, { data, ...(announce ? { announce } : {}) })
+      flush()
     },
 
     async startMic() {

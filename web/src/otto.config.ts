@@ -3,6 +3,7 @@
 
 import { defineOttoConfig } from './otto/config'
 import site from './site.json'
+import { siteMapOf, type SitePage } from './otto/navigation/siteMap'
 import type { VadSettings } from './otto/gemini/vad'
 
 export const ASSISTANT_NAME = 'Otto'
@@ -22,28 +23,24 @@ export const SHORTCUT_LABEL = SHORTCUT_KEY ? `Alt+${SHORTCUT_KEY.toUpperCase()}`
 /** The language sent to the server and used by the wake-word recogniser. */
 export const LANGUAGE = 'en'
 
-/** A place inside a page that Otto can lead the visitor to (lead_to). Found by `anchor` (an element id), then `target` (a
- * guide target id), then `selector`. The model sees only the id, label and keywords; the rest stays in the browser. */
-export type SiteSection = { label: string; description?: string; anchor?: string; target?: string; selector?: string; keywords?: string[] }
-/** A page of the site. `path` is where it lives (a path or a hash route), for hosts that navigate by URL. */
-export type SitePage = { title: string; path: string; purpose: string; how_to?: string[]; sections?: Record<string, SiteSection> }
+export type { SitePage, SiteSection } from './otto/navigation/siteMap'
 
 /** The site map (./site.json): the server checks it at start-up; see server/app/voice/site_map.py. */
 export const SITE_PAGES: Readonly<Record<string, SitePage>> = site.pages
+/** Lookups over the site map; the <otto-mascot> navigation adapter builds the same from the site's own file (D-46). */
+export const SITE_MAP = siteMapOf(SITE_PAGES, site.commands)
 
 export const PAGES: readonly { id: string; title: string }[] = Object.entries(SITE_PAGES).map(([id, page]) => ({ id, title: page.title }))
 
 export type PageId = string
 
-export const isPage = (value: unknown): value is PageId => typeof value === 'string' && Object.hasOwn(SITE_PAGES, value)
+export const isPage = (value: unknown): value is PageId => SITE_MAP.isPage(value)
 
 /** The section `section` of page `page`, or null when the site map has no such section. */
-export const siteSection = (page: string, section: string): SiteSection | null =>
-  (Object.hasOwn(SITE_PAGES, page) && SITE_PAGES[page].sections && Object.hasOwn(SITE_PAGES[page].sections!, section)
-    ? SITE_PAGES[page].sections![section] : null)
+export const siteSection = (page: string, section: string) => SITE_MAP.section(page, section)
 
 /** Where a page lives, from the site map: hand it to your router, or to `location.assign` on a multi-page site. */
-export const sitePath = (page: string): string | null => (isPage(page) ? SITE_PAGES[page].path : null)
+export const sitePath = (page: string): string | null => SITE_MAP.path(page)
 
 /** Commands the server's `run_command` tool may send: "commands" in ./site.json. */
 export const COMMANDS: readonly string[] = site.commands.map(command => command.id)

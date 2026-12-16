@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Otto on a plain page</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+      nav a { margin-inline-end: 1rem; }
+      section[hidden] { display: none; }
+      .talk { display: flex; gap: .5rem; margin-block: 1rem; }
+    </style>
+  </head>
+  <body>
+    <!-- Otto on a site with no React and no build of this repo: <otto-mascot>, the voice bridge and the navigation adapter
+         (D-46). Pages are hash routes; the site map is web/src/site.json, loaded at runtime. -->
+    <header>
+      <strong>A plain site</strong>
+      <nav aria-label="Pages" data-otto-target="nav" data-otto-label="the Pages menu">
+        <a href="#home">Home</a><a href="#features">Features</a><a href="#about">About</a>
+      </nav>
+    </header>
+    <main>
+      <section data-page="home"><h1>Home</h1><p>This page has no React. Press Talk, or type, and ask Otto to take you somewhere.</p></section>
+      <section data-page="features" hidden><h1>Features</h1>
+        <button type="button" data-otto-target="show-message" data-otto-label="the Show a message button" id="show-message">Show a message</button>
+        <p id="message" role="status"></p>
+      </section>
+      <section data-page="about" hidden><h1>About</h1>
+        <p id="privacy">While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This site saves none of it.</p>
+      </section>
+      <div class="talk">
+        <button type="button" id="talk">Talk to Otto</button>
+        <input id="ask" aria-label="Type a question instead" placeholder="Where is the privacy note?" disabled />
+        <button type="button" id="send" disabled>Send</button>
+      </div>
+      <p id="status" role="status">Not connected.</p>
+    </main>
+    <otto-mascot></otto-mascot>
+    <script type="module" src="/src/embed.ts"></script>
+  </body>
+</html>
