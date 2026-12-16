@@ -83,7 +83,7 @@ If two current authoritative documents disagree, do not choose silently. Add a `
 - Update the related [UML index and diagram](uml/README.md) when the illustrated contract changes. Decisions/specifications remain authoritative.
 - Verify relative Markdown links and heading anchors; check Mermaid syntax; run the documented server and web checks. Do not weaken a test or CI workflow to make a migration pass.
 ## Specialist and historical documents
-- [Perception gateway](perception.md) remains specialist documentation linked by A8. It now covers page context only (D-44).
+- [Perception gateway](perception.md) remains specialist documentation linked by A8. It now covers page context only (D-45).
 - [Source attribution and licence register](source-attribution.md) remains the provenance record for implemented assets and reference-only patterns.
 ## Editing rules
 - Keep this file as the single documentation entry point. Do not add another docs root or a parallel roadmap, decision register, architecture spec, index or map.

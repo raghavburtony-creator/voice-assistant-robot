@@ -8,19 +8,19 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 |---|---|---|---|
 | **E1 Task-aware Otto** ([#7](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/7)) | The model knows which guided task is running, which step it is on and what the app is busy with. Later, a task survives a reload. | none (the reload slice follows D-20) | 0.2, 0.3 |
 | **E2 Continuity across interfaces** ([#8](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/8)) | A task started in one session, device or app can be picked up in another. | E1; Q-03 (Q-04 answered by D-22, Q-08 by D-23) | not scheduled |
-| **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Moved out of Otto (D-44): camera and screen sharing continue in the separate `hand-control` repository. | n/a | not in Otto |
-| **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Moved out of Otto (D-44) with camera sharing, which it needs. | n/a | not in Otto |
-| **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Moved out of Otto (D-44): phone AR continues in the separate `hand-control` repository. | n/a | not in Otto |
+| **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Moved out of Otto (D-45): camera and screen sharing continue in the separate `hand-control` repository. | n/a | not in Otto |
+| **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Moved out of Otto (D-45) with camera sharing, which it needs. | n/a | not in Otto |
+| **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Retired: phone AR was removed from Otto by D-44 (2026-12-16). See the archive note below. | | |
 | **Memory and durable work** | Otto remembers what a web visitor asks it to, keeps long work across a restart, and gains tools through skills and MCP. Source mechanisms are recorded in [source attribution register](../source-attribution.md). | Q-12, Q-14, Q-15 answered by D-34 and D-35 | 0.6, 0.7, 0.9 |
 
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
-E3 Multimodal, E5 Environmental intelligence, E6 Spatial / AR: moved out of Otto (D-44)
+E3 Multimodal, E5 Environmental intelligence: moved out of Otto (D-45)
 Memory and durable work: 0.6 personal memory (D-34) ──► 0.9 durable tasks, approvals and delivery
                          0.7 extensions and MCP (independent)
 ```
 
-Each later epic gets its tasks once its blocking questions are answered. Sign-language support (E4) was retired on 2026-11-27 and is no longer an active roadmap capability; see the archive note below. E3, E5 and E6 left Otto with D-44; see the note below.
+Each later epic gets its tasks once its blocking questions are answered. Sign-language support (E4) was retired on 2026-11-27 and is no longer an active roadmap capability; see the archive note below. E3 and E5 left Otto with D-45 and E6 was retired by D-44; see the notes below.
 
 ## E1 Task-aware Otto: the first slices
 
@@ -63,9 +63,13 @@ E4 and its unresolved product question Q-09 were retired on 2026-11-27 after the
 - Completed records remain for reference: [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123).
 - D-29 remains historical safety guidance; the dormant source implementation was removed by D-41. Any future revival needs a new roadmap issue and renewed privacy, rights and community review.
 
-## E3, E5 and E6: moved out of Otto (D-44)
+## E3 and E5: moved out of Otto (D-45)
 
-Camera and screen sharing (E3), the camera awareness built on it (E5, D-30) and Android phone AR (E6, D-28) left Otto on 2026-12-16. Their code and tests continue in the separate private `hand-control` repository, beside hand control (D-43). The issues stay where they are: ENV-01 ([#98](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/98)) and AR-01 to AR-06 ([#214](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/214), [#217](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/217) to [#221](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/221)) record the work done here, and their open real-device checks now apply to that repository's code.
+Camera and screen sharing (E3) and the camera awareness built on it (E5, D-30) left Otto on 2026-12-16 (D-45). Their code and tests continue in the separate private `hand-control` repository, beside hand control (D-43). ENV-01 ([#98](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/98)) stays as the record of the work done here.
+
+## Retired work: phone AR (E6)
+
+Phone AR was removed from Otto on 2026-12-16 by D-44, which supersedes D-28. Its code had merged for AR-01 to AR-05 (PRs #216, #222, #225, #233, #234), but no real-device validation was ever recorded (AR-06, #221). The adapter, overlay, voice-panel controls, lab frame timing and browser tests were deleted. Issues [#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12) and #214 to #221 remain as history. Any future AR work needs a new roadmap issue and decision.
 
 ## Memory and durable work
 

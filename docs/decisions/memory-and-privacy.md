@@ -16,7 +16,7 @@
 
 ## D-21 Camera and screen are sent only while the visitor shares them, as still frames, and never kept
 
-**Superseded by D-44 (2026-12-16).** Camera and screen sharing left Otto for its own repository, where these rules still apply; this record stays as the history of how sharing worked here.
+**Superseded by D-45 (2026-12-16).** Camera and screen sharing left Otto for its own repository, where these rules still apply; this record stays as the history of how sharing worked here.
 
 **Amended by D-43 (2026-12-16).** The D-31 hand-control exception no longer applies: Otto has no local-only camera mode, so this rule covers every camera and screen input in Otto.
 

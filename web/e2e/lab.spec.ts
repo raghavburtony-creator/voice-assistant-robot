@@ -209,6 +209,18 @@ test('the microphone check reports which processing the browser applied and the 
   await expect(result).not.toContainText('No signal')
 })
 
+
+test('a phone AR spot saved before the removal is forgotten when Otto loads (D-44)', async ({ page }) => {
+  await page.goto('/lab.html')
+  await page.evaluate(() => {
+    localStorage.setItem('otto-kit:ar-placement', '{"v":1,"handle":"0b6a2d1e-6c1f-4a8e-9d55-0d2b7c9e1f00","mode":"surface","savedAt":1}')
+    localStorage.setItem('otto-kit:keep-me', 'yes')
+  })
+  await page.getByLabel('Use the real Otto').check()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('otto-kit:ar-placement'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('otto-kit:keep-me'))).toBe('yes')
+})
+
 test('the page reports a turn back to the server: playback start and finish, and an action it refused (D-38)', async ({ page }) => {
   await page.goto('/lab.html')
   await page.getByLabel('Use the real Otto').check()

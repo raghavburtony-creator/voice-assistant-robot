@@ -77,7 +77,7 @@ describe('layers', () => {
     expect(stripComments(SRC[`otto/${file}`]).match(BROWSER_GLOBALS)?.[0]).toBeUndefined()
   })
 
-  it('the kit has no screen sharing and no WebXR session: both moved out of Otto (D-44)', () => {
+  it('the kit has no screen sharing (D-45) and no WebXR session (D-44)', () => {
     const kit = Object.keys(SRC).filter(f => f.startsWith('otto/') && !/\.test\.tsx?$/.test(f))
     const found = kit.filter(f => /\b(getDisplayMedia|requestSession|immersive-ar)\b/.test(stripComments(SRC[f])))
     expect(found).toEqual([])

@@ -1,6 +1,6 @@
 # Otto Perception Gateway
 
-Issue #51 introduced a provider-independent perception boundary for Otto's live sessions. Since D-44 it covers page context only: camera and screen sharing moved out of Otto, so the gateway no longer takes frames.
+Issue #51 introduced a provider-independent perception boundary for Otto's live sessions. Since D-45 it covers page context only: camera and screen sharing moved out of Otto, so the gateway no longer takes frames.
 
 ## Flow
 
@@ -20,7 +20,7 @@ The gateway is not an agent and does not make decisions. The ADK orchestrator re
 
 ## Privacy boundary
 
-Observations are kept in memory only and are never written to disk by this gateway. Otto takes no screenshots or camera frames (D-44).
+Observations are kept in memory only and are never written to disk by this gateway. Otto takes no screenshots or camera frames (D-45).
 
 ## Supported sources
 

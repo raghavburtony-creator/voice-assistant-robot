@@ -34,7 +34,7 @@ import type { PropSet, RobotExpression } from './robot/robot'
 import { createOttoGuide, type GuideEvent, type GuideRequest, type OttoGuide } from './guidance/guide'
 import { attachGuide } from './guidance/runner'
 import { resumeFrom, savedTask, taskProgress } from './guidance/task'
-import { readStored, writeStoredText } from './storage'
+import { readStored, readStoredText, writeStoredText } from './storage'
 import { createSpotlight } from './guidance/spotlight'
 import { watchPageContext } from './awareness/collectPage'
 import { toSpoken } from './gemini/channels'
@@ -101,6 +101,11 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   const config = useOttoConfig()
   const ottoStage = useOwnStage(stage, config)
   const SHORTCUT_KEY = config.hotkey
+  // Phone AR is gone (D-44). A spot a visitor saved before then is the only thing it kept here: forget it once.
+  useEffect(() => {
+    const key = `${STORAGE_PREFIX}:ar-placement`
+    if (readStoredText(key) !== null) writeStoredText(key, null)
+  }, [])
   // A new page is a new section: Otto notices (a curious glance, at most).
   const firstPage = useRef(true)
   useEffect(() => {

@@ -294,7 +294,6 @@ export default function VoiceAssistant({ assistant, onClose }: {
       We cannot hear your microphone. Check which microphone your computer is using in its sound settings, or type your question below.
     </Notice>}
 
-
     <ol className="voice-assistant__log" ref={log} aria-label="Conversation">
       {transcript.length === 0 && <li className="voice-assistant__hint">Ask what a page does, how to use it, or say where you want to go.</li>}
       {transcript.map(entry => entry.card
