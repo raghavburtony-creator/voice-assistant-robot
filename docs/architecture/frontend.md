@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** The web kit separates core rules/data from shell adapters/React. Application composition is outside the kit; the dependency direction is enforced by the existing layer test.
 > **Relationships and contracts:** The browser consumes the server-owned WebSocket protocol, validates server messages and re-checks actions before passing them to the host callback.
 > **Status:** Core/shell and package rules are implemented in source; the optional Gemini package adapter is proxy-only under D-40; the former direct-to-Gemini path was retired without a compatibility claim.
-> **Decisions:** D-06, D-07, D-11–D-13, D-15, D-31, D-39, D-41.
+> **Decisions:** D-06, D-07, D-11–D-13, D-15, D-39, D-41, D-43.
 > **Implementation:** web/src/otto/; layers.test.ts; element/, react/, gemini/; web/package.json.
 > **Tests:** layers.test.ts; Vitest suite; package build/dist checks.
 > **Related:** A4–A6; frontend-and-packaging and architecture-boundaries decisions; UML 02/04.
@@ -45,13 +45,9 @@ Support for persistent anchors was read from the WebXR Anchors Module and browse
 
 The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The `otto-mascot/gemini` adapter connects only to the host backend's Otto-protocol WebSocket; it does not connect directly to Google or accept provider SDK messages (D-40). See [A4](voice-session.md).
 
-## Local hand control (D-31)
+## Hand control (moved out, D-43)
 
-Hand navigation is a separate browser-side input mode. The visitor opens the panel and presses **Start hand control** even when no voice conversation is running; microphone consent is not involved. The browser then requests camera permission, shows a local preview and active status, and runs MediaPipe Hand Landmarker over video frames. The first slice accepts one index-pointing hand and a filtered horizontal swipe. A host-supplied ordered destination list maps left/right to an adjacent safe id; the host owns route resolution. No URL, selector, click, scroll, keyboard or other-application operation is produced.
-
-Frames, landmarks and gesture history remain in transient browser memory. They are not sent through the voice WebSocket, session context, server, Gemini, logs or storage. The MediaPipe runtime/WASM and model are downloaded from jsDelivr and Google when the visitor starts the feature; MediaPipe's privacy notice says input images are processed on-device and not sent to Google, while the SDK may send usage/performance metrics. The panel discloses that distinction. Stop, panel close/unmount, tab hidden, track end or processing failure cancels the frame loop, releases the camera and closes the task; a new Start press is required to resume.
-
-This is direct visitor input to one host callback for a host-owned id, not a model action path or event bus. D-21 continues to govern camera/screen frames shared with the voice session.
+Local webcam hand navigation (D-31) is no longer part of Otto. It lives in its own repository, `hand-control`, with its own demo page, so the voice panel has no camera control of its own besides the voice session's camera and screen sharing (D-21).
 
 ## Interfaces and traceability
 
@@ -61,7 +57,6 @@ This is direct visitor input to one host callback for a host-owned id, not a mod
 | Public package surfaces | `web/package.json`, `web/src/otto/element/`, `react/`, `gemini/` | D-12, D-15; build:lib and dist check |
 | Robot, gestures and motion | `web/src/otto/robot/`, `movement/`, `mouth.ts`, `sound.ts` | D-06, D-07, D-11, D-12, D-39 |
 | Voice panel and messages | `web/src/otto/VoiceAssistant.tsx`, `messages.ts`, `useVoiceAssistant.ts`, `session/` (panel-only messages, panel reducers, outgoing messages, wording, connection; shell) | D-02, D-18, D-23; web tests and A5 |
-| Hand control | `web/src/otto/gesture-control/` | D-31; web tests |
 
 ## Otto's robot
 
@@ -167,22 +162,6 @@ With prefers-reduced-motion he does not walk: he moves straight to the spot.
 After `IDLE_SETTINGS.idleLookAroundMs` with nothing happening, Otto looks about now and then, taking turns through the gestures in `GESTURE_SETTINGS.idle` (`lookAround`, `stretch`).
 
 After `sleepTimeoutMs` he dozes off: eyes shut, dim glow, head bowed, slow breathing, at a third of the frame rate. He wakes when the cursor comes over him, on a click or tap, or on a key press (the hotkey included). Merely moving the cursor or scrolling keeps him awake but does not wake him, so reading the page does not disturb him. A voice session or the panel open keeps him awake. The lifecycle is `web/src/otto/idle.ts`, a state machine with a test suite.
-
-### Hand gesture navigation
-
-Otto can navigate registered views with a webcam without starting a voice conversation. Open the panel and press **Start hand control**. After the browser camera prompt, the panel shows a local preview and tracked hand. Point with your index finger (fold the other fingers), hold still briefly, then swipe left for the previous registered view or right for the next. The first slice navigates only between host-supplied destinations; it does not click page elements, scroll, inject keystrokes or switch other applications.
-
-The host supplies an ordered list of safe destination ids and retains route ownership:
-
-```tsx
-const gestureNavigation = {
-  destinations: PAGES.map(({ id, title }) => ({ id, label: title })),
-  onNavigate: (id: string) => { if (isPage(id)) window.location.hash = id }, // this app owns the route
-}
-<Otto page={page} onAction={onAction} gestureNavigation={gestureNavigation} />
-```
-
-Camera frames and hand landmarks are processed in the browser and are not sent to Otto's server or Gemini, and no camera/gesture data is stored. Camera access is independent of microphone consent and the voice session. Stop hand control, close the panel or hide the tab to release the camera; it never restarts by itself. MediaPipe's WASM/runtime and hand model are downloaded from jsDelivr and Google when started. MediaPipe's [privacy notice](https://developers.google.com/edge/mediapipe/solutions/privacy) says input images are processed on-device and not sent to Google, but the SDK sends performance/utilization metrics to Google; the panel links to that notice. This feature is defined by D-31 and is the narrow local-only exception to D-21.
 
 ### Retired sign-language prototype (archive)
 

@@ -38,9 +38,6 @@ const CLUSTERS: readonly Cluster[] = [
     { id: 'movement', kind: 'Movement and sleep', title: 'Walks, gestures, dozes.',
       copy: 'He walks along the page, waves, nods and points. Leave him alone and he looks about, then falls asleep.',
       art: <svg viewBox="0 0 120 48"><path {...S} d="M10 40h100" opacity=".4" /><rect className="f-walk" {...S} x="20" y="14" width="22" height="22" rx="9" /><text x="78" y="22" fill="currentColor" fontSize="12" fontWeight="600">z</text><text x="90" y="14" fill="currentColor" fontSize="9" opacity=".7">z</text></svg> },
-    { id: 'hand', kind: 'Hand gestures', title: 'Swipe to navigate.', tags: ['Opt-in'],
-      copy: 'Start hand control, point at the webcam and swipe to step between views. Tracking runs in your browser.',
-      art: <svg viewBox="0 0 120 48"><path {...S} d="M24 24h72M84 14l12 10-12 10" className="f-swipe" /><circle cx="24" cy="24" r="5" fill="currentColor" /></svg> },
   ] },
   { id: 'extend', name: 'Extend', summary: 'Drop him in, dress him up, give him tools.', cards: [
     { id: 'mascot', kind: 'Drop-in', title: 'One element, any page.',

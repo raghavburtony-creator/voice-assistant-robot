@@ -47,17 +47,15 @@
 .f-item--lead .f-copy { max-inline-size: 36rem; }
 
 /* Quiet looping accents, off for reduced motion. */
-.f-bar, .f-fill, .f-ping, .f-walk, .f-swipe, .f-hl, .f-spot { transform-box: fill-box; transform-origin: center; }
+.f-bar, .f-fill, .f-ping, .f-walk, .f-hl, .f-spot { transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: no-preference) {
   .f-bar { animation: f-bar 1.8s ease-in-out infinite alternate; }
   .f-ping { animation: f-ping 2.4s ease-out infinite; }
   .f-walk { animation: f-walk 3.2s ease-in-out infinite alternate; }
-  .f-swipe { animation: f-swipe 2.4s ease-in-out infinite alternate; }
   .f-spot { animation: f-ping 3s ease-in-out infinite; }
   @keyframes f-bar { from { transform: scaleY(0.45); } to { transform: scaleY(1); } }
   @keyframes f-ping { from { transform: scale(1); opacity: 0.8; } to { transform: scale(2.4); opacity: 0; } }
   @keyframes f-walk { to { transform: translateX(40px); } }
-  @keyframes f-swipe { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
 }
 @media (prefers-reduced-motion: reduce) { .f-card-box, .f-card-box:hover { transition: none; transform: none; } }
 

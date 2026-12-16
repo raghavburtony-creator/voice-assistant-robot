@@ -15,7 +15,7 @@ Where the project is going, and how to work on it: [docs/architecture/README.md]
 
 - **Voice and checked actions:** real-time audio/text, server-owned tools and host-controlled page actions ([A4](docs/architecture/voice-session.md), [A6](docs/architecture/tools-and-actions.md)).
 - **Awareness and guidance:** page context, guided tasks, target highlighting and readable cards ([A6](docs/architecture/tools-and-actions.md)).
-- **Robot experiences:** original WebGL 2 mascot, movement, phone AR and local hand navigation ([A2](docs/architecture/frontend.md)).
+- **Robot experiences:** original WebGL 2 mascot, movement and phone AR ([A2](docs/architecture/frontend.md)).
 - **Memory and longer-running work:** visitor-controlled memory, privacy rules and durable tasks ([A7](docs/architecture/memory-and-privacy.md), [A8](docs/architecture/extensions-and-tasks.md)).
 - **Operations:** privacy-filtered session/turn telemetry and bounded metrics ([A4](docs/architecture/voice-session.md)).
 

@@ -7,8 +7,6 @@ import type { AnswerLength } from './consent'
 import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
 import ScreenShare, { canShare } from './ScreenShare'
-import GestureControl from './gesture-control/GestureControl'
-import type { GestureNavigation } from './gesture-control/gesture'
 import { Button, Icon, IconButton, Notice } from './ui'
 import { NO_RETRY_CODES, type useVoiceAssistant } from './useVoiceAssistant'
 import type { PhoneARControls } from './robot/usePhoneAR'
@@ -124,11 +122,9 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
 
 const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }]
 
-export default function VoiceAssistant({ assistant, onClose, currentPage, gestureNavigation, phoneAR, robotVisible = true }: {
+export default function VoiceAssistant({ assistant, onClose, phoneAR, robotVisible = true }: {
   assistant: Assistant
   onClose: () => void
-  currentPage: string
-  gestureNavigation?: GestureNavigation
   phoneAR: PhoneARControls
   robotVisible?: boolean
 }) {
@@ -269,8 +265,6 @@ export default function VoiceAssistant({ assistant, onClose, currentPage, gestur
       </div>
       <IconButton aria-label="Close voice guide" onClick={onClose}><Icon className="voice-assistant__icon" name="close" /></IconButton>
     </header>
-
-    {gestureNavigation && <GestureControl currentPage={currentPage} navigation={gestureNavigation} />}
 
     <section className="voice-assistant__ar" aria-label="Phone augmented reality">
       <div>
