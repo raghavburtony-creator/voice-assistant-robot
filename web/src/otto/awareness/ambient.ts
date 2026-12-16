@@ -7,7 +7,7 @@ export type MediaFacts = { paused: boolean; muted: boolean; volume: number; hasS
 
 /**
  * Whether a media element counts as music or sound the visitor can hear. A muted or silent element, or one fed from a
- * MediaStream (the camera preview of hand tracking), is not playback.
+ * MediaStream (a camera preview, such as a shared-camera preview), is not playback.
  */
 export const isAudiblePlayback = (m: MediaFacts): boolean =>
   !m.paused && !m.muted && !m.hasSrcObject && Number.isFinite(m.volume) && m.volume > 0
