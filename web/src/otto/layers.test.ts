@@ -32,7 +32,6 @@ const CORE = [
   'movement/stage.ts',
   'robot/gestures.ts',
   'robot/props.ts',
-  'robot/phoneAR.ts',
   'robot/robot.ts',
   'runtimeId.ts',
   'soundCues.ts',
@@ -78,32 +77,6 @@ describe('layers', () => {
 
   it.each(CORE)('core %s uses no browser globals', file => {
     expect(stripComments(SRC[`otto/${file}`]).match(BROWSER_GLOBALS)?.[0]).toBeUndefined()
-  })
-
-  it('phone AR hit testing and anchor transforms stay inside the local browser adapter', () => {
-    const source = stripComments(SRC['otto/robot/usePhoneAR.ts'] + SRC['otto/robot/phoneAR.ts'])
-    expect(source).toContain('requestHitTestSource')
-    expect(source).toContain('createAnchor')
-    expect(source).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/)
-    expect(source).not.toMatch(/\b(sendText|sendCapture|sendFrame)\b/)
-  })
-
-  it('phone AR depth buffers stay in the frame loop: never sent, never stored (#219)', () => {
-    for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/phoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
-      const source = stripComments(SRC[file])
-      expect(source, file).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource|postMessage)\b/)
-      expect(source, file).not.toMatch(/\b(localStorage|sessionStorage|indexedDB|caches|cookie)\b/)
-    }
-    expect(stripComments(SRC['otto/robot/usePhoneAR.ts'])).toContain('getDepthInformation')
-  })
-
-  it('phone AR hand input and touch controls stay local and add no camera fallback', () => {
-    for (const file of ['otto/robot/usePhoneAR.ts', 'otto/robot/phoneAR.ts', 'otto/robot/PhoneARControls.tsx']) {
-      const source = stripComments(SRC[file])
-      expect(source, file).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/)
-      expect(source, file).not.toMatch(/\b(getUserMedia|getDisplayMedia|MediaPipe|HandLandmarker)\b/)
-      expect(source, file).not.toMatch(/\bsend[A-Z]\w*\(/)
-    }
   })
 
   it('the kit never imports the host app', () => {

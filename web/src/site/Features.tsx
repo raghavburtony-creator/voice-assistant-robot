@@ -46,16 +46,13 @@ const CLUSTERS: readonly Cluster[] = [
     { id: 'extensions', kind: 'Extensions', title: 'Add skills and tools.',
       copy: 'Skills, plugins and MCP tools load only if the deployment allow-lists them, and only read-only tools can run.',
       art: <svg viewBox="0 0 120 48"><rect {...S} x="12" y="12" width="26" height="24" rx="6" /><rect {...S} x="47" y="12" width="26" height="24" rx="6" opacity=".6" /><rect {...S} strokeDasharray="3 5" x="82" y="12" width="26" height="24" rx="6" opacity=".6" /><path {...S} d="M95 19v10M90 24h10" /></svg> },
-    { id: 'ar', kind: 'Phone AR', title: 'Otto in your room.', tags: ['Early', 'Android only'],
-      copy: 'A first slice: on a compatible Android phone, place Otto on a surface or in front of you with WebXR. iPhones keep the 2D Otto.',
-      art: <svg viewBox="0 0 120 48"><path {...S} d="M14 34l46-10 46 10-46 10z" opacity=".55" /><circle className="f-ping" {...S} cx="60" cy="28" r="8" /><rect {...S} x="50" y="6" width="20" height="16" rx="7" /></svg> },
   ] },
 ]
 
 export default function Features() {
   return (
     <Chapter id="features" className="site-chapter--features" eyebrow="What Otto can do" heading={['More than', 'a talking head.']} label="the features" spot="right">
-      <p>Everything below ships in the kit today. Some parts are opt-in, and phone AR is an early first slice.</p>
+      <p>Everything below ships in the kit today. Some parts are opt-in.</p>
       <div className="f-clusters">
         {CLUSTERS.map(cl => (
           <div key={cl.id} role="group" aria-labelledby={`f-group-${cl.id}`} className={`f-cluster f-cluster--${cl.id}`}>
