@@ -12,12 +12,18 @@ export type BridgeEvent =
   | { type: 'turnComplete' }
   | { type: 'error'; message: string }
   | { type: 'closed'; reason: string }
+  /** Something a server tool asked the page to do. Unchecked: only an action handler that checks it may run it (D-02, D-46). */
+  | { type: 'action'; action: Record<string, unknown> }
 
 export type Transport = {
   sendAudio(pcm: ArrayBuffer): void
   sendText(text: string): void
   /** The visitor stopped talking: tell the server to end the model's audio stream so it answers. */
   endTurn(): void
+  /** The page the visitor is on now (an id from the site map), for the server's session. */
+  sendPage(page: string, title?: string): void
+  /** What the page reports, under `key` (null clears it); `announce` names an event the server may react to. */
+  sendContext(key: string, data: Record<string, unknown> | null, announce?: string): void
   close(): void
 }
 
@@ -60,7 +66,13 @@ export function parseProxyMessage(data: unknown): BridgeEvent[] {
     case 'turn_complete': return [{ type: 'turnComplete' }]
     case 'error': return typeof m.message === 'string' ? [{ type: 'error', message: m.message }] : []
     case 'ended': return typeof m.reason === 'string' ? [{ type: 'closed', reason: m.reason }] : []
-    // 'action' (navigate/command) belongs to the host app's own allow-list (messages.ts), not to the mascot.
+    // An action is passed on raw: the mascot never runs one. Only an action handler with the host's own allow-list
+    // (otto-mascot/navigation, or the React kit's messages.ts) checks and runs it (D-02, D-46).
+    case 'action': {
+      if (typeof m.action !== 'string') return []
+      const { type: _type, turn: _turn, ...action } = m
+      return [{ type: 'action', action }]
+    }
     default: return []
   }
 }
@@ -119,6 +131,8 @@ export function openTransport(options: ProxyTransportOptions, start: StartDetail
     sendAudio(pcm) { send(pcm) },
     sendText(text) { send(JSON.stringify({ type: 'text', text })) },
     endTurn() { send(JSON.stringify({ type: 'mic_off' })) },
+    sendPage(page, title) { send(JSON.stringify({ type: 'page', page, ...(title ? { title } : {}) })) },
+    sendContext(key, data, announce) { send(JSON.stringify({ type: 'context', key, data, ...(announce ? { announce } : {}) })) },
     close() {
       if (closed) return
       send(JSON.stringify({ type: 'stop' }))

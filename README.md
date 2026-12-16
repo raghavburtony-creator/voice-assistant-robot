@@ -143,7 +143,7 @@ cd web && npm run build:lib
 The build writes these to `dist-lib/`, then runs `scripts/check-dist.mjs` to prove the three entry points stay separate (D-15):
 - `otto-mascot.js`, the main module (the package root), about 355 kB raw;
 - a separate chunk for the robot's WebGL scene, loaded later;
-- `react.js` (`./react`), about 3 kB, and `gemini.js` (`./gemini`), about 21 kB: optional adapters, below;
+- `react.js` (`./react`), about 3 kB, `gemini.js` (`./gemini`), about 25 kB, and `navigation.js` (`./navigation`), about 10 kB: optional adapters, below;
 - type declarations, wired through `package.json` `exports`.
 
 ```html
@@ -192,6 +192,26 @@ const { ref, otto, ready } = useOtto()
 The bridge also ends the visitor's turn itself: a Web Audio RMS meter on the microphone (`vad` option, defaults and notes under `VAD` in `otto.config.ts`) follows the room's noise floor (an adaptive floor with hysteresis: `enterRatio`, `exitRatio`, `speechThreshold` as the minimum in a silent room), confirms speech after `speechOnsetMs` above the enter line, ends the turn after `silenceTimeoutMs` below the exit line (it stops the mic, sends `mic_off` to the proxy, and Otto starts thinking), cancels back to idle after `noSpeechTimeoutMs` with no speech, and cuts any turn at `maxTurnDurationMs`. The meter is muted while Otto is audible (D-05), and it runs on a timer so a background tab still ends the turn. `vad: false` leaves turn-taking to the server. The noise floor carries over to the detector that reopens the mic after each reply. `onDiagnostic` reports speech start and end, turn complete and, in the main panel (`useVoiceAssistant`, which gates its open mic with the same rules), interruptions accepted or rejected with the reason: levels, durations and reasons only, never audio. The lab has a meter and a simulated cutoff.
 
 This subpath does not connect to Google endpoints, accept Gemini ephemeral tokens, or parse Gemini SDK messages. The only supported browser connection is the host backend's Otto-protocol WebSocket (D-40); its server owns provider details and the checked tool path.
+
+**Navigation on any site (`./navigation`, D-46):** the bridge passes what the server's tools ask for to `onAction`, unchecked; on its own it drops them. `createOttoNavigator` is the check and the runner for a site with no React: it loads your site map (`site.json`, D-45) at runtime, then opens a site-map page (`navigate_to`), opens a page and points at a section on it (`lead_to`), points at a `data-otto-target` on this page (`show_target`), and runs a listed command through your `onCommand`. Everything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the model has something to choose from.
+
+```js
+import 'otto-mascot'
+import { createGeminiVoiceBridge } from 'otto-mascot/gemini'
+import { createOttoNavigator, loadSiteMap } from 'otto-mascot/navigation'
+
+const mascot = document.querySelector('otto-mascot')
+const site = await loadSiteMap('/site.json')
+const navigator = createOttoNavigator({ otto: mascot, site, onCommand: name => runMyCommand(name) })
+const bridge = createGeminiVoiceBridge(mascot, {
+  transport: { type: 'proxy', url: 'wss://example.com/api/v1/voice/live' },
+  onAction: action => navigator.handle(action),
+})
+navigator.attach(bridge)
+talkButton.onclick = () => bridge.connect()
+```
+
+Hash routes and history changes are followed on their own; call `navigator.refresh()` after your own router changes the view, or pass `navigate` and `currentPage` to use it. A path route is opened with `location.assign`, which reloads the page and ends the voice session; the lead waits in the tab and Otto still points at the section on the new page. Cards (`show_card`) and runtime destinations need the React panel. A working page with no React: `npm run dev`, then http://localhost:5173/embed.html (`web/embed.html`, `web/src/embed.ts`).
 
 **Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is drawn with plain WebGL 2 from meshes built in code (D-42). Before publishing, give `web/package.json` a public name and remove `private`.
 
