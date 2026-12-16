@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** Session-only voice/perception state is separate from opted-in identity-scoped memory and task continuity. The visitor confirms each memory write/update/forget proposal.
 > **Relationships and contracts:** Memory proposal messages are ephemeral until confirmed; record stores, audit metadata, withdrawal markers and continuity records have separate retention/deletion rules.
 > **Status:** Memory, consent, the durable result outbox, and CTX-01's one-use ID-only handoff store are implemented in server and web source/tests.
-> **Decisions:** D-17, D-26, D-34, D-35, D-36, D-44; Q-03, Q-07, Q-12, Q-14, Q-15.
+> **Decisions:** D-17, D-21 (superseded by D-44), D-26, D-31 (superseded by D-43), D-34, D-35, D-36, D-44; Q-03, Q-07, Q-12, Q-14, Q-15.
 > **Implementation:** server/app/voice/memory_service.py; memory_consent.py; forget.py; privacy.py; continuity.py; route.py; bridge.py; session/memory_panel.py; session/inbox.py; outbox.py; handoff.py; context_steward.py; web voice panel, context-pressure messages and visitor-selected task/decision handoff.
 > **Tests:** server/tests/test_memory_service.py; test_memory_consent.py; test_privacy.py; test_continuity.py; test_outbox.py; test_handoff.py; test_context_steward.py; durable-task integration tests; web message and lab reconnect tests.
 > **Related:** A4–A6, A8, A10; memory-and-privacy decision topic; UML 06–07.

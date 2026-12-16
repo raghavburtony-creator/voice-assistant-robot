@@ -79,9 +79,11 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 
 ## D-41 The retired sign-language prototype is removed from the shipped source
 
-**Decision:** The retired E4 sign-language prototype is removed from the shipped source and supporting lab/test code. The voice panel no longer mounts sign input; the adapter contract, recognition rules, lab fake, related tests and browser scenario are deleted. The separate D-31 hand-gesture navigation feature was not affected by this removal; D-43 later moved it out of Otto into its own repository. D-29 is retained as historical safety guidance; it does not authorise reintroducing capture or recognition.
+**Amended by D-43 (2026-12-16).** Hand-gesture navigation has since left Otto too; the D-31 feature this record calls active and retained now lives in its own repository.
+
+**Decision:** The retired E4 sign-language prototype is removed from the shipped source and supporting lab/test code. The voice panel no longer mounts sign input; the adapter contract, recognition rules, lab fake, related tests and browser scenario are deleted. The separate D-31 hand-gesture navigation feature remains active and unchanged. D-29 is retained as historical safety guidance; it does not authorise reintroducing capture or recognition.
 **Why:** Q-09 was dropped without selecting and validating a language, pilot task, model or dataset with signing-community partners. Keeping a dormant feature integrated in the public kit implied support and created maintenance obligations without a validated product scope. Removing it avoids presenting an unsupported prototype as a shipped capability, while preserving the separate visitor-controlled gesture-navigation feature.
-**Where:** Voice panel and lab wiring, the layer-boundary and distribution checks, and the README and architecture archive. The hand-gesture implementation kept at the time, `web/src/otto/gesture-control/` (D-31), has since moved out of Otto (D-43).
+**Where:** Voice panel and lab wiring, the layer-boundary and distribution checks, and the README and architecture archive. Hand-gesture navigation (D-31) was later moved out of Otto by D-43.
 
 ## D-42 Otto is a posed clay mesh, drawn in WebGL 2 with no 3D library
 
