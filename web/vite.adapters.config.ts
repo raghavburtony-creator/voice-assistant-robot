@@ -1,4 +1,5 @@
-// Optional subpath builds: dist-lib/react.js ('otto-mascot/react') and dist-lib/gemini.js ('otto-mascot/gemini'). Runs after
+// Optional subpath builds: dist-lib/react.js ('otto-mascot/react'), dist-lib/gemini.js ('otto-mascot/gemini') and
+// dist-lib/navigation.js ('otto-mascot/navigation'). Runs after
 // vite.lib.config.ts (emptyOutDir is off). Unlike the element build, React is the host's here (external), and the dynamic
 // import of the element stays a dynamic import of the built root module, so no element code lands in these bundles.
 import path from 'node:path'
@@ -13,7 +14,7 @@ export default defineConfig({
     emptyOutDir: false,
     sourcemap: true,
     lib: {
-      entry: { react: 'src/otto/react/index.ts', gemini: 'src/otto/gemini/index.ts' },
+      entry: { react: 'src/otto/react/index.ts', gemini: 'src/otto/gemini/index.ts', navigation: 'src/otto/navigation/index.ts' },
       formats: ['es'],
     },
     rollupOptions: {

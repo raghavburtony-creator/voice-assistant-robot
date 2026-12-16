@@ -7,7 +7,7 @@
 //
 // Core: `parseLead`, `isLeadFresh`, `sectionTargetId`. Shell: `findSection` reads the DOM.
 
-import type { SiteSection } from '../../otto.config'
+import type { SiteSection } from '../navigation/siteMap'
 import { isRuntimeId } from '../runtimeId'
 import { findGuideTarget } from './targets'
 import { isElementHidden, isPrivateElement } from './hidden'

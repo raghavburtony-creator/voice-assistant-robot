@@ -1,0 +1,20 @@
+// otto-mascot/navigation: let Otto move visitors around any site through <otto-mascot> and the voice bridge (D-46).
+// Import it only if you use it; the mascot itself does not load it. No React, no element code.
+//
+//   import 'otto-mascot'
+//   import { createGeminiVoiceBridge } from 'otto-mascot/gemini'
+//   import { createOttoNavigator, loadSiteMap } from 'otto-mascot/navigation'
+//
+//   const mascot = document.querySelector('otto-mascot')!
+//   const site = await loadSiteMap('/site.json')                      // your site map (D-45), checked here
+//   const navigator = createOttoNavigator({ otto: mascot, site, onCommand: name => runMyCommand(name) })
+//   const bridge = createGeminiVoiceBridge(mascot, {
+//     transport: { type: 'proxy', url: 'wss://example.com/api/v1/voice/live' },
+//     onAction: action => navigator.handle(action),                   // checked here before anything runs
+//   })
+//   navigator.attach(bridge)                                          // tells the server the page and its targets
+//   talkButton.onclick = () => bridge.connect()
+export { createOttoNavigator, loadSiteMap } from './navigator'
+export type { NavigatorAction, NavigatorReport, NavigatorShow, NavigatorTarget, OttoNavigator, OttoNavigatorOptions } from './navigator'
+export { pageAt, parseSiteMap } from './siteMap'
+export type { SiteCommand, SiteMap, SiteMapFile, SitePage, SiteSection } from './siteMap'

@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** The web kit separates core rules/data from shell adapters/React. Application composition is outside the kit; the dependency direction is enforced by the existing layer test.
 > **Relationships and contracts:** The browser consumes the server-owned WebSocket protocol, validates server messages and re-checks actions before passing them to the host callback.
 > **Status:** Core/shell and package rules are implemented in source; the optional Gemini package adapter is proxy-only under D-40; the former direct-to-Gemini path was retired without a compatibility claim.
-> **Decisions:** D-06, D-07, D-11–D-13, D-15, D-39, D-41, D-43, D-44, D-46.
+> **Decisions:** D-06, D-07, D-11–D-13, D-15, D-39, D-41, D-43, D-44, D-47.
 > **Implementation:** web/src/otto/; layers.test.ts; element/, react/, gemini/; web/package.json.
 > **Tests:** layers.test.ts; Vitest suite; package build/dist checks.
 > **Related:** A4–A6; frontend-and-packaging and architecture-boundaries decisions; UML 02/04.
@@ -26,9 +26,9 @@ Phone AR (Android WebXR) was removed from Otto by D-44. The robot is drawn only 
 
 ## Package entry points
 
-The kit publishes the custom element, React adapter and optional Gemini adapter through distinct entry points: `otto-mascot`, `otto-mascot/react` and `otto-mascot/gemini` (D-12, D-15). The `otto-mascot/gemini` adapter connects only to the host backend's Otto-protocol WebSocket; it does not connect directly to Google or accept provider SDK messages (D-40). See [A4](voice-session.md).
+The kit publishes the custom element, React adapter, optional Gemini adapter and optional navigation adapter through distinct entry points: `otto-mascot`, `otto-mascot/react`, `otto-mascot/gemini` and `otto-mascot/navigation` (D-12, D-15, D-46). The navigation adapter is the browser's check and runner for actions on a page without React; it loads the site's own site map at runtime, so no package bundle carries this repo's demo site (`check-dist.mjs` asserts it). The `otto-mascot/gemini` adapter connects only to the host backend's Otto-protocol WebSocket; it does not connect directly to Google or accept provider SDK messages (D-40). See [A4](voice-session.md).
 
-## Moved out of Otto (D-43, D-46)
+## Moved out of Otto (D-43, D-47)
 
 Local webcam hand navigation (D-31) and the voice session's camera and screen sharing (D-21), with the camera awareness built on it (D-30), are no longer part of Otto. They live together in a separate private repository, `hand-control`, with their own demo page and tests; that repository also keeps a copy of the phone AR code that D-44 removed. The voice panel has no camera, screen or AR controls, and Otto never asks for a camera or a WebXR session. The mascot drawn on the page is unchanged.
 

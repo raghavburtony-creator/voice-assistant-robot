@@ -108,8 +108,13 @@ describe('parseProxyMessage', () => {
     expect(parseProxyMessage('{"type":"error","code":"busy","message":"Busy"}')).toEqual([{ type: 'error', message: 'Busy' }])
     expect(parseProxyMessage('{"type":"ended","reason":"limit"}')).toEqual([{ type: 'closed', reason: 'limit' }])
     for (const bad of ['{nope', '[]', 'null', '{"type":"transcript","role":"robot","text":"x"}', '{"type":"transcript","role":"user","text":5}',
-      '{"type":"error"}', '{"type":"mystery"}', '{"type":"action","action":"navigate","page":"x"}', new ArrayBuffer(0), 42])
+      '{"type":"error"}', '{"type":"mystery"}', '{"type":"action","action":5}', '{"type":"action"}', new ArrayBuffer(0), 42])
       expect(parseProxyMessage(bad)).toEqual([])
+  })
+
+  it('passes an action on raw, without its envelope, for a handler to check (D-46)', () => {
+    expect(parseProxyMessage('{"type":"action","action":"lead","page":"about","section":"privacy","turn":"0123456789abcdef"}'))
+      .toEqual([{ type: 'action', action: { action: 'lead', page: 'about', section: 'privacy' } }])
   })
 })
 
@@ -165,6 +170,47 @@ describe('createGeminiVoiceBridge', () => {
     ws.receive('{"type":"ended","reason":"limit"}')
     expect(calls.slice(-3)).toEqual([['playGesture', 'goodbyeWave'], ['setFace', 'resting'], ['setState', 'idle']])
     expect(states).toEqual(['connecting', 'open', 'closed'])
+  })
+
+  it('actions go to onAction only, never to Otto; without onAction they are dropped (D-46)', async () => {
+    const { otto, names } = fakeOtto()
+    const actions: unknown[] = []
+    const bridge = createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'ws://localhost/ws' }, onAction: a => actions.push(a) })
+    const done = bridge.connect()
+    const ws = FakeSocket.made[0]
+    ws.open(); ws.receive('{"type":"ready"}'); await done
+    const before = names().length
+    ws.receive('{"type":"action","action":"navigate","page":"about"}')
+    expect(actions).toEqual([{ action: 'navigate', page: 'about' }])
+    expect(names()).toHaveLength(before)
+
+    const quiet = createGeminiVoiceBridge(fakeOtto().otto, { transport: { type: 'proxy', url: 'ws://localhost/ws' } })
+    const quietDone = quiet.connect()
+    const ws2 = FakeSocket.made[1]
+    ws2.open(); ws2.receive('{"type":"ready"}'); await quietDone
+    expect(() => ws2.receive('{"type":"action","action":"navigate","page":"about"}')).not.toThrow()
+  })
+
+  it('page and context reported before ready wait, latest per key, and go out once the session is ready', async () => {
+    const { otto } = fakeOtto()
+    const bridge = createGeminiVoiceBridge(otto, { transport: { type: 'proxy', url: 'ws://localhost/ws' } })
+    bridge.setPage('home')
+    bridge.publish('guide_targets', { targets: [] })
+    const done = bridge.connect()
+    const ws = FakeSocket.made[0]
+    ws.open()
+    bridge.setPage('about', 'About')
+    bridge.publish('guide_targets', { targets: [{ id: 'nav', label: 'the menu' }] })
+    bridge.publish('lead', { page: 'about', section: 'privacy', found: false }, 'lead_section_missing')
+    expect(ws.sent).toHaveLength(1) // only the start message so far
+    ws.receive('{"type":"ready"}'); await done
+    expect(ws.sent.slice(1).map(s => JSON.parse(s as string))).toEqual([
+      { type: 'page', page: 'about', title: 'About' },
+      { type: 'context', key: 'guide_targets', data: { targets: [{ id: 'nav', label: 'the menu' }] } },
+      { type: 'context', key: 'lead', data: { page: 'about', section: 'privacy', found: false }, announce: 'lead_section_missing' },
+    ])
+    bridge.publish('guide_targets', null)
+    expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({ type: 'context', key: 'guide_targets', data: null })
   })
 
   it('barge-in stops queued audio and interrupts Otto', async () => {

@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** The model proposes, but is not an authorisation source. Registry and policy checks gate each server call; the browser checks host actions again and the host owns final execution.
 > **Relationships and contracts:** Registry schemas, risk/permission metadata, per-call checks, session audit and action sink form one chain.
 > **Status:** The current authority chain is implemented and has architecture/integration test coverage; this migration does not claim test execution.
-> **Decisions:** D-02, D-14, D-16, D-19, D-22, D-45, D-46; Q-04.
+> **Decisions:** D-02, D-14, D-16, D-19, D-22, D-45, D-47; Q-04.
 > **Implementation:** server/app/voice/tool_registry.py; policy.py; tools.py; sink.py; bridge.py; web/src/otto/messages.ts; host App.tsx onAction.
 > **Tests:** server/tests/test_architecture.py; test_integration_chain.py; test_voice.py.
 > **Related:** A3–A5, A7–A8; tools-and-permissions and architecture-boundaries decisions; UML 02 and 05.
@@ -20,7 +20,7 @@ Authority is a chain, not one component (D-22). Each link can only narrow what t
 
 **The visitor is above the chain.** Some acts are the visitor's alone, and no tool may do them, checked or not: answering the mic consent, turning on "Hey Otto" (D-08), and pressing a card's follow-up (D-18). The visitor's Stop, Not now and the panel's undo win over anything the model proposed.
 
-**Every action path has every link.** `otto-mascot/gemini` has no action path: its proxy transport drops `action` messages, and the former direct browser transport was removed by D-40. Any future provider integration must use the server-owned checked tool path; the browser package does not introduce a second route around D-02 or D-22.
+**Every action path has every link.** There are two browser links, and both check every action again: the React kit's `toAssistantAction` (`messages.ts`), and, for `<otto-mascot>` on a page without React, `otto-mascot/navigation` (D-46), which checks against the site's own site map and the page's own targets. `otto-mascot/gemini` itself runs no action: it passes them to the host's `onAction`, and without one they are dropped. The former direct browser transport was removed by D-40. Any future provider integration must use the server-owned checked tool path; the browser package does not introduce a second route around D-02 or D-22.
 
 Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should become one component, and D-22 keeps it a chain. A new capability adds a link to the chain or extends an existing one. It never adds a path around it. How each planned capability fits:
 
@@ -30,7 +30,7 @@ Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should b
 | Continuity (E2) | no one: a saved task resumes by a core rule | Otto (`resumeFrom`, D-20) | Across devices or apps, an identity is needed. That is Q-03, not a question of authority |
 | Cross-application (E2) | the model, with a different allow-list per app | server and browser, against lists each app reports; the host routes to the app | No. D-23: what only shows or moves the visitor comes from lists each app reports. Commands stay registered by the deployment. A limit across apps needs Q-03 |
 | Model-proposed reactions (not filed) | the model, via a tool with a `Literal` of reactions | server, browser, then Otto's own judgement, which may hold the reaction back | No. Adding the tool needs its own decision, since D-18 refused a celebrate tool |
-| Multimodal input and environmental intelligence (E3, E5) | none in Otto: they moved out (D-46) | n/a | n/a |
+| Multimodal input and environmental intelligence (E3, E5) | none in Otto: they moved out (D-47) | n/a | n/a |
 
 Contributors, human or automated, have no runtime authority and no architectural authority. They work inside the decisions in [decision register](../decisions/README.md), and the maintainer reviews and merges every pull request; decisions and answers to a `Q-xx` stay with the maintainer.
 

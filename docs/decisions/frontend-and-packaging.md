@@ -91,6 +91,19 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 **Why:** Raghav's reference sheet (a pear-shaped body, a pillow head sitting on the shoulders, tapered arms with thumbed mittens and big boots) could not be matched closely by one raymarched shape, and a jointed mesh gives the gestures real elbows, knees and weight. Building the geometry in code keeps the package self-contained, with no model files to download or license, and keeps the colours switchable through `ROBOT_COLORS`.
 **Where:** `web/src/otto/robot/renderer/model.ts`, `rig.ts`, `mesh.ts`, `shaders.ts`, `ClayRobot.tsx`, `renderer.test.ts` and `props.test.ts`; README, "Otto's robot"; [A2](../architecture/frontend.md).
 
+## D-46 `otto-mascot/navigation` is the browser link for actions on a page without React
+
+**Decision:**
+- **The bridge passes actions on, unchecked.** `otto-mascot/gemini` no longer drops `action` messages: it hands each one, without its envelope, to the host's `onAction`, and runs none itself. Without `onAction` they are dropped, as before. The bridge also gains `setPage` and `publish`, which send the protocol's existing `page` and `context` messages; what is reported before the session is ready waits, the latest value per key, and goes out on `ready`.
+- **A separate adapter checks and runs them.** `otto-mascot/navigation` (`createOttoNavigator`) checks each action again, in the browser, before anything happens (D-02): `navigate` and `lead` against the site map (D-45), `guide` against a `data-otto-target` this page has, `command` against the site map's commands and only with the host's `onCommand`. Anything else, including cards and runtime destinations, is dropped. A page change goes to a hash route, a same-origin `location.assign`, or the host's own `navigate`.
+- **The site map is loaded at runtime.** `loadSiteMap(url)` fetches and checks the site's own file with the same rules as the server (`navigation/siteMap.ts`, which the React kit's `otto.config.ts` now uses too). No package bundle carries this repo's demo site; `check-dist.mjs` asserts it. The checks are hand-written, not a schema library, to keep the adapter small (about 10 kB, 4 kB gzip).
+- **Pointing goes through markup.** The adapter and the element are separate bundles with separate guide-target registries, so a section is marked with `data-otto-target` (and `data-otto-label`) for the element's guide to find, and the mark is taken back when the page changes. Otto shows it as asked by the visitor, with the model already speaking (`reason: 'asked'`, `say: null`), as the React kit does.
+- **What the server sees.** The adapter reports the current site-map page and the page's targets, so `show_target` and `lead_to` have something to choose from, and reports a section it could not show as `lead_section_missing` or `lead_section_hidden` (D-45).
+
+**Why:** On a site without React, Otto could talk but could not move the visitor: the bridge dropped every action, because only the React kit had a browser-side check. Passing actions to a separate, checked adapter keeps the bridge free of any site's allow-list, keeps the mascot free of navigation code, and gives every site, React or not, the same two checks (server and browser) before Otto acts.
+
+**Where:** `web/src/otto/gemini/transports.ts`, `bridge.ts` (`onAction`, `setPage`, `publish`); `web/src/otto/navigation/` (`siteMap.ts`, `navigator.ts`, `index.ts`); `web/src/otto.config.ts`; `web/vite.adapters.config.ts`, `tsconfig.lib.json`, `package.json` (`./navigation`), `scripts/check-dist.mjs`; `web/embed.html`, `web/src/embed.ts`; tests `navigation.test.ts`, `bridge.test.ts`, `e2e/embed.spec.ts`; README, "`<otto-mascot>`: Otto in any page"; [A2](../architecture/frontend.md), [A6](../architecture/tools-and-actions.md).
+
 ## Open questions
 
 | ID | Question | Blocks | Owner | Status |

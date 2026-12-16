@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 /** Core files, relative to src/otto. A new pure module goes here, with its test. */
 const CORE = [
   'awareness/ambient.ts',
+  'navigation/siteMap.ts',
   'awareness/avatar.ts',
   'awareness/busy.ts',
   'awareness/contextual.ts',
@@ -77,7 +78,7 @@ describe('layers', () => {
     expect(stripComments(SRC[`otto/${file}`]).match(BROWSER_GLOBALS)?.[0]).toBeUndefined()
   })
 
-  it('the kit has no screen sharing (D-46) and no WebXR session (D-44)', () => {
+  it('the kit has no screen sharing (D-47) and no WebXR session (D-44)', () => {
     const kit = Object.keys(SRC).filter(f => f.startsWith('otto/') && !/\.test\.tsx?$/.test(f))
     const found = kit.filter(f => /\b(getDisplayMedia|requestSession|immersive-ar)\b/.test(stripComments(SRC[f])))
     expect(found).toEqual([])
