@@ -100,7 +100,11 @@ def test_lead_to_offers_the_model_exactly_the_site_map_ids():
     assert schema["properties"]["destination"]["enum"] == DESTINATION_IDS
 
 
-def test_a_missing_section_is_counted_and_announced_without_saying_which(caplog):
+@pytest.mark.parametrize("announce, recorded, said", [
+    ("lead_section_missing", "lead.section_missing", "could not find that part"),
+    ("lead_section_hidden", "lead.section_hidden", "how to reveal it"),
+])
+def test_a_section_otto_could_not_show_is_counted_and_announced_without_saying_which(caplog, announce, recorded, said):
     import asyncio
     import logging
 
@@ -115,7 +119,6 @@ def test_a_missing_section_is_counted_and_announced_without_saying_which(caplog)
                            perception=SimpleNamespace(ingest_context=lambda *_: None))
     caplog.set_level(logging.INFO, "otto.events")
     asyncio.run(update_context(host, {"key": "lead", "data": {"page": "about", "section": "privacy", "found": False},
-                                      "announce": "lead_section_missing"}))
-    recorded = [r.otto for r in caplog.records if r.name == "otto.events"]
-    assert recorded == [{"event": "lead.section_missing"}]
-    assert len(sent) == 1 and "could not find that part" in sent[0]
+                                      "announce": announce}))
+    assert [r.otto for r in caplog.records if r.name == "otto.events"] == [{"event": recorded}]
+    assert len(sent) == 1 and said in sent[0]

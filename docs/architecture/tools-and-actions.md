@@ -138,7 +138,7 @@ The site map (`web/src/site.json`) names each page's sections. The model sees th
 
 1. **Server** (`tools.py`): checks the id against the site map, sends `{action: 'lead', page, section?}`, and sets the session's page, as `navigate_to` does.
 2. **Browser** (`messages.ts`): checks the page and the section again against the same file, and drops anything else.
-3. **Otto** (`Otto.tsx`, `guidance/lead.ts`): keeps the lead in this tab's session storage (ids and a time, 10 s at most), asks the host to `navigate` if the page has to change, then looks for the section by anchor, target or selector for up to 2 s. Found: it is registered as the guide target `page.section` and shown with Otto's spotlight. Missing: the page reports `lead` with the announce `lead_section_missing`, the server counts it (`lead.section_missing`), and Otto tells the visitor he could not find that part.
+3. **Otto** (`Otto.tsx`, `guidance/lead.ts`): keeps the lead in this tab's session storage (ids and a time, 10 s at most), asks the host to `navigate` if the page has to change, then looks for the section by anchor, target or selector for up to 2 s. Found: it is registered as the guide target `page.section` and shown with Otto's spotlight. Missing: the page reports `lead` with the announce `lead_section_missing`, the server counts it (`lead.section_missing`), and Otto tells the visitor he could not find that part. On the page but not drawn: `lead_section_hidden` (`lead.section_hidden`), and Otto says how to reveal it.
 
 The host never sees a `lead` action: it gets the `navigate` it already handles. `sitePath(page)` gives the page's `path` for a host that routes by URL.
 

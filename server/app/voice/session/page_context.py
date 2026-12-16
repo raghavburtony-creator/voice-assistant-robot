@@ -54,8 +54,9 @@ async def update_context(host: SessionHost, event: dict) -> None:
     except PerceptionRejected:
         pass
     announce = event.get("announce")
-    if announce == "lead_section_missing" and key == "lead":
-        telemetry.event("lead.section_missing")  # a count only: which section is never recorded (D-38)
+    if announce in ("lead_section_missing", "lead_section_hidden") and key == "lead":
+        # A count only: which section is never recorded (D-38).
+        telemetry.event("lead.section_hidden" if announce == "lead_section_hidden" else "lead.section_missing")
     prompt = event_prompt(announce) if isinstance(announce, str) else None
     now = asyncio.get_running_loop().time()
     if prompt and now - host.last_announce >= ANNOUNCE_GAP_SECONDS:

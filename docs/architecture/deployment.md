@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** The web app is static/browser-hosted; the server is a WebSocket-capable FastAPI service. Deployment controls server secrets and the trusted proxy/extension boundaries.
 > **Relationships and contracts:** Environment-backed settings are validated in server/app/config.py. Continuity, memory and extensions require separate configuration and consent.
 > **Status:** Current hosting/config behaviour is described in the root README and implemented in config.py. No provider is prescribed by this specification.
-> **Decisions:** D-01, D-04, D-09, D-26, D-32, D-34.
+> **Decisions:** D-01, D-04, D-09, D-26, D-32, D-34, D-45.
 > **Implementation:** server/app/config.py; server/app/main.py; server/app/voice/route.py; web/vite.config.ts; web/src/otto.config.ts.
 > **Tests:** Server configuration, voice, continuity and privacy test files; CI workflows.
 > **Related:** A3–A4, A7–A9; voice-and-sessions and memory-and-privacy decisions; UML 03.
@@ -22,6 +22,7 @@ The project has two deployable surfaces: a WebSocket-capable FastAPI server and 
 - `CONTINUITY_TRUST_PROXY` is off by default. Continuity requires a trusted proxy boundary and opaque identity headers (D-26).
 - `OWNER_COOKIE_SECRET` is separately used for anonymous per-browser owner identity; an empty secret leaves that owner-cookie feature disabled (D-34).
 - `WORK_STORE_PATH` is the SQLite file for durable background work (tasks and their inputs, kept 30 days; D-35). It must be on storage that survives a restart, or recovery has nothing to read.
+- `OTTO_SITE_FILE` names the site map the server loads (D-45). The default is `web/src/site.json` in this repository; a server deployed without the `web/` folder must set it, or it refuses to start. Deploy the web build and the server from the same commit: each end checks Otto's actions against its own copy of the file, so two different copies reject each other's ids.
 - `OTTO_ENABLED_EXTENSIONS` and `OTTO_MCP_SERVERS` are deployment-controlled opt-in capabilities; the default configuration enables none.
 
 ## Single process

@@ -55,7 +55,7 @@ test('lead_to on the current page points without navigating, and an unknown sect
   await expect(panel).not.toContainText('privacy note')
 })
 
-test('a section the page does not draw is reported missing, so Otto can say so (D-45)', async ({ page }) => {
+test('a section the page hides is reported hidden, so Otto can say how to reveal it (D-45)', async ({ page }) => {
   await page.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style')
@@ -67,6 +67,6 @@ test('a section the page does not draw is reported missing, so Otto can say so (
   server().send(JSON.stringify({ type: 'action', action: 'lead', page: 'about', section: 'privacy' }))
   await expect(page).toHaveURL(/#about$/)
   await expect.poll(() => sent.find(m => m.type === 'context' && m.key === 'lead'), { timeout: 5000 })
-    .toEqual({ type: 'context', key: 'lead', data: { page: 'about', section: 'privacy', found: false }, announce: 'lead_section_missing' })
+    .toEqual({ type: 'context', key: 'lead', data: { page: 'about', section: 'privacy', found: false, hidden: true }, announce: 'lead_section_hidden' })
   await expect(page.locator('[data-otto-spotlight]')).toHaveCount(0)
 })

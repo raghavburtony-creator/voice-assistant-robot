@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
-import { findSection, isLeadFresh, LEAD_TTL_MS, parseLead, sectionTargetId } from './lead'
+import { findSection, isLeadFresh, LEAD_TTL_MS, parseLead, sectionAbsence, sectionTargetId } from './lead'
 import { registerGuideTarget } from './targets'
 import { toAssistantAction } from '../messages'
 import { describeAction } from '../session/wording'
@@ -94,5 +94,12 @@ describe('findSection', () => {
     expect(findSection({ label: 'a', anchor: 'gone' })).toBeNull()
     expect(findSection({ label: 'a', anchor: 'secret' })).toBeNull()
     expect(findSection({ label: 'a', selector: '[[' })).toBeNull()
+  })
+
+  it('tells a hidden section (Otto can say how to reveal it) from a missing one; a private one counts as missing', () => {
+    document.body.innerHTML = '<p id="gone" hidden>A</p><div data-otto-private><p id="secret">B</p></div>'
+    expect(sectionAbsence({ label: 'a', anchor: 'gone' })).toBe('hidden')
+    expect(sectionAbsence({ label: 'a', anchor: 'nope' })).toBe('missing')
+    expect(sectionAbsence({ label: 'a', anchor: 'secret' })).toBe('missing')
   })
 })

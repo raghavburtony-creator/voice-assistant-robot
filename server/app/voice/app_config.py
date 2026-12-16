@@ -36,6 +36,9 @@ EVENTS = {
     # Sent by the web kit (guidance/lead.ts) when lead_to opened a page but the section was not on it.
     "lead_section_missing": "Otto opened the page you led the user to, but the section was not found on it. Tell the user "
                             "plainly that you opened the page but could not find that part, and offer to describe where it usually is.",
+    "lead_section_hidden": "Otto opened the page you led the user to, and the section is on it but hidden right now (for example "
+                           "in a collapsed panel or a closed tab), so he could not point at it. Call get_screen_context, then "
+                           "tell the user how to reveal it.",
 }
 
 

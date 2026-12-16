@@ -48,7 +48,7 @@ EVENTS = frozenset({
     "session.refused", "session.open", "session.close", "session.error",
     "turn.start", "turn.first_audio", "turn.end",
     "tool.proposed", "policy.decided", "tool.finished",
-    "action.sent", "lead.section_missing",
+    "action.sent", "lead.section_missing", "lead.section_hidden",
     "client.action_verified", "client.action_rejected", "client.playback_started", "client.playback_finished",
 })
 CLIENT_EVENTS = frozenset(e.removeprefix("client.") for e in EVENTS if e.startswith("client."))
@@ -188,7 +188,7 @@ class _Instruments:
         self.first_audio_ms = meter.create_histogram("otto.turn.first_audio", unit="ms", description="Visitor turn start to Otto's first speech chunk")
         self.tool_calls = meter.create_counter("otto.tool.calls", description="Tool calls by tool, policy decision and result")
         self.tool_ms = meter.create_histogram("otto.tool.duration", unit="ms", description="Policy decision to tool result")
-        self.lead_missing = meter.create_counter("otto.lead.section_missing", description="lead_to opened a page whose section was not found (D-45)")
+        self.lead_missing = meter.create_counter("otto.lead.section_missing", description="lead_to opened a page but could not show the section, by why (D-45)")
         self.client = meter.create_counter("otto.client.events", description="Browser-reported verification and playback events")
 
 
@@ -229,8 +229,8 @@ def _record_metrics(name: str, f: dict[str, object]) -> None:
         m.tool_calls.add(1, attrs)
         if "duration_ms" in f:
             m.tool_ms.record(float(f["duration_ms"]), {"tool": f.get("tool", "unknown")})
-    elif name == "lead.section_missing":
-        m.lead_missing.add(1)
+    elif name in ("lead.section_missing", "lead.section_hidden"):
+        m.lead_missing.add(1, {"why": name.removeprefix("lead.section_")})
     elif name.startswith("client."):
         m.client.add(1, {"event": name.removeprefix("client.")})
 

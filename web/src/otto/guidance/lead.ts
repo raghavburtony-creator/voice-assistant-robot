@@ -38,22 +38,24 @@ export const isLeadFresh = (lead: Lead, now: number): boolean => now - lead.at >
 /** The guide target id a section is shown under: "<page>.<section>". */
 export const sectionTargetId = (page: string, section: string): string => `${page}.${section}`
 
-/** The section's element on this page, if it is there, drawn and not private. Anchor first, then target, then selector. */
-export function findSection(section: SiteSection, doc: Document = document): Element | null {
-  const usable = (e: Element | null | undefined): Element | null => (e && e.isConnected && !isPrivateElement(e) && !isElementHidden(e) ? e : null)
-  if (section.anchor) {
-    const found = usable(doc.getElementById(section.anchor))
-    if (found) return found
-  }
-  if (section.target) {
-    const found = usable(findGuideTarget(section.target)?.element)
-    if (found) return found
-  }
+/** Every element the section's anchor, target and selector name on this page, in that order (connected, not private). */
+function candidates(section: SiteSection, doc: Document): Element[] {
+  const out: (Element | null | undefined)[] = []
+  if (section.anchor) out.push(doc.getElementById(section.anchor))
+  if (section.target) out.push(findGuideTarget(section.target)?.element)
   if (section.selector) {
-    try {
-      const found = usable(doc.querySelector(section.selector))
-      if (found) return found
-    } catch { /* a bad selector finds nothing */ }
+    try { out.push(doc.querySelector(section.selector)) } catch { /* a bad selector finds nothing */ }
   }
-  return null
+  return out.filter((e): e is Element => !!e && e.isConnected && !isPrivateElement(e))
+}
+
+/** The section's element on this page, if it is there and drawn. Anchor first, then target, then selector. */
+export function findSection(section: SiteSection, doc: Document = document): Element | null {
+  return candidates(section, doc).find(e => !isElementHidden(e)) ?? null
+}
+
+/** Why a section can't be shown: `hidden` when it is on the page but not drawn (a collapsed panel, a closed tab), so Otto
+ * can say how to reveal it, as show_target does; `missing` when it isn't on the page at all. */
+export function sectionAbsence(section: SiteSection, doc: Document = document): 'hidden' | 'missing' {
+  return candidates(section, doc).length ? 'hidden' : 'missing'
 }

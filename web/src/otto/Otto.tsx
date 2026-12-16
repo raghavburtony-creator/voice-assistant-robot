@@ -39,7 +39,7 @@ import { createSpotlight } from './guidance/spotlight'
 import { watchPageContext } from './awareness/collectPage'
 import { toSpoken } from './gemini/channels'
 import { findGuideTask, listGuideTargets, listGuideTasks, onGuideTargetsChange, onGuideTasksChange, registerGuideTarget } from './guidance/targets'
-import { findSection, isLeadFresh, LEAD_FIND_MS, LEAD_STORAGE_SUFFIX, parseLead, sectionTargetId } from './guidance/lead'
+import { findSection, isLeadFresh, LEAD_FIND_MS, LEAD_STORAGE_SUFFIX, parseLead, sectionAbsence, sectionTargetId } from './guidance/lead'
 import { observeGuidance } from './guidance/observe'
 import { createGestureChannel, type GestureChannel } from './robot/gestures'
 import { useGestureSounds } from './useGestureSounds'
@@ -147,7 +147,9 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
       } else if (Date.now() - started < LEAD_FIND_MS) {
         leadTimer.current = setTimeout(look, 100) // the page may still be drawing it
       } else {
-        publishContext('lead', { page: lead.page, section: lead.section, found: false }, 'lead_section_missing')
+        const absence = sectionAbsence(section)
+        publishContext('lead', { page: lead.page, section: lead.section, found: false, ...(absence === 'hidden' ? { hidden: true } : {}) },
+          absence === 'hidden' ? 'lead_section_hidden' : 'lead_section_missing')
       }
     }
     look()
