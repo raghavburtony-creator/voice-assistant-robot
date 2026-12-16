@@ -16,7 +16,9 @@
 
 ## D-21 Camera and screen are sent only while the visitor shares them, as still frames, and never kept
 
-This applies to every camera, screen or surroundings input except the separate local-only hand-control mode defined by D-31. It continues to govern multimodal input, sign language, environmental intelligence and any camera or screen frames sent to the voice session.
+**Superseded by D-44 (2026-12-16).** Camera and screen sharing left Otto for its own repository, where these rules still apply; this record stays as the history of how sharing worked here.
+
+This applied to every camera, screen or surroundings input except the separate local-only hand-control mode defined by D-31, which has itself left Otto (D-43). It continues to govern multimodal input, sign language, environmental intelligence and any camera or screen frames sent to the voice session.
 
 **Decision:**
 - **When.** Capture is off by default. It starts only when the visitor presses a Share camera or Share screen control in Otto's panel, during an open conversation, after the mic consent card (`consent.ts`) has been answered. Every share is a new press. Nothing remembers a "yes", so a reload or a new conversation starts with nothing shared. No model tool starts, asks for or widens capture. The model may only suggest it in words, and the visitor presses.
@@ -26,7 +28,7 @@ This applies to every camera, screen or surroundings input except the separate l
 - **When it stops.** At Stop, when the conversation ends, the session cap (D-04), the tab being hidden, the browser's own Stop sharing, or a lost track. Otto stops the tracks and frees the canvas. It never restarts by itself: sharing again takes a new press.
 - **Sensitive content.** The screen picker asks for the current tab first. When the shared surface is Otto's own tab, every region D-17 never reads (`[data-otto-private]`, Otto's panel, password, hidden and `cc-*` fields) is painted over before the frame is encoded. When the visitor picks another tab, window or screen, the kit can't see inside it. The panel then says so plainly: "Otto sees everything in this window." It doesn't claim a filter it can't apply. No camera filtering is claimed either. On the camera, what is in view is sent.
 - **Frames are data.** What a frame shows (text on screen, a sign) is not an instruction. It can't widen any tool, and actions still go through `tools.py` and `toAssistantAction` (D-02).
-- **No ambient capture.** This voice-session path captures nothing outside a conversation, in the background, or on a wake word. The separate local-only hand-control mode is governed by D-31.
+- **No ambient capture.** This voice-session path captures nothing outside a conversation, in the background, or on a wake word. The separate local-only hand-control mode was governed by D-31 until D-43 moved it out of Otto.
 - **Layers (D-13).** When capture may run, the frame limits and when it must stop are a core rule with a test. `getUserMedia`, `getDisplayMedia`, the canvas and the masking are shell. `<otto-mascot>` doesn't capture, since it has no consent panel. A host that wants capture uses `<Otto>`.
 
 **Why:**

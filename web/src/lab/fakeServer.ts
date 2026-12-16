@@ -116,11 +116,6 @@ export class FakeVoiceServer {
   private timers = new Set<number>()
   /** Microphone frames received (the lab shows them flowing again after a barge-in). */
   micFrames = 0
-  /** What the page says it is sharing, and how many frames came (D-21): a count, never the pictures. */
-  capture: 'camera' | 'screen' | null = null
-  /** Current share generation (D-30): late environmental messages must belong to this share. */
-  captureGeneration = 0
-  imageFrames = 0
   connected = false
   speaking = false
   private log: ServerLog
@@ -391,13 +386,6 @@ export class FakeVoiceServer {
       return
     }
     if (message.type === 'continuity_clear') { this.continuitySaved = null; try { localStorage.removeItem('otto-lab:continuity-task') } catch { /* ignored */ }; return }
-    if (message.type === 'frame') { if (this.capture) this.imageFrames++; return }
-    if (message.type === 'capture' && (message.source === 'camera' || message.source === 'screen' || message.source === null)) {
-      if (typeof message.generation === 'number' && Number.isSafeInteger(message.generation) && message.generation > this.captureGeneration) {
-        this.captureGeneration = message.generation
-        this.capture = message.source
-      }
-    }
     if (message.type !== 'context') this.log(`client: ${message.type}${message.text ? ` "${message.text}"` : ''}`)
     else if (typeof message.key === 'string') {
       this.contexts.set(message.key, message.data ?? null)
@@ -513,7 +501,6 @@ export class FakeVoiceServer {
     this.stopStreaming()
     this.socket = null
     this.connected = false
-    this.capture = null
     this.log('disconnected')
   }
 
@@ -555,14 +542,6 @@ export class FakeVoiceServer {
     if (!this.socket || !this.connected) return false
     this.send({ type: 'action', ...action, ...(this.turn ? { turn: this.turn } : {}) })
     this.log(`action: ${JSON.stringify(action)}`)
-    return true
-  }
-
-  /** Emit the bounded environmental message from the same server protocol used by Bridge.model_to_browser. */
-  environmental(generation: number, proposal: Record<string, unknown>) {
-    if (!this.socket || !this.connected || this.capture !== 'camera' || generation !== this.captureGeneration) return false
-    this.send({ type: 'environmental', generation, proposal })
-    this.log(`environmental: ${JSON.stringify(proposal)}`)
     return true
   }
 

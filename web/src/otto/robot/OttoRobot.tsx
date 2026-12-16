@@ -37,7 +37,7 @@ type Props = {
   /** What he wears (eyes, head, neck); passed to the scene as is. */
   worn?: PropSet
   onActivate?: () => void
-  /** Optional frame capture for local spatial presentation; never sent to the server. */
+  /** Called with the robot's canvas after each frame it draws. Nothing here sends it anywhere. */
   onFrame?: (canvas: HTMLCanvasElement) => void
   /** The robot cannot be drawn: no WebGL 2 here, or the scene failed. Otto's words still work. */
   onError?: (reason: 'no-webgl' | 'failed') => void

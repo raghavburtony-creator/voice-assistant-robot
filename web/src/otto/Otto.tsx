@@ -47,8 +47,6 @@ import type { AssistantAction } from './messages'
 import { loadAssistantAudio, useVoiceAssistant } from './useVoiceAssistant'
 import { useWakeWord, type WakeState } from './useWakeWord'
 import VoiceAssistant from './VoiceAssistant'
-import PhoneARControls from './robot/PhoneARControls'
-import { usePhoneAR } from './robot/usePhoneAR'
 import { useWakeSetting } from './wakeWord'
 import './voice.css'
 
@@ -72,8 +70,6 @@ type Props = {
   worn?: PropSet
   /** For tests and the lab: a stand-in for the server's WebSocket. */
   createSocket?: (url: string) => WebSocket
-  /** For the lab: show frame timing in the phone AR overlay, to measure a device (#221). Off in an app. */
-  phoneARFrameTiming?: boolean
   /** For the lab: set to the idle lifecycle's controls. */
   idleControls?: { current: IdleControls | null }
   /** Set to controls that open and close the panel, for a host's own "Talk to Otto" button. */
@@ -97,13 +93,12 @@ export default function Otto({ config = OTTO_CONFIG, ...props }: Props) {
   return <OttoConfigProvider config={config}><OttoInner {...props} /></OttoConfigProvider>
 }
 
-function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, idleControls, panelControls, onReaction, phoneARFrameTiming = false }: Omit<Props, 'config'>) {
+function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, idleControls, panelControls, onReaction }: Omit<Props, 'config'>) {
   const ownChannel = useMemo(createGestureChannel, [])
   const channel = gestures ?? ownChannel
   const ownEvents = useMemo(createOttoEvents, [])
   const otto = events ?? ownEvents
   const config = useOttoConfig()
-  const phoneAR = usePhoneAR({ frameTiming: phoneARFrameTiming })
   const ottoStage = useOwnStage(stage, config)
   const SHORTCUT_KEY = config.hotkey
   // A new page is a new section: Otto notices (a curious glance, at most).
@@ -135,8 +130,7 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   }, [ottoGuide, onAction])
   // The server's avatar events (working, asking permission...) go through the one event path (D-19): Otto's own judgement decides.
   const handleAvatar = useCallback((avatar: AvatarEvent) => toOttoEvents(avatar).forEach(event => otto.notify(event)), [otto])
-  const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar,
-    onEnvironmental: event => otto.notify(event) })
+  const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar })
   const { status, sendText, start, stop, transcript, mouth, speech, interruptions } = assistant
   // Barge-ins too: whatever Otto was doing stops, and he nods (the config's gestures.onInterrupt) as he goes back to listening.
   useGestureTriggers(status, channel, interruptions)
@@ -336,14 +330,8 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
     </div>
     {showRobot
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
-          events={otto} idleControls={idleControls} face={guideFace} worn={worn} onIdleState={state => { idleRef.current = state }} onReaction={onReaction} onTalk={open ? () => {} : openPanel}
-          onRobotFrame={phoneAR.capturing ? phoneAR.captureRobotFrame : undefined} avoidPanel={phoneAR.phase !== 'active'} />
+          events={otto} idleControls={idleControls} face={guideFace} worn={worn} onIdleState={state => { idleRef.current = state }} onReaction={onReaction} onTalk={open ? () => {} : openPanel} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
-    <canvas ref={phoneAR.canvasRef} className="otto-ar-render-surface" aria-hidden="true" />
-    <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'starting' || phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'starting' && phoneAR.phase !== 'active'}>
-      <PhoneARControls ar={phoneAR} />
-    </div>
-    {open && <VoiceAssistant assistant={assistant} onClose={closePanel}
-      phoneAR={phoneAR} robotVisible={showRobot} />}
+    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} />}
   </>
 }

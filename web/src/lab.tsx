@@ -574,7 +574,6 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
             <button type="button" className={btn} disabled={!full} onClick={() => { if (!server.avatar({ kind: 'permission', id: 'lab-ask', state: 'denied' })) addServer('not connected') }}>Server: permission denied</button>
             <button type="button" className={btn} disabled={!full} onClick={() => addServer(`running task: ${JSON.stringify(server.context('guide_task_running') ?? null)}`)}>What the server knows of the running task</button>
             <button type="button" className={btn} disabled={!full} onClick={() => addServer(`app tasks: ${JSON.stringify(server.context('app_tasks') ?? null)}`)}>What the server knows of the app's tasks</button>
-            <button type="button" className={btn} disabled={!full} onClick={() => addServer(`sharing: ${server.capture ?? 'nothing'}, ${server.imageFrames} frames`)}>What the server has of a share</button>
           </div>
           <p className="lab-hint">To cut Otto off from this page instead, use the panel's Stop talking while he talks.</p>
         </fieldset>
@@ -599,8 +598,7 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
 
     {full
       ? <Otto page="home" onAction={action => addServer(`action: ${JSON.stringify(action)}`)} gestures={channel} stage={stage}
-          createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} worn={worn}
-          phoneARFrameTiming />
+          createSocket={server.createSocket} idleControls={idle} events={events} config={config} guide={guide} worn={worn} />
       : <OttoStage className="otto-dock" stage={stage} pose={shownPose} expression={shownExpression} worn={worn} sitting={sitting} viewTurn={viewDeg * Math.PI / 180} say={shownSay}
           mouth={shownMouth} gestures={channel} busy={busy} obstacles={panel ? ['.lab-panel'] : undefined} obstaclesKey={panel}
           idleTimes={shortIdle ? SHORT_IDLE : undefined} onIdleState={s => { idleRef.current = s; setIdleState(s) }} idleControls={idle}

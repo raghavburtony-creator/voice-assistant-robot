@@ -14,11 +14,6 @@ CONTEXT_KEY_CHARS = 40
 
 #: At least this long between two unprompted event prompts, so a busy page cannot make Otto talk non-stop.
 ANNOUNCE_GAP_SECONDS = 4.0
-#: A shared camera or screen frame (D-21): a JPEG still, at most this big, at most one per second. The browser sends one
-#: per 1.1 seconds, so network jitter doesn't squeeze two of them under the full second this side enforces.
-CAPTURE_SOURCES = ("camera", "screen")
-MAX_FRAME_BYTES = 256 * 1024
-FRAME_GAP_SECONDS = 1.0
 PENDING_TOKEN = re.compile(r"[A-Za-z0-9_-]{16,64}")  # `secrets.token_urlsafe(16)` is 22 of these
 MAX_PENDING_TEXT = 400  # read before redaction; the engine keeps the first 200 of one line
 APPROVAL_ID = re.compile(r"[0-9a-f]{32}")  # the form `uuid4().hex` gives an approval request id

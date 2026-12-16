@@ -52,7 +52,7 @@ type Props = {
   /** The stage: null for the viewport. */
   container?: RefObject<HTMLElement | null> | null
   onActivate?: () => void
-  /** Optional local robot-frame capture for spatial presentation. */
+  /** Called with the robot's canvas after each frame it draws. */
   onRobotFrame?: (canvas: HTMLCanvasElement) => void
   /** The robot could not be drawn (no WebGL 2, or it failed). */
   onRobotError?: (reason: 'no-webgl' | 'failed') => void

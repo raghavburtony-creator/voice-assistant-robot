@@ -13,7 +13,6 @@ from app.voice import route
 from app.voice.continuity_store import RETENTION_SECONDS, ContinuityRecord, SQLiteContinuityStore
 from app.voice.forget import forget_identity
 from app.voice.memory_service import MAX_AUDIT_EVENTS_PER_IDENTITY, WORKING_RETENTION_SECONDS, SQLiteMemoryService
-from app.voice.perception import PerceptionGateway
 from app.voice.privacy import CATEGORIES, DATA_CLASSES, REDACTION_APPLIED, luhn_valid, persist_allowed, redact_text
 
 APP = Path(__file__).resolve().parents[1] / "app"
@@ -435,22 +434,6 @@ def test_only_the_stores_touch_disk_and_none_handles_images():  # the third is t
         idents = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} \
             | {a.arg for n in ast.walk(tree) if isinstance(n, ast.arguments) for a in n.args + n.kwonlyargs}
         assert not [i for i in idents if any(w in i.lower() for w in _IMAGE_WORDS)], (name, idents)
-
-
-def test_a_frame_goes_through_the_gateway_without_any_write(monkeypatch, tmp_path):
-    def refuse(*_a, **_k):
-        raise AssertionError("a frame must not reach disk")
-
-    gateway = PerceptionGateway()
-    gateway.set_consent("camera", True)
-    monkeypatch.setattr("builtins.open", refuse)
-    monkeypatch.setattr(sqlite3, "connect", refuse)
-    monkeypatch.setattr(Path, "write_bytes", refuse)
-    monkeypatch.setattr(Path, "write_text", refuse)
-    observation = gateway.ingest_frame("camera", b"\xff\xd8\xff" + b"x" * 50, timestamp=1.0)
-    assert gateway.drop_frame_data("camera", observation.id)
-    assert gateway.latest("camera").data is None
-    assert not any(tmp_path.iterdir())
 
 
 # ---- the log scrub is bounded and never raises -------------------------------------------------

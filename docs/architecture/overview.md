@@ -49,9 +49,7 @@ Otto is moving from a voice guide on one page to an assistant that knows what th
 | **Task-aware Otto**: the model knows which task is running, which step it is on, and what the app is busy with | Guided tasks (`guidance/task.ts`, D-16), awareness `task` handles (`awareness/events.ts`), the context channel (`publishContext`, D-17 budget), tools with checked ids (D-02) | A second task model, or a second way to send context. Task state stays in the guide; the model reads a summary of it | none (Q-02 answered by D-20) |
 | **Task continuity**: a task survives a reload, then a new session, then another interface | The same task state, saved through storage.ts (already guarded): within a tab, as ids only (D-20); cross-session state uses the host-supplied opaque identity and bounded continuity record (D-26) | A general visitor-memory system, identity invented by the kit, or a second orchestration path | Q-03 answered by D-26; implementation is the E2 slice |
 | **Cross-application**: Otto acts in more than one app | Reported-id allow-lists (the show_target pattern, D-14) for targets, tasks and destinations; commands registered by the deployment (D-23); continuity identity scoped by the host (D-26) | Free-form actions, URLs from the model, a command the page grants itself, or global identity shared between unrelated hosts | No. Q-03 is answered by D-26; implementation must keep host/app scope |
-| **Multimodal input** (camera, screen) | The consent flow (`consent.ts`), the privacy rules of the page snapshot (D-17), the existing session (`send_realtime`) | A capture path that skips the visitor's press, keeps a frame, or opens a second channel (D-21) | none (Q-07 answered by D-21) |
-| **Environmental intelligence** | Visitor-shared camera input; a narrow, checked proposal mapped to `attention` on the existing `createOttoEvents` path (D-30) | A second event bus; direct model/speech reactions; arbitrary actions or location targets | Q-10 answered by D-30; Q-07 answered by D-21 |
-| **Spatial / AR presence** | The robot's state (`robot/robot.ts`, gestures, movement rules), which is already pure | A second robot model with its own states | none (Q-06 answered by D-28). Issue #12 names the target, Android phone WebXR with iOS deferred, and the code for the first slices has merged as a separate presentation adapter (`robot/usePhoneAR.ts`); real-device validation is still open (see [plan.md](plan.md#e6-spatial--ar-presence-android-phone-slices)) |
+| **Multimodal input, environmental intelligence, spatial / AR presence** | Not in Otto: camera and screen sharing, camera awareness and phone AR moved to their own repository (D-44), as hand control did (D-43) | Rebuilding any of them inside Otto without a new decision | none |
 
 ### Target: memory and durable work, on the web
 
@@ -97,7 +95,7 @@ When this review was done, all 18 decisions were **current**: each one was enfor
 | D-03 static page and command lists | amended by D-23 | Cross-application needs lists that aren't known at build time | Q-08, answered by D-23: destinations may be reported, commands stay static |
 | D-12 one shader, no 3D library | current | Spatial / AR presence | Q-06, answered by D-28: defer renderer selection until a target and requirements are specified |
 | D-13 layers | current, partly enforced | The server isn't covered by a test | Q-05 |
-| D-17 snapshot only while talking, never stored | current | Continuity stores task state (within a tab, as ids, by D-20), and multimodal input adds camera and screen frames, sent while shared and never kept (D-21) | Q-03 |
+| D-17 snapshot only while talking, never stored | current | Continuity stores task state (within a tab, as ids, by D-20) | Q-03 |
 
 Issue #6 refers to "D-01 to D-19". At the time of the review the log ended at D-18. D-19 is the first new record from this work.
 

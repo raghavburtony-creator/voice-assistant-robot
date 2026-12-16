@@ -4,8 +4,6 @@
                       binary 16 kHz mono PCM16 microphone audio
                       text   {"type":"page","page":...,"title":...} | {"type":"text","text":...} | {"type":"mic_off"}
                              | {"type":"context","key":...,"data":{...}|null,"announce":...} | {"type":"stop"}
-                             | {"type":"capture","source":"camera"|"screen"|null,"generation":...}   (a share starts or stops; generation is monotonically increasing, D-21/D-30)
-                             | {"type":"frame","data":<base64 JPEG>}   (while sharing: at most 1/s, 256 KB; others dropped)
                              | {"type":"continuity_clear"}   (visitor withdrawal: deletes the saved task and suppresses task saves for this session)
                              | {"type":"approval_answer","request_id":hex32,"approved":true|false}   (the visitor's Approve or Deny; only the visitor can answer, D-22: no tool or model text reaches it)
                              | {"type":"cancel_task","id":...}   (visitor presses Stop on one running background task; only the visitor can, no tool reaches it, D-22)
@@ -28,7 +26,6 @@
                              (every action may carry "turn":hex16, the turn whose tool call made it, D-38)
                              {"type":"action","action":"card","card":{"title":...,"body":...,"code"?:...,"follow_ups"?:[...]}}
                              {"type":"interrupted"} | {"type":"turn_complete"}
-                             {"type":"environmental","generation":...,"proposal":{"topic":"object"|"activity"|"scene_change"|"potential_hazard","message":...}}   (bounded camera awareness proposal, D-30)
                              {"type":"memory_proposal","request_id":...,"content":...,"kind":"user_fact"|"preference"|"instruction"|"episodic"|"session"|"temporary","redacted":true|false,"operation"?:"update"|"forget","record_id"?:...}   (ephemeral proposal, not yet stored; operation absent means add)
                              {"type":"memory_result","request_id":...,"status":"saved"|"discarded"|"expired"|"unavailable"|"failed"}   (outcome of one visitor-confirmed request)
                              {"type":"approval_request","request_id":hex32,"tool_label":str<=80,"risk":"high","expires_at":int}   (a high-risk tool is waiting for the visitor; the tool has not run; the page may show it as the "asking permission" avatar until #174 adds buttons)

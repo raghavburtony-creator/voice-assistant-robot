@@ -1,10 +1,10 @@
 > **Section:** A6 · **Scope:** How a model-proposed tool call becomes a checked server capability or visitor-approved host action.
 > **Responsibilities and boundaries:** The model proposes, but is not an authorisation source. Registry and policy checks gate each server call; the browser checks host actions again and the host owns final execution.
-> **Relationships and contracts:** Registry schemas, risk/permission metadata, per-call checks, session audit and action sink form one chain. Environmental observations are proposals through that chain, not another action channel.
+> **Relationships and contracts:** Registry schemas, risk/permission metadata, per-call checks, session audit and action sink form one chain.
 > **Status:** The current authority chain is implemented and has architecture/integration test coverage; this migration does not claim test execution.
-> **Decisions:** D-02, D-14, D-16, D-19, D-22, D-30; Q-04, Q-10.
+> **Decisions:** D-02, D-14, D-16, D-19, D-22, D-44; Q-04.
 > **Implementation:** server/app/voice/tool_registry.py; policy.py; tools.py; sink.py; bridge.py; web/src/otto/messages.ts; host App.tsx onAction.
-> **Tests:** server/tests/test_architecture.py; test_integration_chain.py; test_voice.py; test_environmental.py.
+> **Tests:** server/tests/test_architecture.py; test_integration_chain.py; test_voice.py.
 > **Related:** A3–A5, A7–A8; tools-and-permissions and architecture-boundaries decisions; UML 02 and 05.
 # A6 Tool execution and runtime authority
 
@@ -12,18 +12,13 @@
 
 Authority is a chain, not one component (D-22). Each link can only narrow what the one before it allowed:
 
-1. **The model proposes.** It calls a tool. What it says carries no authority: speech, transcripts, and what a frame or the page snapshot shows are never turned into an action (D-17, D-18, D-21).
+1. **The model proposes.** It calls a tool. What it says carries no authority: speech, transcripts, and what the page snapshot shows are never turned into an action (D-17, D-18).
 2. **The registry gateway and server check.** `tool_registry.py` validates the call against the registered input schema, invokes `policy.py` for a fail-closed risk/permission decision, and normalizes its result. Unknown permissions and missing prerequisites are denied before the checked function runs. `confirmation_required` is not consent: the call returns `pending` without running, and only the browser's `approval_answer` (never model text) opens a one-call, argument-bound approval (`approvals.py`, POL-03, #173). The bounded session-local audit records request id, tool, decision, narrow action scope, dispatch outcome and verification state without raw arguments or user content. The existing function in `tools.py` still refuses arguments outside its `Literal`s or the ids the page reported (D-02, D-03, D-14, D-16). Per-session limits include the sink's cap of 16 queued actions.
 3. **The browser checks again.** `toAssistantAction` and `toAssistantCard` in `messages.ts` (D-02, D-18). A test keeps the action kinds the tools send equal to the ones the browser accepts.
 4. **The action is carried out.** Page actions (`navigate`, `command`) by the host's `onAction`, under its own rules. Otto's own actions (`guide`, `task`, `task_move`) by the guide, in `Otto.tsx`, and `card` by the panel; each is then passed to `onAction` too. The host controls Otto's own actions upstream, through the targets and tasks it reports.
 5. **Otto decides how.** `planGuide` and the task machine decide how much of his attention a request gets, and hold back what doesn't deserve it (D-14, D-16).
 
-**The visitor is above the chain.** Some acts are the visitor's alone, and no tool may do them, checked or not: answering the mic consent, turning on "Hey Otto" (D-08), starting a camera or screen share (D-21), and pressing a card's follow-up (D-18). The visitor's Stop, Not now and the panel's undo win over anything the model proposed.
-
-### Environmental observation proposals (D-30)
-While the visitor has actively shared the camera in the current voice session, the model may call one narrow environmental-proposal tool. This is the only permitted bridge from visual interpretation to environmental awareness: speech, transcripts and ordinary model text never create an event. The server checks the closed proposal schema, current session and camera-share lifecycle, then applies per-session rate and duplicate suppression. The browser validates the proposal independently and confirms the share is still active. A valid proposal maps only to the existing `attention` event, with a bounded topic and short plain-text message, and is dispatched through the host's existing `createOttoEvents` instance. Otto's normal reaction policy remains in charge. A permitted attention reaction also announces its bounded message through the existing screen-reader status region, including when the visual reaction is only a minor glance; a suppressed reaction remains silent.
-
-The proposal cannot set a page location, selector, guidance target, help target, arbitrary data, or action. It cannot report success, failure, permission, task, expression, movement, or trigger navigation/page commands. Unknown, uncertain, malformed, stale, duplicate, over-rate, cross-session and post-Stop proposals are dropped. Stop, hidden-tab stop, session end, disconnect and consent withdrawal invalidate pending proposals. Camera consent and the visible indicator remain D-21's responsibility; screen sharing alone does not enable this first slice. No frames or derived visual data are retained. See D-30 in [decision register](../decisions/README.md).
+**The visitor is above the chain.** Some acts are the visitor's alone, and no tool may do them, checked or not: answering the mic consent, turning on "Hey Otto" (D-08), and pressing a card's follow-up (D-18). The visitor's Stop, Not now and the panel's undo win over anything the model proposed.
 
 **Every action path has every link.** `otto-mascot/gemini` has no action path: its proxy transport drops `action` messages, and the former direct browser transport was removed by D-40. Any future provider integration must use the server-owned checked tool path; the browser package does not introduce a second route around D-02 or D-22.
 
@@ -35,8 +30,7 @@ Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should b
 | Continuity (E2) | no one: a saved task resumes by a core rule | Otto (`resumeFrom`, D-20) | Across devices or apps, an identity is needed. That is Q-03, not a question of authority |
 | Cross-application (E2) | the model, with a different allow-list per app | server and browser, against lists each app reports; the host routes to the app | No. D-23: what only shows or moves the visitor comes from lists each app reports. Commands stay registered by the deployment. A limit across apps needs Q-03 |
 | Model-proposed reactions (not filed) | the model, via a tool with a `Literal` of reactions | server, browser, then Otto's own judgement, which may hold the reaction back | No. Adding the tool needs its own decision, since D-18 refused a celebrate tool |
-| Multimodal input and environmental intelligence (E3, E5) | the visitor starts the input; frames are data | the visitor (D-21); any action they lead to still goes through links 1 to 5 | No |
-| Spatial / AR (E6) | no new proposer | Otto, through the same robot state | No. The Android phone AR adapter (D-28) adds no tool or action, and its hit-test poses and anchors stay in the browser
+| Multimodal input, environmental intelligence and spatial / AR (E3, E5, E6) | none in Otto: they moved out (D-44) | n/a | n/a |
 
 Contributors, human or automated, have no runtime authority and no architectural authority. They work inside the decisions in [decision register](../decisions/README.md), and the maintainer reviews and merges every pull request; decisions and answers to a `Q-xx` stay with the maintainer.
 
@@ -58,7 +52,6 @@ No prose, transcript, avatar state or model observation directly executes an act
 
 - New tool registration belongs in `tool_registry.py`; permission/risk semantics belong in `policy.py`; concrete behaviour belongs in `tools.py`; browser action delivery belongs in `sink.py` and the host callback.
 - Extension tools use the same registry and policy path; see [A8](extensions-and-tasks.md).
-- Environmental proposal validation is a separate input adapter into the existing awareness vocabulary, not a second action route.
 
 ## Researching project documentation
 
@@ -112,7 +105,6 @@ The `prop` kind (`slot`: `eyes`, `head` or `neck`; `prop`: a name from that slot
 
 **What the voice model sees:** `<Otto>` also reports the `events.task(...)` handles under `app_tasks` (`awareness/busy.ts`, pure and tested). `running` lists the handles still open, with id and topic. `ended` lists the last five that finished, newest first, each with its outcome (`succeeded`, `failed` or `complete`) and message. Each list keeps at most five entries, and topics and messages are cut at 160 characters. No other event type is sent. Like all context, it reaches the server only while a conversation is open, so "Is my upload done?" or "Why did it fail?" is answered from what your app reported. Keep task messages free of anything the visitor wouldn't want read back.
 
-**Environmental observations (D-30):** while the visitor has actively started camera sharing in the current voice session, Otto can propose a bounded `attention` event about a notable visible object, activity, scene change or potential hazard. A dedicated tool requires a fresh camera frame and sufficient confidence; the server applies session-scoped rate and duplicate limits, then the browser independently checks that camera sharing is still active. Accepted proposals become only a minor `attention` event on the existing `createOttoEvents` path. When Otto's reaction policy permits the reaction, its bounded message is also announced through the existing screen-reader status region; it is not spoken aloud and does not create a bubble. They cannot start/restart capture, set a page location, trigger actions, or come from speech/transcripts. Stop, hidden-tab stop, session end and consent withdrawal invalidate pending proposals. Screen sharing alone does not enable this camera-only path. No frame bytes or proposal history are retained.
 
 **What Otto notices by himself:** the visitor leaving the tab and coming back, the cursor resting on him or a click on him, and page changes in `<Otto>`. With awareness on, `useAwareness` also shows a few honest signals of the device (rules in `awareness/ambient.ts`, core; the battery in `awareness/battery.ts`): audible media playing on the page (musical, for as long as it plays), a low battery (a moment of the lowBattery face, announced as "Your battery is low") and a long quiet before he falls asleep (bored). The battery and boredom go through the usual reaction path as `express` events; an `express` event's `data.faceMs` holds its face for 0.5 to 8 seconds, and its `message` is announced to screen readers (and shown in the bubble for a big reaction) (D-06). Where `navigator.getBattery` is missing or refused, nothing happens.
 

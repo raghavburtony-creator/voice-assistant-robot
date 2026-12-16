@@ -6,10 +6,8 @@ import { ASSISTANT_NAME } from '../otto.config'
 import type { AnswerLength } from './consent'
 import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
-import ScreenShare, { canShare } from './ScreenShare'
 import { Button, Icon, IconButton, Notice } from './ui'
 import { NO_RETRY_CODES, type useVoiceAssistant } from './useVoiceAssistant'
-import type { PhoneARControls } from './robot/usePhoneAR'
 import { recognitionCtor, useWakeSetting } from './wakeWord'
 import './voice.css'
 
@@ -122,11 +120,9 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
 
 const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }]
 
-export default function VoiceAssistant({ assistant, onClose, phoneAR, robotVisible = true }: {
+export default function VoiceAssistant({ assistant, onClose }: {
   assistant: Assistant
   onClose: () => void
-  phoneAR: PhoneARControls
-  robotVisible?: boolean
 }) {
   const {
     status, transcript, error, errorCode, endedMessage, actions, micMuted, micSilent, micNote, micReady, levelRef,
@@ -139,15 +135,6 @@ export default function VoiceAssistant({ assistant, onClose, phoneAR, robotVisib
   const [draft, setDraft] = useState('')
   const [selectedHandoffTasks, setSelectedHandoffTasks] = useState<string[]>([])
   const [selectedHandoffDecisions, setSelectedHandoffDecisions] = useState<string[]>([])
-  // The pressed "Forget the saved AR spot" button goes away; its confirmation takes focus so it isn't dropped (#220).
-  const [arSpotForgotten, setArSpotForgotten] = useState(false)
-  const arForgottenRef = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    if (arSpotForgotten) arForgottenRef.current?.focus({ preventScroll: true })
-  }, [arSpotForgotten])
-  useEffect(() => {
-    if (phoneAR.phase === 'active') setArSpotForgotten(false)
-  }, [phoneAR.phase])
   // A card shows "Expired" once its time has passed, so the clock is read while there is a card (every 5 s is enough).
   const [now, setNow] = useState(() => Date.now() / 1000)
   const hasPending = pendingCards.length > 0
@@ -266,53 +253,6 @@ export default function VoiceAssistant({ assistant, onClose, phoneAR, robotVisib
       <IconButton aria-label="Close voice guide" onClick={onClose}><Icon className="voice-assistant__icon" name="close" /></IconButton>
     </header>
 
-    <section className="voice-assistant__ar" aria-label="Phone augmented reality">
-      <div>
-        <h3>Phone AR</h3>
-        <p className="voice-assistant__why">AR uses your phone's camera and motion tracking while active. Choose a floating view, place Otto on a detected surface, or attach him to a target pose you point at and confirm. Hit testing and anchor tracking stay in this browser. Where the browser can save a spot, Otto offers to remember it, and keeps only the browser's id for that spot.</p>
-      </div>
-      {!robotVisible
-        ? <p className="voice-assistant__why">Enable the robot to use phone AR. Otto's voice and text controls remain available.</p>
-        : phoneAR.phase === 'active'
-          ? <div className="voice-assistant__ar-actions">
-              <p role="status">{phoneAR.placementNotice ?? (phoneAR.placementMode === 'floating'
-                ? 'Otto is floating in front of you. Move your phone to look around him.'
-                : phoneAR.placed
-                  ? 'Otto is placed at the pose you selected.'
-                  : phoneAR.hasPlacementHit
-                    ? 'A surface or target pose is ready. Confirm to place Otto.'
-                    : 'Aim your phone at a surface or target pose.')}</p>
-              <Button variant="tonal" onClick={phoneAR.exit}>Exit AR</Button>
-            </div>
-          : phoneAR.phase === 'starting'
-            ? <p role="status" className="voice-assistant__why">Starting the AR session…</p>
-            : phoneAR.supported === null
-              ? <p role="status" className="voice-assistant__why">Checking this Android browser for WebXR AR…</p>
-              : phoneAR.supported
-                ? phoneAR.phase === 'error'
-                  ? <Button variant="tonal" onClick={() => { void phoneAR.start('floating') }}>Try AR again</Button>
-                  : <div className="voice-assistant__ar-actions">
-                      <p className="voice-assistant__why">Choose a presentation mode. Surface placement uses a reticle; target attachment uses only the pose you point at and confirm.</p>
-                      <Button variant="tonal" onClick={() => { void phoneAR.start('floating') }}>View Otto in AR</Button>
-                      <Button variant="tonal" onClick={() => { void phoneAR.start('surface') }}>Place Otto on a surface</Button>
-                      <Button variant="tonal" onClick={() => { void phoneAR.start('object') }}>Attach Otto to a chosen target</Button>
-                    </div>
-                : <p className="voice-assistant__why">Phone AR currently requires a compatible Android phone and browser with WebXR immersive AR. iPhones keep the regular 2D Otto experience.</p>}
-      {phoneAR.savedPlacement && phoneAR.phase !== 'active' && phoneAR.phase !== 'starting' && (
-        <div className="voice-assistant__ar-saved">
-          <p className="voice-assistant__why">You saved a spot for Otto on this device. Only the browser's id for it is kept, for up to 30 days.</p>
-          <Button variant="tonal" onClick={() => {
-            phoneAR.forgetSavedPlacement()
-            setArSpotForgotten(true)
-          }}>Forget the saved AR spot</Button>
-        </div>
-      )}
-      {arSpotForgotten && !phoneAR.savedPlacement && phoneAR.phase !== 'active' && (
-        <p ref={arForgottenRef} tabIndex={-1} role="status" className="voice-assistant__why">The saved AR spot is forgotten.</p>
-      )}
-      {phoneAR.error && <p className="voice-assistant__ar-error" role="alert">{phoneAR.error}</p>}
-    </section>
-
     {/* Only these three changes are announced: Listening and Speaking come back after every reply and would talk over the guide. */}
     <p className="ui-visually-hidden" role="status">{status === 'connecting' || status === 'error' || status === 'ended' ? statusText : ''}</p>
 
@@ -354,7 +294,6 @@ export default function VoiceAssistant({ assistant, onClose, phoneAR, robotVisib
       We cannot hear your microphone. Check which microphone your computer is using in its sound settings, or type your question below.
     </Notice>}
 
-    {canShare() && <ScreenShare open={connected} sendCapture={assistant.sendCapture} sendFrame={assistant.sendFrame} />}
 
     <ol className="voice-assistant__log" ref={log} aria-label="Conversation">
       {transcript.length === 0 && <li className="voice-assistant__hint">Ask what a page does, how to use it, or say where you want to go.</li>}

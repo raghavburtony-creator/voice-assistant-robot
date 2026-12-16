@@ -46,7 +46,7 @@ class ToolMetadata:
 # These are descriptive labels, not a permission system. Existing tool functions,
 # browser validation and visitor approval remain authoritative.
 TOOL_FAMILIES = frozenset({
-    "browser", "files", "screen", "camera",
+    "browser", "files", "screen",
     "web_research", "memory", "tasks", "extension",
 })
 
@@ -55,7 +55,6 @@ _FIRST_PARTY_METADATA: tuple[ToolMetadata, ...] = (
     ToolMetadata("navigate_to", "browser", "Navigate to a known page or reported destination.", "medium", "voice_session", 10, False, False, ("browser_navigation",)),
     ToolMetadata("explain_page", "browser", "Explain a known page and its usage.", "low", "voice_session", 5, False, False),
     ToolMetadata("get_screen_context", "screen", "Read the current page and its reported context.", "low", "voice_session", 5, False, False),
-    ToolMetadata("get_perception_context", "camera", "Read metadata from an actively shared camera or screen observation.", "medium", "active_capture", 5, False, False),
     ToolMetadata("run_command", "browser", "Run a command from the app's known command list.", "medium", "voice_session", 10, False, False, ("browser_command",)),
     ToolMetadata("show_target", "browser", "Point to a target reported by the current page.", "low", "voice_session", 10, False, False, ("visual_pointer",)),
     ToolMetadata("start_guided_task", "tasks", "Start a task reported by the current page.", "medium", "voice_session", 10, False, False, ("guided_task_start",)),
@@ -63,7 +62,6 @@ _FIRST_PARTY_METADATA: tuple[ToolMetadata, ...] = (
     ToolMetadata("show_card", "browser", "Show bounded plain text in the voice panel.", "low", "voice_session", 5, False, False, ("voice_panel_card",)),
     ToolMetadata("get_background_tasks", "tasks", "Read the status of the server's background tasks.", "low", "voice_session", 5, False, False),
     ToolMetadata("start_project_research", "tasks", "Start a background search of the allow-listed project documentation; the answer arrives on a card.", "low", "voice_session", 5, False, False, ("background_task",)),
-    ToolMetadata("notice_environmental_observation", "camera", "Propose a bounded attention event from a fresh, actively shared camera frame.", "medium", "active_camera_share", 5, False, True, ("awareness_event_proposal",)),
     ToolMetadata("propose_memory", "memory", "Ask the visitor to confirm saving one fact they explicitly asked Otto to remember.", "medium", "memory_opt_in", 5, False, False, ("memory_proposal",)),
     ToolMetadata("recall_memory", "memory", "Recall the active owner's bounded, non-sensitive saved memories.", "low", "memory_opt_in", 5, False, False),
     ToolMetadata("search_memory", "memory", "Search the active owner's saved memories using full-text search.", "low", "memory_opt_in", 5, False, False),

@@ -16,6 +16,8 @@
 
 ## D-28 Defer spatial/AR renderer selection until a target is specified
 
+**Superseded by D-44 (2026-12-16).** Phone AR left Otto for its own repository; this record stays as the history of how the renderer choice was made here.
+
 **Decision:** Q-06 is answered by deferring a renderer choice, not by selecting one of its proposed implementation options. D-12 remains current: the supported web mascot continues to use its single WebGL 2 shader and does not acquire a 3D library or a second renderer as part of the current product. The project has not specified a concrete spatial/AR target, such as a required device class, browser/runtime, interaction model, placement/occlusion needs, or minimum capability set. Until a product issue defines those requirements, Otto will not add a spatial renderer or commit to extending the existing shader. When a target is defined, evaluate a separate presentation adapter that consumes the existing renderer-independent robot and gesture rules before considering changes to the web renderer. The existing robot state and gesture modules remain the reusable source of behaviour; a spatial presentation must not create a second robot state machine.
 
 **Why:** "Spatial/AR" alone does not identify a rendering environment or its constraints. WebXR-capable mobile browsers, headset runtimes and platform-native AR have materially different support, input, tracking, deployment and rendering requirements. Choosing a renderer now would guess at those constraints and risk either weakening D-12 or building an unused abstraction. The code already has a useful seam: `robot.ts` and `gestures.ts` hold renderer-independent expression and gesture data, while `ClayScene.tsx` adapts that data to the Clay Robot's `ClayControl` and WebGL implementation. A future target can use that seam without making the web renderer responsible for spatial presentation.
@@ -35,11 +37,24 @@
 
 ## D-43 Hand control moves out of Otto into its own repository
 
-**Decision:** Otto stays a web voice agent with its mascot. Local webcam hand navigation (D-31) is removed from Otto and continues in a separate repository, `hand-control`, as a standalone React component with its own demo page. Otto no longer mounts hand control in the voice panel, no longer takes a `gestureNavigation` prop, no longer lists the hand control card on the showcase site and no longer depends on `@mediapipe/tasks-vision`. D-31 is superseded; its privacy rules (a separate Start press, a visible preview and Stop, frames and landmarks kept in the browser) carry over to the new repository. Phone AR stays in Otto for now.
+**Decision:** Otto stays a web voice agent with its mascot. Local webcam hand navigation (D-31) is removed from Otto and continues in a separate repository, `hand-control`, as a standalone React component with its own demo page. Otto no longer mounts hand control in the voice panel, no longer takes a `gestureNavigation` prop, no longer lists the hand control card on the showcase site and no longer depends on `@mediapipe/tasks-vision`. D-31 is superseded; its privacy rules (a separate Start press, a visible preview and Stop, frames and landmarks kept in the browser) carry over to the new repository. Phone AR stayed in Otto at the time; D-44 later moved it, with camera and screen sharing, to the same repository.
 
 **Why:** The project owner judged that too much was being built into Otto itself. Hand control was the most separable part: it used no server code, no session state and only one small helper from the kit, so it can grow on its own without adding a camera feature and a large dependency to the voice agent.
 
 **Where:** `web/src/otto/Otto.tsx`, `VoiceAssistant.tsx`, `App.tsx`, `layers.test.ts`, `web/src/site/Features.tsx`, `web/package.json`; README; [A2](../architecture/frontend.md). The removed code was `web/src/otto/gesture-control/`.
+
+## D-44 Phone AR and camera and screen sharing move out of Otto
+
+**Decision:** Otto stays a web voice agent with its mascot. Phone AR (the WebXR floating and visitor-placed modes) and camera and screen sharing leave Otto, together with environmental awareness (D-30), which only worked on a shared camera. They continue in the separate private repository `hand-control`, next to hand control (D-43); the owner plans to rename it `otto-spatial`. In Otto:
+- The voice panel has no Share screen, Show camera or phone AR controls, and the dock no longer draws an AR overlay. The showcase site no longer lists phone AR.
+- The voice protocol has no `capture`, `frame` or `environmental` messages. The server has no `send_image` path, no `get_perception_context` or `notice_environmental_observation` tool, no `camera` tool family and no `active_capture` or `active_camera_share` permission.
+- `PerceptionGateway` keeps only its page-context path (`browser`, `document`, `image`), which `get_screen_context` and the page snapshot (D-17, D-23) use. Reading the page is not screen sharing and is unchanged.
+- The mascot drawn on the page is unchanged; phone AR's 2D view was that same mascot.
+- D-21, D-28 and D-30 are superseded. Their rules carry over to the new repository with the code: a separate press per share, a visible Stop, still frames only, nothing kept.
+
+**Why:** The project owner judged that too much was being built into Otto itself and asked for phone AR and sharing to leave it, in the same repository as hand control. A dependency check found no core voice-agent feature that needs them: page reading uses the DOM snapshot, guidance uses page-reported targets, and environmental awareness was the only feature built on the camera.
+
+**Where:** `web/src/otto/Otto.tsx`, `OttoDock.tsx`, `VoiceAssistant.tsx`, `useVoiceAssistant.ts`, `messages.ts`, `session/panelMessages.ts`, `layers.test.ts`, `web/src/site/Features.tsx`, `web/e2e/lab.spec.ts`; `server/app/voice/bridge.py`, `perception.py`, `tools.py`, `tool_registry.py`, `policy.py`, `privacy.py`, `route.py`, `app_config.py`; README. The removed code was `web/src/otto/robot/phoneAR.ts`, `usePhoneAR.ts`, `PhoneARControls.tsx`, `ScreenShare.tsx`, `useScreenShare.ts`, `capture.ts`, `perception.ts`, `awareness/environmental.ts`, `web/e2e/share.spec.ts`, `web/e2e/fakeXR.ts`, `server/app/voice/environmental.py` and `server/app/voice/session/capture.py`.
 
 ## Open questions
 
