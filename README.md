@@ -2,7 +2,7 @@
 
 A starter kit for adding **Otto**, a clay robot voice guide, to a web app. You talk to Otto (or type), it answers out loud with Gemini Live, and it can act on the page: open a page, run one of your app's commands, read what is on screen. Taken out of the NASA Earth Jukebox and made generic.
 
-- **Robot**: Otto's original clay robot renderer (`web/src/otto/robot/renderer/ClayRobot.tsx` and `shaders.ts`) is written in WebGL 2, with a mouth, faces and a host-driven control hook.
+- **Robot**: Otto is an original jointed clay model (`web/src/otto/robot/renderer/`: `model.ts` builds the meshes, `rig.ts` poses them, `ClayRobot.tsx` and `shaders.ts` draw them) in plain WebGL 2 with no 3D library, with a mouth, faces, wardrobe props and a host-driven control hook.
 - **Web** (`web/`): React, TypeScript and Vite. The robot, the voice panel, "Hey Otto", consent, push-to-talk or open mic, a text fallback.
 - **Server** (`server/`): FastAPI and Google ADK. It holds the Gemini session and the API key, and runs Otto's tools.
 
@@ -178,7 +178,7 @@ The bridge also ends the visitor's turn itself: a Web Audio RMS meter on the mic
 
 This subpath does not connect to Google endpoints, accept Gemini ephemeral tokens, or parse Gemini SDK messages. The only supported browser connection is the host backend's Otto-protocol WebSocket (D-40); its server owns provider details and the checked tool path.
 
-**Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is one WebGL 2 shader. Before publishing, give `web/package.json` a public name and remove `private`.
+**Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is drawn with plain WebGL 2 from meshes built in code (D-42). Before publishing, give `web/package.json` a public name and remove `private`.
 
 **Playground:** with `npm run dev`, open http://localhost:5173/preview/. It has a live theme picker, Eyes, Head and Neck selects for what he wears, every method, an `otto:*` event log, an inline Otto, a 20-cycle mount test, and copy-paste snippets. The page's own styles are deliberately hostile, to show that none of them reach Otto.
 

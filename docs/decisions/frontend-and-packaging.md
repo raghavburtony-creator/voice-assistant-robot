@@ -26,7 +26,7 @@
 **Why:** Browsers block audio before a user gesture, and synthesised cues add nothing to download.
 **Where:** `web/src/otto/sound.ts`, `SOUND_SETTINGS` in `web/src/otto.config.ts`.
 
-## D-12 One shader, no 3D library
+## D-12 One shader, no 3D library (superseded by D-42)
 
 **Decision:** The robot is one WebGL 2 raymarching shader. The kit has no three.js or other 3D library. Without WebGL 2 the robot isn't drawn, and text and ARIA output still work.
 **Why:** It keeps `<otto-mascot>` self-contained and small.
@@ -82,6 +82,12 @@ At the time D-29 was adopted, no provider was selected; Q-09 was intended to est
 **Decision:** The retired E4 sign-language prototype is removed from the shipped source and supporting lab/test code. The voice panel no longer mounts sign input; the adapter contract, recognition rules, lab fake, related tests and browser scenario are deleted. The separate D-31 hand-gesture navigation feature remains active and unchanged. D-29 is retained as historical safety guidance; it does not authorise reintroducing capture or recognition.
 **Why:** Q-09 was dropped without selecting and validating a language, pilot task, model or dataset with signing-community partners. Keeping a dormant feature integrated in the public kit implied support and created maintenance obligations without a validated product scope. Removing it avoids presenting an unsupported prototype as a shipped capability, while preserving the separate visitor-controlled gesture-navigation feature.
 **Where:** Voice panel and lab wiring, the layer-boundary and distribution checks, and the README and architecture archive. The retained hand-gesture implementation is `web/src/otto/gesture-control/` (D-31).
+
+## D-42 Otto is a posed clay mesh, drawn in WebGL 2 with no 3D library
+
+**Decision:** Otto's body is a set of procedural meshes (head and screen, frame, ears, antenna, pear torso, tapered arms with mitten hands, legs and boots) built in TypeScript at load time in `web/src/otto/robot/renderer/model.ts` and posed every frame by a small joint rig in `rig.ts`, which also holds the hop, walk and sit timing (`Motion`). `ClayRobot.tsx` draws them with raw WebGL 2 in three passes: a fullscreen backdrop (gradient, floor shadow and foot contact), the mesh parts with a depth buffer and a soft clay material, and, only while something is worn, a fullscreen raymarched props pass that writes depth so hats, glasses and neck props sit correctly against the mesh. The face is still painted in the screen's own 2D space (the existing glyphs, mouths and effects), so `robot.ts` faces and `PROPS` are unchanged. There is still no three.js or other 3D library. D-42 supersedes D-12 and amends D-39: the renderer remains independently authored, but it is no longer a single signed-distance-field shader.
+**Why:** Raghav's reference sheet (a pear-shaped body, a pillow head sitting on the shoulders, tapered arms with thumbed mittens and big boots) could not be matched closely by one raymarched shape, and a jointed mesh gives the gestures real elbows, knees and weight. Building the geometry in code keeps the package self-contained, with no model files to download or license, and keeps the colours switchable through `ROBOT_COLORS`.
+**Where:** `web/src/otto/robot/renderer/model.ts`, `rig.ts`, `mesh.ts`, `shaders.ts`, `ClayRobot.tsx`, `renderer.test.ts` and `props.test.ts`; README, "Otto's robot"; [A2](../architecture/frontend.md).
 
 ## Open questions
 

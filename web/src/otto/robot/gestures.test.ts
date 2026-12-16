@@ -96,7 +96,7 @@ describe('blending and arbitration', () => {
     c.play('goodbyeWave', { force: true })
     let maxRaise = 0
     run(c, 1, f => { maxRaise = Math.max(maxRaise, f.handR.raise) })
-    expect(maxRaise).toBeLessThanOrEqual(1.72 + 0.38 + 0.01) // goodbye's own peak, not the sum of the two
+    expect(maxRaise).toBeLessThanOrEqual(2.0 + 0.34 + 0.01) // goodbye's own peak, not the sum of the two
   })
 
   it('a one-shot only takes over the channels it moves (nod keeps the thinking tilt)', () => {
@@ -207,7 +207,7 @@ describe('accessibility and settings', () => {
     const c = createGestureController()
     c.play('welcomeWave', { force: true }); run(c, 0.6)
     c.setReducedMotion(true)
-    expect(Math.abs(run(c, 0.5).handR.raise)).toBeLessThan(1e-9)
+    expect(Math.abs(run(c, 0.7).handR.raise)).toBeLessThan(1e-9)
   })
 
   it('intensity 0 (GESTURE_SETTINGS.enabled false) refuses gestures', () => {
@@ -282,7 +282,7 @@ describe('timing', () => {
   it('keeps real time on a slow device (4 fps) but never skips more than 250 ms at once', () => {
     const c = createGestureController()
     c.play('welcomeWave', { force: true })
-    for (let i = 0; i < 9; i++) c.update(0.25) // 2.25 s at 4 fps: past the 2 s wave
+    for (let i = 0; i < 10; i++) c.update(0.25) // 2.5 s at 4 fps: past the 2.3 s wave
     expect(c.busy()).toBe(false)
     const d = createGestureController()
     d.play('welcomeWave', { force: true })

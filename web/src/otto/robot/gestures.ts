@@ -1,6 +1,6 @@
 // Otto's gestures: short body-language moves (waves, nods...) layered on top of the robot's base animation.
 // A gesture is pure math: sample(u, t) returns offsets for the head, arms and face. The controller weights them with a
-// smoothstep envelope, so nothing ever snaps on start, end, interrupt or stop. No React and no WebGL here.
+// smootherstep envelope, so nothing ever snaps on start, end, interrupt or stop. No React and no WebGL here.
 //
 // Channels are the Clay Robot's rig (web/src/otto/robot/renderer/ClayRobot.tsx), mapped in ClayScene.tsx:
 //   head  rx  nod, + dips the face down      ry  turn, + toward the viewer's right
@@ -48,9 +48,17 @@ export type GestureDef = {
 const TAU = Math.PI * 2
 const smoothstep = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
+// The blend in and out: smootherstep, so the hand's speed and its acceleration both start and end at zero (a plain
+// smoothstep starts with a kick of acceleration you can see as a jolt when a raised arm sets off).
+const ease = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * k * (k * (6 * k - 15) + 10) }
 
-// A wave with the right arm: raised and stretched so the hand clears the helmet, swaying at the shoulder.
-const wave = (t: number, hz: number, sway: number) => ({ raise: 1.72 + sway * Math.sin(TAU * hz * t), swing: 0, ext: 1 })
+// A wave with the right arm: raised and stretched so the hand clears the head. The raise sits past the shoulder's top,
+// so the sway wags the forearm at the elbow (renderer/rig.ts armAngles) at an easy pace, not the whole arm. The wag
+// eases in once the arm is up (from `on` seconds) and out before it comes down (by `off`), so raising and lowering
+// stay one clean move instead of a swing tangled with a wag.
+const wag = (t: number, on: number, off: number) => ease(on, on + 0.35, t) * (1 - ease(off - 0.35, off, t))
+const wave = (t: number, hz: number, sway: number, on: number, off: number) =>
+  ({ raise: 2.0 + sway * wag(t, on, off) * Math.sin(TAU * hz * (t - on)), swing: 0, ext: 1 })
 
 // Showing a spot on the viewer's side: the arm out roughly level and stretched, a small settle, the head turned and tilted that way.
 const point = (arm: 'handL' | 'handR', side: -1 | 1): GestureDef => ({
@@ -62,18 +70,18 @@ const point = (arm: 'handL' | 'handR', side: -1 | 1): GestureDef => ({
 
 /** Offsets are added to the base pose; the robot's hanging arm is raise 0. */
 export const GESTURES: Readonly<Record<GestureName, GestureDef>> = {
-  welcomeWave: { duration: 2, attack: 0.3, release: 0.4, parts: ['handR', 'head', 'face'], look: 0.7, priority: 2,
-    sample: (_u, t) => ({ handR: wave(t, 2.3, 0.3), head: { rz: -0.08, rx: -0.06 }, face: { joy: 1 } }) },
-  goodbyeWave: { duration: 2.4, attack: 0.3, release: 0.55, parts: ['handR', 'head', 'face'], look: 0.7, priority: 2,
+  welcomeWave: { duration: 2.3, attack: 0.55, release: 0.6, parts: ['handR', 'head', 'face'], look: 0.7, priority: 2,
+    sample: (_u, t) => ({ handR: wave(t, 1.7, 0.28, 0.3, 1.8), head: { rz: -0.08, rx: -0.06 }, face: { joy: 1 } }) },
+  goodbyeWave: { duration: 2.6, attack: 0.6, release: 0.65, parts: ['handR', 'head', 'face'], look: 0.7, priority: 2,
     // A slower, wider wave, then a small bow at the end.
-    sample: (u, t) => ({ handR: wave(t, 1.6, 0.38), head: { rz: -0.08, rx: -0.04 + 0.16 * smoothstep(0.7, 1, u) }, face: { joy: 1 } }) },
-  celebrate: { duration: 1.8, attack: 0.28, release: 0.35, parts: ['handL', 'handR', 'head', 'face'], look: 0.4, priority: 3,
+    sample: (u, t) => ({ handR: wave(t, 1.25, 0.34, 0.35, 2.15), head: { rz: -0.08, rx: -0.04 + 0.16 * smoothstep(0.7, 1, u) }, face: { joy: 1 } }) },
+  celebrate: { duration: 2, attack: 0.5, release: 0.5, parts: ['handL', 'handR', 'head', 'face'], look: 0.4, priority: 3,
     // Both arms up, pumping in turn, and a couple of little hops.
     sample: (_u, t) => {
-      const s = Math.sin(TAU * 2.2 * t), c = Math.cos(TAU * 2.2 * t)
+      const k = wag(t, 0.3, 1.7), s = k * Math.sin(TAU * 1.6 * (t - 0.3)), c = -k * Math.sin(TAU * 1.6 * (t - 0.3) - Math.PI / 2)
       return {
-        handL: { raise: 1.95 + 0.25 * s, swing: 0, ext: 1 },
-        handR: { raise: 1.95 + 0.25 * c, swing: 0, ext: 1 },
+        handL: { raise: 1.9 + 0.22 * s, swing: 0, ext: 1 },
+        handR: { raise: 1.9 + 0.22 * c, swing: 0, ext: 1 },
         head: { rx: -0.14, lift: 0.35 * Math.abs(Math.sin(TAU * 1.1 * t)) },
         face: { joy: 1 },
       }
@@ -263,16 +271,16 @@ export function createGestureController(options: GestureControllerOptions = {}):
         h.t += dt
         const span = h.target ? h.def.attack : fadeLength(h.def)
         h.ramp = clamp01(h.ramp + (h.target ? 1 : -1) * dt / span)
-        h.w = smoothstep(0, 1, h.ramp)
+        h.w = ease(0, 1, h.ramp)
       }
       helds = helds.filter(h => h.target === 1 || h.ramp > 0)
       if (shot) {
         shot.t += dt
         const { duration, attack, release } = shot.def
         if (shot.t >= duration) { emit({ type: 'end', name: shot.name, held: false, reason: 'finished' }); shot = null }
-        else shot.w = smoothstep(0, attack, shot.t) * (1 - smoothstep(duration - release, duration, shot.t))
+        else shot.w = ease(0, attack, shot.t) * (1 - ease(duration - release, duration, shot.t))
       }
-      for (const f of fading) { f.t += dt; f.fade += dt; f.w = f.from * (1 - smoothstep(0, fadeLength(f.def), f.fade)) }
+      for (const f of fading) { f.t += dt; f.fade += dt; f.w = f.from * (1 - ease(0, fadeLength(f.def), f.fade)) }
       fading = fading.filter(f => f.fade < fadeLength(f.def))
 
       // Compose. Per channel (part + key): S = total one-shot weight, H = total held weight, counted only for the keys

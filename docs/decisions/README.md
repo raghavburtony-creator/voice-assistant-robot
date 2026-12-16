@@ -32,7 +32,7 @@ This is the single index for Otto's accepted decisions (`D-xx`) and open/resolve
 | D-09 | CORS lists explicit origins | security | [voice-and-sessions](voice-and-sessions.md) | current |
 | D-10 | The initial clay renderer was vendored, with marked changes | robot | [frontend-and-packaging](frontend-and-packaging.md) | superseded by D-39 |
 | D-11 | Sound is synthesised and waits for a gesture | sound | [frontend-and-packaging](frontend-and-packaging.md) | current |
-| D-12 | One shader, no 3D library | robot | [frontend-and-packaging](frontend-and-packaging.md) | current |
+| D-12 | One shader, no 3D library | robot | [frontend-and-packaging](frontend-and-packaging.md) | superseded by D-42 |
 | D-13 | The web kit has two layers, and the dependency points inward | layers | [architecture-boundaries](architecture-boundaries.md) | current |
 | D-14 | Guidance: the host says what, Otto decides how | guidance | [tools-and-permissions](tools-and-permissions.md) | current |
 | D-15 | Adapters are optional subpaths | packaging | [frontend-and-packaging](frontend-and-packaging.md) | current |
@@ -59,9 +59,10 @@ This is the single index for Otto's accepted decisions (`D-xx`) and open/resolve
 | D-36 | Durable task results use an acknowledged web reconnect outbox | persistence, delivery | [memory-and-privacy](memory-and-privacy.md) | current |
 | D-37 | Long Gemini Live sessions use bounded compression and visitor-approved ID-only web handoff | voice, context, privacy | [memory-and-privacy](memory-and-privacy.md) | current |
 | D-38 | Telemetry is correlated by session and turn, and carries no user content | observability, privacy | [voice-and-sessions](voice-and-sessions.md) | current |
-| D-39 | Otto's clay renderer is independently authored | robot, packaging | [frontend-and-packaging](frontend-and-packaging.md) | current |
+| D-39 | Otto's clay renderer is independently authored | robot, packaging | [frontend-and-packaging](frontend-and-packaging.md) | amended by D-42 |
 | D-40 | The browser Gemini bridge is proxy-only | voice, packaging | [voice-and-sessions](voice-and-sessions.md) | current |
 | D-41 | The retired sign-language prototype is removed from the shipped source | accessibility, privacy | [frontend-and-packaging](frontend-and-packaging.md) | current |
+| D-42 | Otto is a posed clay mesh, drawn in WebGL 2 with no 3D library | robot, packaging | [frontend-and-packaging](frontend-and-packaging.md) | current |
 | Q-01 | Gemini Live wire and provider boundary | question | [voice-and-sessions](voice-and-sessions.md) | dropped |
 | Q-02 | Task-state storage and retention | question | [extensions-and-tasks](extensions-and-tasks.md) | answered by D-20 |
 | Q-03 | Visitor identity across sessions/interfaces | question | [memory-and-privacy](memory-and-privacy.md) | answered by D-26 |
@@ -82,7 +83,7 @@ This is the single index for Otto's accepted decisions (`D-xx`) and open/resolve
 
 ## Rules for entries
 
-- Take the next free number. Next free: **D-42**, **Q-16**. Before using one, check `main` and the open PRs for the same number. `server/tests/test_docs.py` (checks all topic files and this index) fails if a number repeats, if this line is wrong, or if the index below misses an entry.
+- Take the next free number. Next free: **D-43**, **Q-16**. Before using one, check `main` and the open PRs for the same number. `server/tests/test_docs.py` (checks all topic files and this index) fails if a number repeats, if this line is wrong, or if the index below misses an entry.
 - A decision is a `## D-xx` section with **Decision**, **Why** and **Where** (the code or test that enforces it). Change one only in a PR that says so in its title.
 - A decision's status is in the index: `current`, `amended by D-xx` (the newer record says what changed; the old one stays), or `superseded by D-xx`. Never delete a decision or reuse its number.
 - An open question is a row in the table at the end: ID, question, what it blocks, owner, status (`open`, `answered by D-xx`, `dropped`). An issue that waits on one gets the `status: needs-decision` label and links the `Q-xx`. Use the **Question** issue template to investigate one.
