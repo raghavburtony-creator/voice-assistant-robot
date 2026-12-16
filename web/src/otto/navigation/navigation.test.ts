@@ -170,8 +170,32 @@ describe('createOttoNavigator', () => {
     expect(nav.handle({ action: 'command', name: 'toggle_theme' })).toEqual({ action: 'command', name: 'toggle_theme' })
     expect(nav.handle({ action: 'command', name: 'delete_everything' })).toBeNull()
     expect(onCommand.mock.calls).toEqual([['toggle_theme']])
-    expect(make().handle({ action: 'command', name: 'toggle_theme' })).toBeNull()
+    const noHandler = make()
+    expect(noHandler.handle({ action: 'command', name: 'toggle_theme' })).toBeNull()
+    noHandler.dispose()
     expect(nav.handle({ action: 'card', card: { title: 't', body: 'b' } })).toBeNull()
+    nav.dispose()
+  })
+
+  it('targets drawn later are reported again, once, and a page full of them is capped to the context budget', async () => {
+    vi.useFakeTimers()
+    const nav = make()
+    const targetReports = () => reports.filter(r => r[0] === 'context' && r[1] === 'guide_targets')
+    expect(targetReports()).toHaveLength(1)
+    document.body.insertAdjacentHTML('beforeend', '<button data-otto-target="later">Later</button>')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(targetReports()).toHaveLength(2)
+    expect((targetReports()[1][2] as { targets: { id: string }[] }).targets.map(t => t.id)).toEqual(['nav', 'later'])
+    // Nothing that matters changed: nothing is sent.
+    document.body.insertAdjacentHTML('beforeend', '<p>text</p>')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(targetReports()).toHaveLength(2)
+    // Hundreds of long-labelled targets: what is sent stays under the server's 16 KB budget.
+    document.body.insertAdjacentHTML('beforeend', Array.from({ length: 400 }, (_, i) => `<button data-otto-target="t${i}" data-otto-label="${'x'.repeat(55)} ${i}">b</button>`).join(''))
+    await vi.advanceTimersByTimeAsync(300)
+    const last = targetReports().at(-1)![2] as { targets: unknown[] }
+    expect(last.targets.length).toBeLessThan(400)
+    expect(new TextEncoder().encode(JSON.stringify(last)).length).toBeLessThanOrEqual(16 * 1024)
     nav.dispose()
   })
 

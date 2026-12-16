@@ -16,6 +16,7 @@
 import { findSection, isLeadFresh, LEAD_FIND_MS, LEAD_STORAGE_SUFFIX, parseLead, sectionAbsence, sectionTargetId } from '../guidance/lead'
 import { findGuideTarget, listGuideTargets } from '../guidance/targets'
 import { isRuntimeId } from '../runtimeId'
+import { capList } from '../contextBudget'
 import { pageAt, parseSiteMap, type SiteMap } from './siteMap'
 
 /** An action this adapter accepted (after its checks). */
@@ -100,11 +101,31 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     if (url.origin === location.origin) location.assign(url.href)
   }
 
+  // The targets, capped to the server's context budget as the React kit caps them (over it, the server would refuse the
+  // update and clear the list). Sent again only when they change.
+  let sentTargets = ''
+  const reportTargets = () => {
+    if (!bridge) return
+    const targets = JSON.stringify(capList('targets', listGuideTargets()))
+    if (targets === sentTargets) return
+    sentTargets = targets
+    bridge.publish('guide_targets', JSON.parse(targets) as Record<string, unknown>)
+  }
   const report = () => {
     if (!bridge) return
     if (page) bridge.setPage(page, site.pages[page]?.title)
-    bridge.publish('guide_targets', { targets: listGuideTargets() })
+    reportTargets()
   }
+  // A host draws a view after its route changes, and shows or hides parts as the visitor goes: look again then.
+  let frame = 0
+  let settle: ReturnType<typeof setTimeout> | null = null
+  const later = () => {
+    if (settle) clearTimeout(settle)
+    settle = setTimeout(() => { settle = null; reportTargets() }, 250)
+  }
+  const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(later)
+  observer?.observe(document.body, { subtree: true, childList: true, attributes: true,
+    attributeFilter: ['data-otto-target', 'data-otto-label', 'data-otto-description', 'hidden', 'style', 'class', 'disabled', 'aria-disabled'] })
 
   const runLead = () => {
     const lead = parseLead(read())
@@ -145,6 +166,8 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     const now = current()
     if (now !== page) { stopLooking(); unmark(); page = now }
     report()
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(reportTargets) // after the host has drawn the view
     runLead()
   }
 
@@ -181,12 +204,15 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
   return {
     handle,
     refresh,
-    attach(next) { bridge = next; report() },
+    attach(next) { bridge = next; sentTargets = ''; report() },
     dispose() {
       window.removeEventListener('hashchange', refresh)
       window.removeEventListener('popstate', refresh)
       stopLooking()
       unmark()
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+      if (settle) clearTimeout(settle)
       bridge = null
     },
   }
