@@ -32,6 +32,15 @@
 **Why:** The desktop brief widened the trust boundary far past a web page (native window control, a Shell extension, on-disk state) and pulled the kit away from what it is for. One surface keeps the authority chain (D-22) small enough to check.
 
 **Where:** The removal itself; `docs/architecture/README.md`, `docs/architecture/plan.md`, and the absence of `web/src-tauri/` and the desktop tools in `server/app/voice/tools.py`.
+
+## D-43 Hand control moves out of Otto into its own repository
+
+**Decision:** Otto stays a web voice agent with its mascot. Local webcam hand navigation (D-31) is removed from Otto and continues in a separate repository, `hand-control`, as a standalone React component with its own demo page. Otto no longer mounts hand control in the voice panel, no longer takes a `gestureNavigation` prop, no longer lists the hand control card on the showcase site and no longer depends on `@mediapipe/tasks-vision`. D-31 is superseded; its privacy rules (a separate Start press, a visible preview and Stop, frames and landmarks kept in the browser) carry over to the new repository. Phone AR stays in Otto for now.
+
+**Why:** The project owner judged that too much was being built into Otto itself. Hand control was the most separable part: it used no server code, no session state and only one small helper from the kit, so it can grow on its own without adding a camera feature and a large dependency to the voice agent.
+
+**Where:** `web/src/otto/Otto.tsx`, `VoiceAssistant.tsx`, `App.tsx`, `layers.test.ts`, `web/src/site/Features.tsx`, `web/package.json`; README; [A2](../architecture/frontend.md). The removed code was `web/src/otto/gesture-control/`.
+
 ## Open questions
 
 | ID | Question | Blocks | Owner | Status |

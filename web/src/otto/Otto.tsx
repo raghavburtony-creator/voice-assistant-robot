@@ -44,7 +44,6 @@ import { createGestureChannel, type GestureChannel } from './robot/gestures'
 import { useGestureSounds } from './useGestureSounds'
 import { useGestureTriggers } from './useGestureTriggers'
 import type { AssistantAction } from './messages'
-import type { GestureNavigation } from './gesture-control/gesture'
 import { loadAssistantAudio, useVoiceAssistant } from './useVoiceAssistant'
 import { useWakeWord, type WakeState } from './useWakeWord'
 import VoiceAssistant from './VoiceAssistant'
@@ -73,8 +72,6 @@ type Props = {
   worn?: PropSet
   /** For tests and the lab: a stand-in for the server's WebSocket. */
   createSocket?: (url: string) => WebSocket
-  /** Ordered host-owned destinations for local hand-swipe navigation (D-31). */
-  gestureNavigation?: GestureNavigation
   /** For the lab: show frame timing in the phone AR overlay, to measure a device (#221). Off in an app. */
   phoneARFrameTiming?: boolean
   /** For the lab: set to the idle lifecycle's controls. */
@@ -100,7 +97,7 @@ export default function Otto({ config = OTTO_CONFIG, ...props }: Props) {
   return <OttoConfigProvider config={config}><OttoInner {...props} /></OttoConfigProvider>
 }
 
-function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, gestureNavigation, idleControls, panelControls, onReaction, phoneARFrameTiming = false }: Omit<Props, 'config'>) {
+function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, events, guide, createSocket, idleControls, panelControls, onReaction, phoneARFrameTiming = false }: Omit<Props, 'config'>) {
   const ownChannel = useMemo(createGestureChannel, [])
   const channel = gestures ?? ownChannel
   const ownEvents = useMemo(createOttoEvents, [])
@@ -346,7 +343,7 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
     <div ref={phoneAR.overlayRootRef} className="otto-ar-overlay" data-active={phoneAR.phase === 'starting' || phoneAR.phase === 'active'} aria-hidden={phoneAR.phase !== 'starting' && phoneAR.phase !== 'active'}>
       <PhoneARControls ar={phoneAR} />
     </div>
-    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} currentPage={page} gestureNavigation={gestureNavigation}
+    {open && <VoiceAssistant assistant={assistant} onClose={closePanel}
       phoneAR={phoneAR} robotVisible={showRobot} />}
   </>
 }

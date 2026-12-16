@@ -87,6 +87,8 @@ This applies to every camera, screen or surroundings input except the separate l
 
 ## D-31 Local hand control is independently consented and stays on the device
 
+**Superseded by D-43 (2026-12-16).** Hand control left Otto for its own repository; this record stays as the history of how it worked here.
+
 **Decision:**
 - **Separate permission.** Hand control is independent of a voice session and microphone consent. It starts only when the visitor presses **Start hand control** in the panel; only then does the browser request camera access. Permission is not remembered, and nothing starts on page load, panel open, wake word or model request.
 - **Visible lifecycle.** While active, the panel shows a local camera preview, an active status and Stop. Stop, panel close/unmount, tab hidden, camera track end or processing failure stops capture, cancels the frame loop, closes the MediaPipe task and releases camera tracks. It never restarts automatically.
