@@ -36,7 +36,6 @@ Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should b
 | Cross-application (E2) | the model, with a different allow-list per app | server and browser, against lists each app reports; the host routes to the app | No. D-23: what only shows or moves the visitor comes from lists each app reports. Commands stay registered by the deployment. A limit across apps needs Q-03 |
 | Model-proposed reactions (not filed) | the model, via a tool with a `Literal` of reactions | server, browser, then Otto's own judgement, which may hold the reaction back | No. Adding the tool needs its own decision, since D-18 refused a celebrate tool |
 | Multimodal input and environmental intelligence (E3, E5) | the visitor starts the input; frames are data | the visitor (D-21); any action they lead to still goes through links 1 to 5 | No |
-| Spatial / AR (E6) | no new proposer | Otto, through the same robot state | No. The Android phone AR adapter (D-28) adds no tool or action, and its hit-test poses and anchors stay in the browser
 
 Contributors, human or automated, have no runtime authority and no architectural authority. They work inside the decisions in [decision register](../decisions/README.md), and the maintainer reviews and merges every pull request; decisions and answers to a `Q-xx` stay with the maintainer.
 

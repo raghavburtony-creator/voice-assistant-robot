@@ -16,6 +16,8 @@
 
 ## D-28 Defer spatial/AR renderer selection until a target is specified
 
+**Superseded by D-44 (2026-12-16).** Phone AR was removed from Otto; this record stays as the history of how it was scoped.
+
 **Decision:** Q-06 is answered by deferring a renderer choice, not by selecting one of its proposed implementation options. D-12 remains current: the supported web mascot continues to use its single WebGL 2 shader and does not acquire a 3D library or a second renderer as part of the current product. The project has not specified a concrete spatial/AR target, such as a required device class, browser/runtime, interaction model, placement/occlusion needs, or minimum capability set. Until a product issue defines those requirements, Otto will not add a spatial renderer or commit to extending the existing shader. When a target is defined, evaluate a separate presentation adapter that consumes the existing renderer-independent robot and gesture rules before considering changes to the web renderer. The existing robot state and gesture modules remain the reusable source of behaviour; a spatial presentation must not create a second robot state machine.
 
 **Why:** "Spatial/AR" alone does not identify a rendering environment or its constraints. WebXR-capable mobile browsers, headset runtimes and platform-native AR have materially different support, input, tracking, deployment and rendering requirements. Choosing a renderer now would guess at those constraints and risk either weakening D-12 or building an unused abstraction. The code already has a useful seam: `robot.ts` and `gestures.ts` hold renderer-independent expression and gesture data, while `ClayScene.tsx` adapts that data to the Clay Robot's `ClayControl` and WebGL implementation. A future target can use that seam without making the web renderer responsible for spatial presentation.
@@ -35,11 +37,21 @@
 
 ## D-43 Hand control moves out of Otto into its own repository
 
+**Amended by D-44 (2026-12-16).** Phone AR, which this record kept in Otto, has since been removed too.
+
 **Decision:** Otto stays a web voice agent with its mascot. Local webcam hand navigation (D-31) is removed from Otto and continues in a separate repository, `hand-control`, as a standalone React component with its own demo page. Otto no longer mounts hand control in the voice panel, no longer takes a `gestureNavigation` prop, no longer lists the hand control card on the showcase site and no longer depends on `@mediapipe/tasks-vision`. D-31 is superseded; its privacy rules (a separate Start press, a visible preview and Stop, frames and landmarks kept in the browser) carry over to the new repository. Phone AR stays in Otto for now. This also amends D-21 (no hand-control exception remains to its capture rule) and D-41 (which had called hand-gesture navigation the retained feature).
 
 **Why:** The project owner judged that too much was being built into Otto itself. Hand control was the most separable part: it used no server code, no session state and only one small helper from the kit, so it can grow on its own without adding a camera feature and a large dependency to the voice agent.
 
 **Where:** `web/src/otto/Otto.tsx`, `VoiceAssistant.tsx`, `App.tsx`, `layers.test.ts`, `web/src/site/Features.tsx`, `web/package.json`; README; [A2](../architecture/frontend.md). The removed code was `web/src/otto/gesture-control/`.
+
+## D-44 Phone AR is removed from Otto
+
+**Decision:** Otto no longer has a phone AR mode. The Android WebXR adapter (`usePhoneAR.ts`, `phoneAR.ts`), its overlay (`PhoneARControls.tsx`), the voice panel's Phone AR section, the lab's frame-timing option, the showcase site's AR card and the WebXR browser tests are deleted. The robot is drawn only on the page. D-28 is superseded and E6 is retired. D-43 is amended, because it had kept phone AR in Otto. The generic `onRobotFrame` hook on `OttoStage` stays, as a renderer hook with no AR code behind it.
+
+**Why:** The project owner asked for it, continuing D-43's direction of keeping Otto to the web voice agent and its mascot. Phone AR was the largest remaining part of the kit that no visitor-facing navigation feature depended on, and none of its slices had been validated on a real device (AR-06), so it carried maintenance and a camera surface without a proven benefit.
+
+**Where:** `web/src/otto/Otto.tsx`, `VoiceAssistant.tsx`, `OttoDock.tsx`, `voice.css`, `layers.test.ts`, `web/src/lab.tsx`, `web/src/site/Features.tsx`, `web/e2e/lab.spec.ts`; README; [A2](../architecture/frontend.md), [plan](../architecture/plan.md). The removed code was `web/src/otto/robot/usePhoneAR.ts`, `phoneAR.ts`, `PhoneARControls.tsx`, their tests and `web/e2e/fakeXR.ts`.
 
 ## Open questions
 
