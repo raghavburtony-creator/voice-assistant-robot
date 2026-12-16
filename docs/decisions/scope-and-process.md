@@ -47,7 +47,7 @@
 
 ## D-44 Phone AR is removed from Otto
 
-**Decision:** Otto no longer has a phone AR mode. The Android WebXR adapter (`usePhoneAR.ts`, `phoneAR.ts`), its overlay (`PhoneARControls.tsx`), the voice panel's Phone AR section, the lab's frame-timing option, the showcase site's AR card and the WebXR browser tests are deleted. The robot is drawn only on the page. D-28 is superseded and E6 is retired. D-43 is amended, because it had kept phone AR in Otto. The generic `onRobotFrame` hook on `OttoStage` stays, as a renderer hook with no AR code behind it.
+**Decision:** Otto no longer has a phone AR mode. The Android WebXR adapter (`usePhoneAR.ts`, `phoneAR.ts`), its overlay (`PhoneARControls.tsx`), the voice panel's Phone AR section, the lab's frame-timing option, the showcase site's AR card and the WebXR browser tests are deleted. The robot is drawn only on the page. D-28 is superseded and E6 is retired. D-43 is amended, because it had kept phone AR in Otto. The generic `onRobotFrame` hook on `OttoStage` stays, as a renderer hook with no AR code behind it. A spot a visitor saved before the removal (`<prefix>:ar-placement` in local storage, an opaque anchor handle) is deleted once when Otto next loads, so nothing AR-related is left on the device.
 
 **Why:** The project owner asked for it, continuing D-43's direction of keeping Otto to the web voice agent and its mascot. Phone AR was the largest remaining part of the kit that no visitor-facing navigation feature depended on, and none of its slices had been validated on a real device (AR-06), so it carried maintenance and a camera surface without a proven benefit.
 
