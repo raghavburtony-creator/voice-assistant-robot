@@ -27,11 +27,6 @@ from app.voice.tasks import MAX_ACTIVE as TASK_MAX_ACTIVE, TERMINAL as TASK_TERM
 from app.voice.task_workers import MAX_QUERY_CHARS as MAX_RESEARCH_QUERY_CHARS
 from app.voice.memory_consent import discard_memory_proposal, stage_memory_proposal
 from app.voice.memory_service import MemoryKind, memory_owner_for_session
-from app.voice.environmental import (
-    EnvironmentalConfidence,
-    EnvironmentalTopic,
-    accept_environmental_proposal,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -149,23 +144,6 @@ def explain_page(page: PageId, tool_context: ToolContext) -> dict:
     if page not in PAGES:
         return {"error": f"Unknown page. Valid pages: {', '.join(PAGE_IDS)}"}
     return {"page": page, **PAGES[page]}
-
-
-def get_perception_context(tool_context: ToolContext) -> dict:
-    """Return the provider-independent perception metadata currently available to Otto.
-
-    Live camera/screen frames are delivered directly to the multimodal model through the
-    perception gateway. This tool exposes only metadata and consent state, never frame bytes.
-    """
-    perception = tool_context.state.get("perception")
-    latest = perception.get("latest") if isinstance(perception, dict) else None
-    if not isinstance(latest, list):
-        return {"observations": [], "note": "No camera or screen observation is currently available."}
-    return {
-        "observations": latest,
-        "note": "Frame content is delivered to the live multimodal session; this tool returns metadata only.",
-    }
-
 
 
 def get_screen_context(tool_context: ToolContext) -> dict:
@@ -406,39 +384,6 @@ def propose_memory_forget(record_id: str, tool_context: ToolContext) -> dict:
     return {"ok": True, "proposed": True, "awaiting_confirmation": True,
             "note": "The visitor must confirm forgetting this exact memory in the panel. Nothing has been deleted yet."}
 
-def notice_environmental_observation(
-    topic: EnvironmentalTopic,
-    message: str,
-    confidence: EnvironmentalConfidence,
-    tool_context: ToolContext,
-) -> dict:
-    """Propose a small environmental attention event from the visitor's actively shared camera.
-
-    Use only for a notable visible object, activity, scene change or potential hazard.
-    Do not infer identity, faces, emotion, health or sensitive traits. Use confidence
-    'uncertain' to abstain. This never performs an action; Otto may only give a minor
-    attention reaction after server and browser checks. It works only while a fresh
-    camera frame is being shared in this voice session.
-    """
-    proposal = accept_environmental_proposal(
-        tool_context.state,
-        {"topic": topic, "message": message, "confidence": confidence},
-    )
-    if proposal is None:
-        return {"accepted": False, "note": "No environmental event was emitted. The camera share, fresh frame, confidence or proposal limits may not permit it."}
-    queued = sink.put(tool_context.session.id, {
-        "environmental": {
-            "generation": proposal.generation,
-            "topic": proposal.proposal.topic,
-            "message": proposal.proposal.message,
-        },
-    })
-    if not queued:
-        return {"accepted": False, "note": "The proposal could not be delivered in this session."}
-    return {"accepted": True, "event": "attention", "topic": proposal.proposal.topic, "note": "A minor attention proposal was sent to Otto's existing awareness system. No action was taken."}
-
-
-
 
 # Only curated, public repository documentation is searched in this first wired slice.
 # No visitor-supplied filesystem path, local workspace, external URL or connected account is accepted.
@@ -549,13 +494,11 @@ TOOL_FUNCTIONS = (
     clear_accessibility_profile,
     explain_page,
     get_screen_context,
-    get_perception_context,
     run_command,
     show_target,
     start_guided_task,
     move_guided_task,
     show_card,
-    notice_environmental_observation,
     get_background_tasks,
     start_project_research,
     propose_memory,

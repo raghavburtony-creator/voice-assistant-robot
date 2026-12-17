@@ -53,6 +53,18 @@
 
 **Where:** `web/src/otto/Otto.tsx`, `VoiceAssistant.tsx`, `OttoDock.tsx`, `voice.css`, `layers.test.ts`, `web/src/lab.tsx`, `web/src/site/Features.tsx`, `web/e2e/lab.spec.ts`; README; [A2](../architecture/frontend.md), [plan](../architecture/plan.md). The removed code was `web/src/otto/robot/usePhoneAR.ts`, `phoneAR.ts`, `PhoneARControls.tsx`, their tests and `web/e2e/fakeXR.ts`.
 
+## D-48 Camera and screen sharing move out of Otto
+
+**Decision:** Otto stays a web voice agent with its mascot. Camera and screen sharing leave Otto, together with environmental awareness (D-30), which only worked on a shared camera. They continue in the separate private repository `hand-control`, next to hand control (D-43), which also keeps a copy of the phone AR code that D-44 removed; the owner plans to rename it `otto-spatial`. In Otto:
+- The voice panel has no Share screen or Show camera controls.
+- The voice protocol has no `capture`, `frame` or `environmental` messages. The server has no `send_image` path, no `get_perception_context` or `notice_environmental_observation` tool, no `camera` tool family and no `active_capture` or `active_camera_share` permission.
+- `PerceptionGateway` keeps only its page-context path (`browser`, `document`, `image`), which `get_screen_context` and the page snapshot (D-17, D-23) use. Reading the page is not screen sharing and is unchanged.
+- D-21 and D-30 are superseded. Their rules carry over to the new repository with the code: a separate press per share, a visible Stop, still frames only, nothing kept.
+
+**Why:** The project owner judged that too much was being built into Otto itself and asked for sharing to leave it, in the same repository as hand control. A dependency check found no core voice-agent feature that needs it: page reading uses the DOM snapshot, guidance uses page-reported targets, and environmental awareness was the only feature built on the camera.
+
+**Where:** `web/src/otto/VoiceAssistant.tsx`, `useVoiceAssistant.ts`, `messages.ts`, `session/panelMessages.ts`, `layers.test.ts`, `web/src/lab/fakeServer.ts`; `server/app/voice/bridge.py`, `perception.py`, `tools.py`, `tool_registry.py`, `policy.py`, `privacy.py`, `route.py`, `app_config.py`; README. The removed code was `web/src/otto/ScreenShare.tsx`, `useScreenShare.ts`, `capture.ts`, `perception.ts`, `awareness/environmental.ts`, `web/e2e/share.spec.ts`, `server/app/voice/environmental.py` and `server/app/voice/session/capture.py`.
+
 ## Open questions
 
 | ID | Question | Blocks | Owner | Status |

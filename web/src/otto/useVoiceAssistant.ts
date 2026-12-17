@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Recorder, SpeechClock, SpeechPlayer } from './audio'
-import { frameDue, type CaptureSource } from './capture'
 import {
   readAnswerLength, readMicConsent, readMicTalk, saveAnswerLength, saveMicConsent, saveMicTalk,
   type AnswerLength, type MicConsent, type MicTalk,
@@ -21,7 +20,6 @@ import { findGuideTarget, findGuideTask } from './guidance/targets'
 import { isRuntimeId } from './runtimeId'
 import { TurnReporter, telemetryMessage, type TelemetryMessage } from './turnTelemetry'
 import type { AvatarEvent } from './awareness/avatar'
-import type { OttoEvent } from './awareness/events'
 import {
   parseServerMessage, toAssistantAction,
   type AssistantAction, type AssistantCard, type ContextUsage, type HandoffOptions, type HandoffResult,
@@ -65,8 +63,6 @@ type Options = {
   onDiagnostic?: DiagnosticSink
   /** The server says how things are going (thinking, working, asking permission...): show it on Otto. Already checked. */
   onAvatar?: (event: AvatarEvent) => void
-  /** A validated, camera-session-scoped proposal for Otto's existing awareness event system. */
-  onEnvironmental?: (event: Pick<OttoEvent, 'type' | 'topic' | 'message' | 'importance'>) => void
   /** What the hearing and speech profiles have switched on (accessibility/behaviour.ts). Per visit: none of it is saved. */
   behaviour?: Behaviour
 }
@@ -95,7 +91,7 @@ const THINKING_LIMIT_MS = 30_000
 /** The last answer's audio kept for Repeat (24 kHz, 16-bit: about 80 seconds). Longer answers are not kept. */
 const MAX_REPEAT_BYTES = 4_000_000
 
-export function useVoiceAssistant({ language, page, onAction, createSocket, onDiagnostic, onAvatar, onEnvironmental, behaviour = NO_BEHAVIOUR }: Options) {
+export function useVoiceAssistant({ language, page, onAction, createSocket, onDiagnostic, onAvatar, behaviour = NO_BEHAVIOUR }: Options) {
   const [status, setStatus] = useState<AssistantStatus>('idle')
   /** Counts barge-ins (the visitor cut Otto off), so the robot can react to each one. */
   const [interruptions, setInterruptions] = useState(0)
@@ -144,11 +140,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const socket = useRef<WebSocket | null>(null)
   // A page-lifetime id set makes at-least-once reconnect delivery idempotent in the current transcript.
   const seenOutboxEvents = useRef(new Set<string>())
-  // What the visitor is sharing (D-21) and when its last frame went; both end with the conversation.
-  const sharing = useRef<CaptureSource | null>(null)
-  /** Monotonic client generation: a Stop/re-share invalidates proposals already in flight. */
-  const sharingGeneration = useRef(0)
-  const lastFrameAt = useRef<number | null>(null)
   const recorder = useRef<Recorder | null>(null)
   const player = useRef<SpeechPlayer | null>(null)
   /** The server's current turn, and what this page reports about it (D-38): ids and closed names only, never text. */
@@ -159,7 +150,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
 
   const diagnosticRef = useRef(onDiagnostic)
   const avatarRef = useRef(onAvatar)
-  const environmentalRef = useRef(onEnvironmental)
   const pageRef = useRef(currentPageInfo(page).page)
   // Read by the recorder's frame callback and the timers, which outlive a render.
   const live = useRef(false)
@@ -190,7 +180,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     behaviourRef.current = behaviour
     diagnosticRef.current = onDiagnostic
     avatarRef.current = onAvatar
-    environmentalRef.current = onEnvironmental
     pageRef.current = currentPageInfo(page).page
     socketFactory.current = createSocket
   })
@@ -348,9 +337,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     recorder.current = null
     player.current?.close()
     player.current = null
-    sharing.current = null
-    sharingGeneration.current += 1
-    lastFrameAt.current = null
     setBackgroundTasks([])  // a session's own tasks end with it; the owner's durable ones come back in `task_list` on the next connect
     setPendingCards([])  // likewise: `pending_items` is sent again on the next connect
     setWorkAvailable(false)
@@ -388,8 +374,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     setWorkAvailable, setWorkEnabled: setWorkEnabledState, setContextUsage, setHandoffOptions, setHandoffResult, setHandoffSaving,
     setBackgroundTasks, setPendingCards, addCard,
     onAvatar: event => avatarRef.current?.(event),
-    onEnvironmental: event => environmentalRef.current?.(event),
-    sharing: () => ({ source: sharing.current, generation: sharingGeneration.current }),
     seenOutboxEvents: seenOutboxEvents.current,
     send: message => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) },
     forgetOwner,
@@ -870,17 +854,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     setMemoryManageResult(null)
     return true
   }, [])
-  /** Tells the server a share started (camera or screen) or stopped (null). Only while a conversation is open (D-21). */
-  const sendCapture = useCallback((source: CaptureSource | null) => {
-    const ws = socket.current
-    if (ws?.readyState !== WebSocket.OPEN) return false
-    const generation = ++sharingGeneration.current
-    sharing.current = source
-    lastFrameAt.current = null
-    ws.send(JSON.stringify({ type: 'capture', source, generation }))
-    return true
-  }, [])
-
   /** Visitor withdrawal: delete the host-scoped saved task and suppress saves for this session. */
   const clearContinuity = useCallback(() => {
     const ws = socket.current
@@ -945,16 +918,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     return true
   }, [workEnabled])
 
-  /** Sends one base64 JPEG frame of the running share; a frame with no share, or sooner than a second after the last, is dropped. */
-  const sendFrame = useCallback((data: string) => {
-    const ws = socket.current
-    const now = performance.now()
-    if (!sharing.current || ws?.readyState !== WebSocket.OPEN || !frameDue(now, lastFrameAt.current)) return false
-    lastFrameAt.current = now
-    ws.send(JSON.stringify({ type: 'frame', data }))
-    return true
-  }, [])
-
   useEffect(() => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(pageMessage(page)))
   }, [page])
@@ -970,6 +933,6 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     mouth, speech, interrupt, interruptions,
     status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, pendingCards, workAvailable, workEnabled, contextUsage, handoffOptions, handoffResult, handoffSaving, micMuted, micSilent, micNote, micReady, levelRef,
     consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, turnPhase, canRepeat,
-    repeatAnswer, endTurn, start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, saveHandoff, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
+    repeatAnswer, endTurn, start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, saveHandoff, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
   }
 }

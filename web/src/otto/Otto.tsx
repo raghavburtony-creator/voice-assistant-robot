@@ -215,8 +215,7 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   }, [ottoGuide, onAction, runLead])
   // The server's avatar events (working, asking permission...) go through the one event path (D-19): Otto's own judgement decides.
   const handleAvatar = useCallback((avatar: AvatarEvent) => toOttoEvents(avatar).forEach(event => otto.notify(event)), [otto])
-  const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar, behaviour,
-    onEnvironmental: event => otto.notify(event) })
+  const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar, behaviour })
   const { status, sendText, start, stop, transcript, mouth, speech, interruptions } = assistant
   // Barge-ins too: whatever Otto was doing stops, and he nods (the config's gestures.onInterrupt) as he goes back to listening.
   useGestureTriggers(status, channel, interruptions)

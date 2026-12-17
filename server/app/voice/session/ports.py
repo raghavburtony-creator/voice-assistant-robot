@@ -25,13 +25,9 @@ class SessionHost(Protocol):
     continuity_withdrawn: bool
     seen_running_task: bool
     pending_continuity: Any
-    # Page context and capture (D-21, D-23).
+    # Page context (D-23).
     perception: PerceptionGateway
     last_announce: float
-    capture: str | None
-    capture_generation: int
-    last_frame: float
-    frames: int
     # Handoff, pending items and the outbox (D-35).
     handoff_selection: dict[str, list[str]] | None
     _pending_sent: list[dict]

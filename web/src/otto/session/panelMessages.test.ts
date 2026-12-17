@@ -16,8 +16,7 @@ function deps(overrides: Partial<PanelDeps> = {}) {
     setHandoffOptions: setter('handoffOptions'), setHandoffResult: setter('handoffResult'),
     setHandoffSaving: setter('handoffSaving'), setBackgroundTasks: setter('backgroundTasks'),
     setPendingCards: setter('pendingCards'),
-    addCard: vi.fn(), onAvatar: vi.fn(), onEnvironmental: vi.fn(),
-    sharing: () => ({ source: null, generation: 0 }),
+    addCard: vi.fn(), onAvatar: vi.fn(),
     seenOutboxEvents: new Set<string>(),
     send: vi.fn(), forgetOwner: vi.fn(), nowSeconds: () => 1000,
     ...overrides,
@@ -68,19 +67,6 @@ describe('panel messages', () => {
     expect(d.forgetOwner).not.toHaveBeenCalled()
     applyPanelMessage(msg({ type: 'memory_manage_result', operation: 'forget_all', status: 'forgotten' }), d)
     expect(d.forgetOwner).toHaveBeenCalledTimes(1)
-  })
-
-  it('passes a camera proposal on only for the share that is on now (D-21)', () => {
-    const proposal = { topic: 'object', message: 'A mug is on the desk.' }
-    const stopped = deps()
-    applyPanelMessage(msg({ type: 'environmental', generation: 1, proposal }), stopped.d)
-    expect(stopped.d.onEnvironmental).not.toHaveBeenCalled()
-    const earlier = deps({ sharing: () => ({ source: 'camera', generation: 2 }) })
-    applyPanelMessage(msg({ type: 'environmental', generation: 1, proposal }), earlier.d)
-    expect(earlier.d.onEnvironmental).not.toHaveBeenCalled()
-    const current = deps({ sharing: () => ({ source: 'camera', generation: 1 }) })
-    applyPanelMessage(msg({ type: 'environmental', generation: 1, proposal }), current.d)
-    expect(current.d.onEnvironmental).toHaveBeenCalledTimes(1)
   })
 
   it('puts a permission question in the panel as text too (D-06)', () => {

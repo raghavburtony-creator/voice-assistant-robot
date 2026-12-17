@@ -62,14 +62,6 @@ describe('task moves', () => {
   })
 })
 
-describe("environmental proposal messages", () => {
-  it("accepts the dedicated proposal envelope for independent validation", () => {
-    expect(parseServerMessage(JSON.stringify({
-      type: "environmental", generation: 1, proposal: { topic: "object", message: "A parcel is visible." },
-    }))).toMatchObject({ type: "environmental", proposal: { topic: "object" } })
-  })
-})
-
 describe('visitor-confirmed memory messages', () => {
   it('accepts a bounded proposal with a closed id and memory kind', () => {
     const requestId = 'a'.repeat(32)

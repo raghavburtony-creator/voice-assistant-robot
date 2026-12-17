@@ -13,11 +13,9 @@ const CORE = [
   'awareness/busy.ts',
   'awareness/contextual.ts',
   'awareness/events.ts',
-  'awareness/environmental.ts',
   'awareness/page.ts',
   'awareness/reactions.ts',
   'awareness/touch.ts',
-  'capture.ts',
   'config.ts',
   'contextBudget.ts',
   'gemini/channels.ts',
@@ -78,6 +76,12 @@ describe('layers', () => {
 
   it.each(CORE)('core %s uses no browser globals', file => {
     expect(stripComments(SRC[`otto/${file}`]).match(BROWSER_GLOBALS)?.[0]).toBeUndefined()
+  })
+
+  it('the kit has no screen sharing (D-48) and no WebXR session (D-44)', () => {
+    const kit = Object.keys(SRC).filter(f => f.startsWith('otto/') && !/\.test\.tsx?$/.test(f))
+    const found = kit.filter(f => /\b(getDisplayMedia|requestSession|immersive-ar)\b/.test(stripComments(SRC[f])))
+    expect(found).toEqual([])
   })
 
   it('the kit never imports the host app', () => {
