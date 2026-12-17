@@ -86,3 +86,68 @@ def test_a_site_declares_its_own_tokens_per_role():
     for bad in [{"tokens": {"everything": "--x"}}, {"tokens": {"danger": "red"}}, {"tokens": {"danger": "--x; } body {"}}, {"colors": {}}]:
         with pytest.raises(ValidationError):
             SiteMap.model_validate({**base, "accessibility": bad})
+
+
+# ---- behaviour adaptations (issue 281): the browser switches some on; the model must not claim the rest ----
+
+def test_a_deaf_visitor_is_told_what_is_already_on_and_nothing_is_left_pending():
+    from app.voice.accessibility import describe
+    out = describe(PROFILES["deaf"], [])
+    assert out["not_automatic_yet"] == []
+    on = " ".join(out["switched_on_in_otto"]).lower()
+    assert "text conversation" in on and "every word otto speaks" in on and "visible status" in on
+    assert all(o["id"] != "point-to-captions" for o in out["can_offer"])  # planned, not working: not offered as if it worked
+
+
+def test_speech_difficulties_lists_only_confirm_transcript_as_not_yet_working():
+    from app.voice.accessibility import describe
+    out = describe(PROFILES["speech-difficulties"], [])
+    assert len(out["not_automatic_yet"]) == 1
+    assert "heard" in out["not_automatic_yet"][0].lower() and "correct" in out["not_automatic_yet"][0].lower()  # confirm-transcript
+    assert len(out["switched_on_in_otto"]) == 3  # typing first, a longer endpoint, never answering over them
+    assert [o["id"] for o in out["can_offer"]] == ["tap-to-talk", "big-input"]
+
+
+def test_an_optional_behaviour_that_works_moves_to_also_on_when_chosen():
+    from app.voice.accessibility import describe
+    out = describe(PROFILES["speech-difficulties"], ["tap-to-talk"])
+    assert any("hold-to-talk" in w or "tap" in w for w in out["also_on"])
+    assert all(o["id"] != "tap-to-talk" for o in out["can_offer"])
+
+
+def test_an_optional_behaviour_that_is_only_planned_is_never_claimed_even_if_chosen():
+    from app.voice.accessibility import describe
+    out = describe(PROFILES["deaf"], ["point-to-captions"])
+    assert out["also_on"] == []
+    assert len(out["not_automatic_yet"]) == 1
+
+
+def test_profiles_whose_behaviour_is_phase_two_still_list_all_of_it_as_not_automatic():
+    from app.voice.accessibility import describe
+    profile = PROFILES["vestibular-motion"]
+    out = describe(profile, [])
+    assert out["switched_on_in_otto"] == []
+    assert len(out["not_automatic_yet"]) == len(profile.behaviour) > 0
+
+
+def test_the_data_decides_what_is_automatic(tmp_path):
+    from app.voice.accessibility import describe
+    raw = json.loads(json.dumps({"profiles": [{"id": "demo", "name": "Demo", "adaptations": [
+        {"id": "a", "what": "Does A", "kind": "behaviour", "automatic": True},
+        {"id": "b", "what": "Does B", "kind": "behaviour"},
+        {"id": "c", "what": "Does C", "kind": "voice"},
+    ]}]}))
+    file = tmp_path / "p.json"
+    file.write_text(json.dumps(raw))
+    profile = load_profiles(file)["demo"]
+    out = describe(profile, [])
+    assert out["switched_on_in_otto"] == ["Does A"] and out["not_automatic_yet"] == ["Does B"]
+    assert out["speak_like_this"] == ["Does C"]
+
+
+def test_the_tool_result_carries_the_new_lists():
+    sink.open("a11y-test")
+    out = tools.set_accessibility_profile("hard-of-hearing", _ctx(), [])
+    assert out["ok"] is True and out["not_automatic_yet"] == [] and len(out["switched_on_in_otto"]) == 4
+    sink.drain("a11y-test")
+    sink.close("a11y-test")

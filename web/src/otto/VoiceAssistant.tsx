@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ASSISTANT_NAME } from '../otto.config'
+import { NO_BEHAVIOUR, type Behaviour } from './accessibility/behaviour'
+import { visualStatus } from './statusView'
 import type { AnswerLength } from './consent'
 import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
@@ -121,9 +123,11 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
 
 const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }]
 
-export default function VoiceAssistant({ assistant, onClose }: {
+export default function VoiceAssistant({ assistant, onClose, behaviour = NO_BEHAVIOUR }: {
   assistant: Assistant
   onClose: () => void
+  /** What the hearing and speech profiles have switched on (accessibility/behaviour.ts). */
+  behaviour?: Behaviour
 }) {
   const {
     status, transcript, error, errorCode, endedMessage, actions, micMuted, micSilent, micNote, micReady, levelRef,
@@ -131,7 +135,7 @@ export default function VoiceAssistant({ assistant, onClose }: {
     memoryProposals, resolveMemoryProposal, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult,
     setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, backgroundTasks, stopBackgroundTask,
     pauseBackgroundTask, resumeBackgroundTask, pendingCards, answerPending, dismissPending, workAvailable, workEnabled, setWorkEnabled,
-    contextUsage, handoffOptions, handoffResult, handoffSaving, saveHandoff,
+    contextUsage, handoffOptions, handoffResult, handoffSaving, saveHandoff, turnPhase, canRepeat,
   } = assistant
   const [draft, setDraft] = useState('')
   const [selectedHandoffTasks, setSelectedHandoffTasks] = useState<string[]>([])
@@ -158,6 +162,7 @@ export default function VoiceAssistant({ assistant, onClose }: {
   const title = useRef<HTMLHeadingElement>(null)
   const consentTitle = useRef<HTMLHeadingElement>(null)
   const meter = useRef<HTMLSpanElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLElement>(null)
   const active = status === 'connecting' || status === 'listening' || status === 'speaking'
   const connected = status === 'listening' || status === 'speaking'
@@ -192,7 +197,17 @@ export default function VoiceAssistant({ assistant, onClose }: {
     if (panel.current) watch?.observe(panel.current)
     return () => { watch?.disconnect(); root.style.removeProperty('--voice-panel-space') }
   }, [])
-  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }) }, [transcript])
+  // With captions on, the log is what a visitor reads Otto's words in: it follows new words only while they are at the
+  // bottom, so a visitor who has scrolled up to re-read is not pulled away mid-line.
+  const atBottom = useRef(true)
+  const onLogScroll = () => { const el = log.current; if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }
+  useEffect(() => { if (!behaviour.captions || atBottom.current) log.current?.scrollTo({ top: log.current.scrollHeight }) }, [transcript, behaviour.captions])
+  // Typing first (D-47): the box takes focus once, when it can be used, and not again while the visitor types.
+  const typingFocused = useRef(false)
+  useEffect(() => {
+    if (!behaviour.typingFirst || !canType) { typingFocused.current = false; return }
+    if (!typingFocused.current) { typingFocused.current = true; input.current?.focus() }
+  }, [behaviour.typingFirst, canType])
 
   const statusText = {
     idle: 'Not connected.',
@@ -204,6 +219,9 @@ export default function VoiceAssistant({ assistant, onClose }: {
     ended: endedMessage || 'The conversation has ended.',
     error: error || 'The voice guide stopped unexpectedly.',
   }[status]
+
+  const view = visualStatus(status, turnPhase, { typing: !micReady, fallback: statusText })
+  const lastAnswer = [...transcript].reverse().find(entry => entry.role === 'assistant')
 
   // The Undo button goes away once pressed (nothing undoes an undo), so focus moves to the panel title instead of being lost.
   function undo() {
@@ -248,7 +266,11 @@ export default function VoiceAssistant({ assistant, onClose }: {
       </span>
       <div className="voice-assistant__heading">
         <h2 id="voice-assistant-title" ref={title} tabIndex={-1}>Voice guide</h2>
-        <p className={status === 'error' ? 'voice-assistant__status is-error' : 'voice-assistant__status'} >{statusText}</p>
+        {behaviour.visualStatus
+          ? <p className={status === 'error' ? 'voice-assistant__status voice-assistant__status--visual is-error' : 'voice-assistant__status voice-assistant__status--visual'} data-state={view.kind}>
+            <Icon className="voice-assistant__icon" name={view.icon} size={18} />{view.text}
+          </p>
+          : <p className={status === 'error' ? 'voice-assistant__status is-error' : 'voice-assistant__status'} >{statusText}</p>}
         {showMeter && <span ref={meter} className="voice-assistant__meter" aria-hidden="true"><span className="voice-assistant__meter-fill" /></span>}
       </div>
       <IconButton aria-label="Close voice guide" onClick={onClose}><Icon className="voice-assistant__icon" name="close" /></IconButton>
@@ -271,12 +293,13 @@ export default function VoiceAssistant({ assistant, onClose }: {
         <Button variant="tonal" onClick={() => choose('text')}><Icon className="voice-assistant__icon" name="send" size={20} />Use text only</Button>
       </div>
       <label className="ui-choice">
-        <input type="checkbox" checked={talkMode === 'open'} aria-describedby="voice-consent-open-why"
+        <input type="checkbox" checked={talkMode === 'open'} disabled={behaviour.tapToTalk} aria-describedby="voice-consent-open-why"
           onChange={event => assistant.setTalkMode(event.target.checked ? 'open' : 'push')} />
         <span>Keep the microphone open</span>
       </label>
       <p id="voice-consent-open-why" className="voice-assistant__why">
         Off: press Talk each time you speak. On: {ASSISTANT_NAME} listens until you mute it, and turns the microphone off after 60 seconds with no speech.
+        {behaviour.tapToTalk && ' Tap to talk is on for this visit, so the microphone only listens while you press Talk.'}
       </p>
     </section>}
 
@@ -297,7 +320,8 @@ export default function VoiceAssistant({ assistant, onClose }: {
 
     {canShare() && <ScreenShare open={connected} sendCapture={assistant.sendCapture} sendFrame={assistant.sendFrame} />}
 
-    <ol className="voice-assistant__log" ref={log} aria-label="Conversation">
+    <ol className={behaviour.captions ? 'voice-assistant__log voice-assistant__log--captions' : 'voice-assistant__log'} ref={log} aria-label="Conversation"
+      onScroll={onLogScroll} tabIndex={behaviour.captions ? 0 : undefined}>
       {transcript.length === 0 && <li className="voice-assistant__hint">Ask what a page does, how to use it, or say where you want to go.</li>}
       {transcript.map(entry => entry.card
         ? <li key={entry.id} className="voice-assistant__line voice-assistant__line--card"><VoiceCard card={entry.card} onAsk={assistant.sendText} /></li>
@@ -305,6 +329,13 @@ export default function VoiceAssistant({ assistant, onClose }: {
           <span className="ui-visually-hidden">{entry.role === 'user' ? 'You said:' : 'Guide said:'} </span>{entry.text}
         </li>)}
     </ol>
+
+    {behaviour.repeat && lastAnswer && <div className="voice-assistant__last" role="group" aria-label="Last answer">
+      <p className="voice-assistant__last-text" aria-hidden="true">{lastAnswer.text}</p>
+      <Button variant="tonal" disabled={!canRepeat || turnPhase === 'thinking' || turnPhase === 'answering'} onClick={() => assistant.repeatAnswer()}>
+        <Icon className="voice-assistant__icon" name="replay" size={20} />Repeat
+      </Button>
+    </div>}
 
     {backgroundTasks.length > 0 && <ul className="voice-assistant__tasks" aria-label="Running in the background">
       {backgroundTasks.map(task => <li key={task.id}>
@@ -485,7 +516,7 @@ export default function VoiceAssistant({ assistant, onClose }: {
 
     <form className="voice-assistant__type" onSubmit={submit}>
       <label className="ui-visually-hidden" htmlFor="voice-assistant-input">Type a question instead</label>
-      <input id="voice-assistant-input" className="voice-assistant__input" value={draft} maxLength={500} autoComplete="off"
+      <input id="voice-assistant-input" ref={input} className="voice-assistant__input" value={draft} maxLength={500} autoComplete="off"
         placeholder="Type a question instead" disabled={!canType} aria-describedby={canType ? undefined : 'voice-assistant-input-why'}
         onChange={event => setDraft(event.target.value)} />
       <IconButton aria-label="Send" type="submit" variant="filled" disabled={!active || !draft.trim()}><Icon className="voice-assistant__icon" name="send" /></IconButton>
@@ -503,6 +534,9 @@ export default function VoiceAssistant({ assistant, onClose }: {
           </Button>}
           {micReady && talkMode === 'open' && <Button variant="tonal" pressed={micMuted} disabled={status === 'connecting'} onClick={assistant.toggleMute}>
             <Icon className="voice-assistant__icon" name={micMuted ? 'mic-off' : 'mic'} size={20} />Mute microphone
+          </Button>}
+          {behaviour.patientEndpoint && micReady && talkMode === 'open' && !micMuted && <Button variant="tonal" disabled={status === 'connecting'} onClick={() => assistant.endTurn()}>
+            <Icon className="voice-assistant__icon" name="check" size={20} />I'm done
           </Button>}
           {status === 'speaking' && <Button variant="tonal" onClick={assistant.stopSpeaking}><Icon className="voice-assistant__icon" name="volume" size={20} />Stop talking</Button>}
           <Button variant="text" onClick={assistant.stop}><Icon className="voice-assistant__icon" name="stop" size={20} />End conversation</Button>

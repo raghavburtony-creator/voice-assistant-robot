@@ -82,6 +82,8 @@
 .voice-assistant__heading h2:focus { outline: none; }
 .voice-assistant__status { margin: 0.15rem 0 0; color: var(--otto-muted); font-size: 0.95rem; }
 .voice-assistant__status.is-error { color: var(--otto-error); }
+.voice-assistant__status--visual { display: flex; align-items: center; gap: 0.4rem; }
+.voice-assistant__status--visual .voice-assistant__icon { flex: none; }
 .voice-assistant__orb {
   display: grid; place-items: center; inline-size: 48px; block-size: 48px; flex: none; border-radius: 50%;
   background: var(--otto-surface-2); color: var(--otto-ink);
@@ -102,6 +104,13 @@
 /* flex-shrink: 0: the panel scrolls itself, so a long panel must not squeeze the transcript to nothing. */
 .voice-assistant__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; max-block-size: 260px; overflow-y: auto; flex-shrink: 0; }
 .voice-assistant__hint { color: var(--otto-muted); }
+/* Captions on (D-47): the log is the captions, so it is taller, and a keyboard can scroll it. */
+.voice-assistant__log--captions { max-block-size: min(40vh, 340px); }
+.voice-assistant__log--captions:focus-visible { outline: 2px solid var(--otto-accent); outline-offset: 2px; }
+/* The last answer, kept in view with its Repeat button (hard of hearing, D-47). */
+.voice-assistant__last { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0.75rem;
+  border-radius: 12px; background: var(--otto-surface-2); }
+.voice-assistant__last-text { margin: 0; min-inline-size: 0; max-block-size: 4.5em; overflow-y: auto; line-height: 1.45; }
 /* Otto's lines: frosted, with a soft accent glow and a tail toward him. Yours: the accent, tail on your side. */
 .voice-assistant__line { position: relative; padding: 0.6rem 0.9rem; border-radius: 18px; max-inline-size: 86%; line-height: 1.45;
   animation: otto-bubble-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }

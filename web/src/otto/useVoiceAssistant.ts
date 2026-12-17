@@ -13,6 +13,8 @@ import {
 import { currentContext, findDestination, subscribeContext, type ContextUpdate } from './context'
 import type { MouthSource } from './mouth'
 import { BARGE_IN, VAD } from '../otto.config'
+import { NO_BEHAVIOUR, vadFor, type Behaviour } from './accessibility/behaviour'
+import type { TurnPhase } from './statusView'
 import { BargeInGate, OpenMicGate, type DiagnosticSink, type OpenMicStep } from './speechGate'
 import { isMicTransmitting, micFrameRoute } from './micFramePolicy'
 import { findGuideTarget, findGuideTask } from './guidance/targets'
@@ -65,6 +67,8 @@ type Options = {
   onAvatar?: (event: AvatarEvent) => void
   /** A validated, camera-session-scoped proposal for Otto's existing awareness event system. */
   onEnvironmental?: (event: Pick<OttoEvent, 'type' | 'topic' | 'message' | 'importance'>) => void
+  /** What the hearing and speech profiles have switched on (accessibility/behaviour.ts). Per visit: none of it is saved. */
+  behaviour?: Behaviour
 }
 
 const MAX_ENTRIES = 40
@@ -86,8 +90,12 @@ const WARNING_SECONDS = 60
 const OPEN_MIC_QUIET_MS = 60_000
 /** A server still connecting after this long is probably waking up (free hosting tiers sleep). */
 export const WAKING_AFTER_MS = 3_000
+/** "Thinking" in the status line gives up after this long with no answer, so it never claims work that is not happening. */
+const THINKING_LIMIT_MS = 30_000
+/** The last answer's audio kept for Repeat (24 kHz, 16-bit: about 80 seconds). Longer answers are not kept. */
+const MAX_REPEAT_BYTES = 4_000_000
 
-export function useVoiceAssistant({ language, page, onAction, createSocket, onDiagnostic, onAvatar, onEnvironmental }: Options) {
+export function useVoiceAssistant({ language, page, onAction, createSocket, onDiagnostic, onAvatar, onEnvironmental, behaviour = NO_BEHAVIOUR }: Options) {
   const [status, setStatus] = useState<AssistantStatus>('idle')
   /** Counts barge-ins (the visitor cut Otto off), so the robot can react to each one. */
   const [interruptions, setInterruptions] = useState(0)
@@ -115,10 +123,18 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const [micNote, setMicNote] = useState('')
   /** A recorder is running for this conversation. */
   const [micReady, setMicReady] = useState(false)
-  const [consent, setConsent] = useState<MicConsent | null>(readMicConsent)
+  const [consentStored, setConsent] = useState<MicConsent | null>(readMicConsent)
+  // Text mode (D-47) works for this visit only: the stored choice is left as it is, and comes back when the profile goes.
+  const [micWaived, setMicWaived] = useState(behaviour.textOnly)
+  const consent: MicConsent | null = micWaived ? 'text' : consentStored
   /** Start was pressed (or the choice was cleared) while nothing was decided, so the panel asks. */
   const [consentAsked, setConsentAsked] = useState(false)
-  const [talkMode, setTalkModeState] = useState<MicTalk>(readMicTalk)
+  const [talkChoice, setTalkChoice] = useState<MicTalk>(readMicTalk)
+  // Tap to talk (D-47) overrides the visitor's choice for this visit without saving anything.
+  const talkMode: MicTalk = behaviour.tapToTalk ? 'push' : talkChoice
+  /** Where the current turn is, for the status line (statusView.ts), and the last answer's audio for Repeat. */
+  const [turnPhase, setTurnPhaseState] = useState<TurnPhase>('idle')
+  const [canRepeat, setCanRepeat] = useState(false)
   const [talking, setTalking] = useState(false)
   const [answerLength, setAnswerLengthState] = useState<AnswerLength>(readAnswerLength)
   const [limitWarning, setLimitWarning] = useState(false)
@@ -150,6 +166,18 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const mutedRef = useRef(false)
   const talkingRef = useRef(false)
   const talkModeRef = useRef(talkMode)
+  const behaviourRef = useRef(behaviour)
+  const turnRef = useRef<TurnPhase>('idle')
+  const turnTimer = useRef<number | undefined>(undefined)
+  /** Frames sent for the visitor's current turn: a turn with nothing sent is not one Otto will answer. */
+  const micSent = useRef(0)
+  /** Talk was just pressed: the first frame opens the held-pause gate's turn. */
+  const pushFresh = useRef(false)
+  const answerBuilding = useRef<ArrayBuffer[]>([])
+  const answerBytes = useRef(0)
+  const lastAnswer = useRef<ArrayBuffer[]>([])
+  /** The open mic's gates, for the visitor's "I'm done" (endTurn). */
+  const gates = useRef<{ open: OpenMicGate<ArrayBuffer>; end: () => boolean } | null>(null)
   const answerLengthRef = useRef(answerLength)
   const lastSound = useRef(0)
   const quietTimer = useRef<number | undefined>(undefined)
@@ -159,6 +187,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const openAttempt = useRef(0)
   useEffect(() => {
     actionRef.current = onAction
+    behaviourRef.current = behaviour
     diagnosticRef.current = onDiagnostic
     avatarRef.current = onAvatar
     environmentalRef.current = onEnvironmental
@@ -231,6 +260,17 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     timer.current = undefined
   }
 
+  const setTurnPhase = useCallback((next: TurnPhase) => {
+    if (turnRef.current === next && next !== 'thinking') return
+    turnRef.current = next
+    setTurnPhaseState(next)
+    clearTimer(turnTimer)
+    if (next === 'thinking') turnTimer.current = window.setTimeout(() => {
+      turnTimer.current = undefined
+      if (turnRef.current === 'thinking') { turnRef.current = 'idle'; setTurnPhaseState('idle') }
+    }, THINKING_LIMIT_MS)
+  }, [])
+
   /** Frames go upstream only while the visitor chose to talk: Talk pressed, or an unmuted open mic. */
   const transmitting = useCallback(() => isMicTransmitting({
     recorderReady: !!recorder.current,
@@ -295,6 +335,15 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     talkingRef.current = false
     setTalking(false)
     levelRef.current = 0
+    turnRef.current = 'idle'
+    setTurnPhaseState('idle')
+    clearTimer(turnTimer)
+    micSent.current = 0
+    answerBuilding.current = []
+    answerBytes.current = 0
+    lastAnswer.current = []  // the last answer's audio lives in memory only, and ends with the conversation
+    setCanRepeat(false)
+    gates.current = null
     recorder.current?.stop()
     recorder.current = null
     player.current?.close()
@@ -366,11 +415,21 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     // dropped here, not streamed and billed; the last frames are kept so the start of a turn is not lost. Push-to-talk is
     // the visitor's own gate.
     const turn = new OpenMicGate<ArrayBuffer>(VAD, PREROLL_FRAMES, diagnose)
+    // Push-to-talk with pauses held back (no-barge-in): the same gate, but only the Talk button ends the turn.
+    const NEVER = { silenceTimeoutMs: Infinity, noSpeechTimeoutMs: Infinity, maxTurnDurationMs: Infinity }
+    const pushTurn = new OpenMicGate<ArrayBuffer>({ ...VAD, ...NEVER }, PREROLL_FRAMES, diagnose)
+    pushTurn.configure({ ...VAD, ...NEVER }, true)
     const upstream = (step: OpenMicStep<ArrayBuffer>) => {
       const ws = current()
       if (ws && ws.readyState === WebSocket.OPEN) step.send.forEach(f => ws.send(f))
-      if (step.endOfAudio) sendMicOff()
+      if (step.send.length) {
+        micSent.current += step.send.length
+        if (turnRef.current === 'done') setTurnPhase('idle') // the visitor has started their next turn
+      }
+      // Otto answering already (the gate closing because he became audible) is not Otto starting to think.
+      if (step.endOfAudio) { sendMicOff(); micSent.current = 0; if (turnRef.current !== 'answering') setTurnPhase('thinking') }
     }
+    gates.current = { open: turn, end: () => { const step = turn.endTurn(); if (!step.endOfAudio) return false; upstream(step); return true } }
     audio.startRecorder(frame => {
       const ws = current()
       if (!ws || socket.current !== ws || !live.current) return
@@ -383,20 +442,22 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
         bargeInEnabled: BARGE_IN.enabled,
       })
       // Frames that are not sent are not counted for the meter or the silence warning either.
-      if (route === 'idle') { levelRef.current = 0; held.length = 0; barge.reset(); turn.stop(); return }
+      if (route === 'idle') { levelRef.current = 0; held.length = 0; barge.reset(); turn.stop(); pushTurn.stop(); return }
       // Browser echo cancellation misses Web Audio playback. The echo tail is discarded; actual speech is held back
       // until BargeInGate confirms sustained voice above both the echo line and the room's noise floor.
       if (route === 'echo-tail' || route === 'barge-in') {
         levelRef.current = 0
         lastSound.current = Date.now()
-        if (turn.isStreaming) upstream(turn.otto()); else turn.otto() // his turn begins: the visitor's is over
+        for (const gate of [turn, pushTurn]) { if (gate.isStreaming) upstream(gate.otto()); else gate.otto() } // his turn begins: the visitor's is over
         if (route === 'echo-tail') { held.length = 0; barge.reset(); return }
         held.push(frame)
         if (held.length > BARGE_IN.keepFrames) held.shift()
         if (!barge.frame(audio.frameLevel(frame), FRAME_MS, true)) return
         interruptRef.current()
         // The interruption is speech: what was held goes first, and in an open mic the turn is open from here.
+        const patient = behaviourRef.current.holdPauses
         if (talkModeRef.current === 'open') upstream(turn.interrupted(held, performance.now()))
+        else if (patient) upstream(pushTurn.interrupted(held, performance.now()))
         else if (ws.readyState === WebSocket.OPEN) held.forEach(f => ws.send(f))
         held.length = 0
         return
@@ -404,8 +465,17 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
       held.length = 0
       barge.frame(audio.frameLevel(frame), FRAME_MS, false) // the room's noise floor, learned while Otto is silent
       const peak = audio.frameLevel(frame)
-      if (talkModeRef.current === 'open') upstream(turn.frame(frame, audio.frameRms(frame), performance.now()))
-      else if (ws.readyState === WebSocket.OPEN) ws.send(frame)
+      const behave = behaviourRef.current
+      if (talkModeRef.current === 'open') {
+        turn.configure(vadFor(VAD, behave), behave.holdPauses)
+        upstream(turn.frame(frame, audio.frameRms(frame), performance.now()))
+      } else if (behave.holdPauses) {
+        // Talk is the visitor's own gate, so the turn is open from the press: even quiet speech is sent, and only a long
+        // pause is held back. (A gate that waited for speech to start could swallow a quiet voice.)
+        if (pushFresh.current) { pushFresh.current = false; upstream(pushTurn.interrupted([], performance.now())) }
+        upstream(pushTurn.frame(frame, audio.frameRms(frame), performance.now()))
+      }
+      else if (ws.readyState === WebSocket.OPEN) { ws.send(frame); micSent.current++ }
       levelRef.current = peak
       if (peak > MIC_HEARD_LEVEL) {
         lastSound.current = Date.now()
@@ -421,7 +491,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
       },
       () => { if (openAttempt.current === attempt) setMicNote(MIC_NOTES.refused) },
     )
-  }, [transmitting, armQuiet])
+  }, [transmitting, armQuiet, setTurnPhase])
 
   // Must be called from a click: browsers only allow audio and microphone after a user gesture.
   const connect = useCallback((audio: AudioModule, withMic: boolean) => {
@@ -475,6 +545,10 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
           // The rest of a turn the visitor already cut off is dropped by the player; it must not show Otto as speaking again.
           if (player.current?.play(event.data)) {
             setStatus(current => current === 'listening' ? 'speaking' : current)
+            setTurnPhase('answering')
+            // Kept for Repeat, until the turn completes. An answer too long to keep is not kept at all.
+            if (answerBytes.current + event.data.byteLength > MAX_REPEAT_BYTES) { answerBytes.current = Infinity; answerBuilding.current = [] }
+            else { answerBuilding.current.push(event.data); answerBytes.current += event.data.byteLength }
             report(turns.current.onAudio())
           }
           return
@@ -494,6 +568,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             // Accepted at once: the recorder's result only sets the mic state, so text works while it starts or after it fails.
             if (socket.current === ws) {
               live.current = true
+              setTurnPhase('idle')
               clearTimer(wakeTimer)
               setWaking(false)
               forwardContext(ws)
@@ -510,6 +585,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             break
           case 'transcript':
             addTranscript(message.role, message.text)
+            // A trailing chunk after the turn is complete is not a new answer: it must not leave "answering" on.
+            if (message.role === 'assistant' && turnRef.current !== 'done') setTurnPhase('answering')
             break
           case 'interrupted':
             turns.current.onInterrupted()
@@ -519,10 +596,19 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             player.current?.flush()
             player.current?.endTurn()
             openEntry.current = null
+            answerBuilding.current = []
+            answerBytes.current = 0
+            setTurnPhase('idle')
             break
           case 'turn_complete':
             diagnosticRef.current?.({ type: 'turn_complete' })
             player.current?.endTurn()
+            // An answer whose audio was not kept (too long, or text only) must not leave an older one behind for Repeat.
+            if (answerBuilding.current.length && Number.isFinite(answerBytes.current)) { lastAnswer.current = answerBuilding.current; setCanRepeat(true) }
+            else { lastAnswer.current = []; setCanRepeat(false) }
+            answerBuilding.current = []
+            answerBytes.current = 0
+            setTurnPhase('done')
             report(turns.current.onTurnComplete(player.current?.playing ?? false))
             openEntry.current = null
             break
@@ -554,7 +640,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
         }
       }
     })
-  }, [language, teardown, fail, addTranscript, addCard, forwardContext, record, startMic, armQuiet, panelDeps])
+  }, [language, teardown, fail, addTranscript, addCard, forwardContext, record, startMic, armQuiet, panelDeps, setTurnPhase])
 
   /**
    * Starts a conversation, from a click. With the audio code loaded (the usual case) everything happens inside the click.
@@ -588,6 +674,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const chooseConsent = useCallback((choice: MicConsent) => {
     saveMicConsent(choice)
     setConsent(choice)
+    setMicWaived(false) // an explicit choice, even in text mode: the visitor may still use the microphone
     setConsentAsked(false)
     const ws = socket.current
     if (!ws) { open(choice === 'mic'); return }
@@ -601,8 +688,19 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     stopMic()
     saveMicConsent(null)
     setConsent(null)
+    setMicWaived(false)
     setConsentAsked(true)
   }, [stopMic])
+
+  // Text mode switching on (D-47) stops a microphone that is running; switching off hands back the stored choice. It never
+  // opens the microphone by itself: that needs the visitor's click.
+  const textOnlyBefore = useRef(behaviour.textOnly)
+  useEffect(() => {
+    if (textOnlyBefore.current === behaviour.textOnly) return
+    textOnlyBefore.current = behaviour.textOnly
+    setMicWaived(behaviour.textOnly)
+    if (behaviour.textOnly) stopMic()
+  }, [behaviour.textOnly, stopMic])
 
   /** Ends this conversation and starts the next at once, from the warning's Continue (a click). The transcript stays. */
   const continueSession = useCallback(() => { open(consent === 'mic') }, [consent, open])
@@ -622,10 +720,13 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     turns.current.onInterrupted()
     speech.interrupt()
     openEntry.current = null
+    answerBuilding.current = []
+    answerBytes.current = 0
+    setTurnPhase('idle')
     if (wasPlaying) countInterruption()
     setStatus(current => current === 'speaking' ? 'listening' : current)
     return true
-  }, [status, countInterruption])
+  }, [status, countInterruption, setTurnPhase])
   useEffect(() => { interruptRef.current = interrupt })
   const stopSpeaking = interrupt
 
@@ -653,16 +754,20 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const next = !talkingRef.current
     talkingRef.current = next
     setTalking(next)
-    if (next) interruptRef.current()
-    if (!next) { levelRef.current = 0; sendMicOff() }
-  }, [])
+    if (next) { micSent.current = 0; pushFresh.current = true; interruptRef.current() }
+    if (!next) {
+      levelRef.current = 0
+      sendMicOff()
+      // Only a turn that sent audio is one Otto will answer; releasing Talk over silence leaves nothing to wait for.
+      if (micSent.current > 0 && turnRef.current !== 'answering') setTurnPhase('thinking')
+      micSent.current = 0
+    }
+  }, [setTurnPhase])
 
-  /** Push-to-talk or open mic. A switch mid-conversation starts the new mode with the mic not sending. */
-  const setTalkMode = useCallback((mode: MicTalk) => {
+  /** Moves the microphone to a talk mode: the new mode starts with the mic not sending. Saves nothing. */
+  const applyTalkMode = useCallback((mode: MicTalk) => {
     const wasSending = transmitting()
-    saveMicTalk(mode)
     talkModeRef.current = mode
-    setTalkModeState(mode)
     talkingRef.current = false
     setTalking(false)
     if (mode === 'open') { mutedRef.current = false; setMicMuted(false); recorder.current?.setMuted(false) }
@@ -671,6 +776,31 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     if (wasSending) sendMicOff()
     armQuiet()
   }, [transmitting, armQuiet])
+  // Follows the mode in force: the visitor's choice, or push-to-talk while tap to talk (D-47) is on.
+  useEffect(() => { if (talkModeRef.current !== talkMode) applyTalkMode(talkMode) }, [talkMode, applyTalkMode])
+
+  /** The visitor's choice: push-to-talk or open mic. Remembered on this device. */
+  const setTalkMode = useCallback((mode: MicTalk) => {
+    saveMicTalk(mode)
+    setTalkChoice(mode)
+  }, [])
+
+  /** "I'm done": ends the visitor's turn by hand (an open mic with a long wait). False when no turn was being sent. */
+  const endTurn = useCallback(() => gates.current?.end() ?? false, [])
+
+  /** Plays the last complete answer again, from the audio kept for it. Sends nothing to the server. */
+  const repeatAnswer = useCallback(() => {
+    const speech = player.current
+    // Not while a new answer is on its way: the rest of it would play over the repeat.
+    if (!speech || !live.current || !lastAnswer.current.length || turnRef.current === 'thinking' || turnRef.current === 'answering') return false
+    if (speech.playing) { turns.current.onInterrupted(); speech.interrupt() } // what was playing is void; its report is not a finish
+    speech.endTurn()
+    let queued = false
+    for (const chunk of lastAnswer.current) queued = speech.play(chunk) || queued
+    speech.endTurn()
+    if (queued) setStatus(current => current === 'listening' ? 'speaking' : current)
+    return queued
+  }, [])
 
   /** Short or detailed answers, sent in the next conversation's `start`. */
   const setAnswerLength = useCallback((length: AnswerLength) => {
@@ -689,8 +819,9 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     addTranscript('user', text.trim())
     openEntry.current = null
     ws.send(JSON.stringify({ type: 'text', text: text.trim() }))
+    setTurnPhase('thinking')
     return true
-  }, [addTranscript])
+  }, [addTranscript, setTurnPhase])
 
   /** The visitor's explicit Save / Not now choice for one session-scoped memory proposal. */
   const resolveMemoryProposal = useCallback((requestId: string, accepted: boolean) => {
@@ -838,7 +969,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   return {
     mouth, speech, interrupt, interruptions,
     status, transcript, error, errorCode, endedMessage, actions, memoryProposals, memoryAvailable, memoryEnabled, memoryItems, memoryManageResult, backgroundTasks, pendingCards, workAvailable, workEnabled, contextUsage, handoffOptions, handoffResult, handoffSaving, micMuted, micSilent, micNote, micReady, levelRef,
-    consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking,
-    start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, saveHandoff, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
+    consent, consentAsked, talkMode, talking, answerLength, limitWarning, waking, turnPhase, canRepeat,
+    repeatAnswer, endTurn, start, stop, stopSpeaking, undo, toggleMute, toggleTalk, sendText, sendCapture, sendFrame, clearContinuity, resolveMemoryProposal, setMemoryEnabled, refreshMemory, forgetMemory, forgetAllMemories, stopBackgroundTask, pauseBackgroundTask, resumeBackgroundTask, answerPending, dismissPending, setWorkEnabled, saveHandoff, chooseConsent, clearConsent, continueSession, setTalkMode, setAnswerLength,
   }
 }

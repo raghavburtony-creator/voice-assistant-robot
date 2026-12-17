@@ -17,6 +17,8 @@ export type Adaptation = {
   kind: 'tokens' | 'css' | 'voice' | 'behaviour'
   strength?: 'default' | 'optional'
   evidence?: 'strong' | 'moderate' | 'weak'
+  /** A behaviour the browser switches on by itself when the profile is on (behaviour.ts). The server reads the same flag. */
+  automatic?: boolean
   otto_tokens?: Record<string, string>
   host_tokens?: Partial<Record<AccessibilityRole, string>>
   css?: string
@@ -86,6 +88,7 @@ export function parseProfiles(raw: unknown): Profiles {
       if (kind !== 'tokens' && kind !== 'css' && kind !== 'voice' && kind !== 'behaviour') throw new Error(`Otto's accessibility profiles are not valid: ${p.id}/${a.id} has an unknown kind`)
       const out: Adaptation = { id: a.id, what: a.what, kind, strength: a.strength === 'optional' ? 'optional' : 'default' }
       if (a.evidence === 'strong' || a.evidence === 'moderate' || a.evidence === 'weak') out.evidence = a.evidence
+      if (a.automatic === true && kind === 'behaviour') out.automatic = true
       if (kind === 'tokens') {
         const otto: Record<string, string> = {}
         for (const [k, v] of Object.entries(isRecord(a.otto_tokens) ? a.otto_tokens : {})) {
