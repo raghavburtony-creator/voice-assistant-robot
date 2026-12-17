@@ -201,12 +201,14 @@ test('hard of hearing: no sound cues, captions stay scrollable, and Repeat plays
   await expect(statusLine(page)).toHaveAttribute('data-state', 'done', { timeout: 15_000 }) // playback over
 
   // Repeat: the same audio again, from what the page kept. It asks the server for nothing.
-  const sentBefore = srv.sent.length
+  // Context and telemetry go out on their own timers; what Repeat must not send is a turn.
+  const turns = () => srv.sent.filter(m => m.type === 'text' || m.type === 'mic_off').length
+  const turnsBefore = turns()
   const repeat = last.getByRole('button', { name: 'Repeat' })
   await expect(repeat).toBeEnabled()
   await repeat.click()
   await expect.poll(() => played(page)).toBe(2)
-  expect(srv.sent.length).toBe(sentBefore)
+  expect(turns()).toBe(turnsBefore)
   expect(await cues(page)).toBe(0)
 
   // Captions: a long conversation scrolls, and a visitor who scrolled up to re-read is not pulled back down.
