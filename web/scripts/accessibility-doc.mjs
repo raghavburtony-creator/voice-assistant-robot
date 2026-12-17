@@ -15,6 +15,7 @@ export function renderProfilesDoc(data) {
     'Otto can change how a website looks and how he speaks for a visitor who tells him about a need ("I\'m red colour blind", "I\'m dyslexic", "bright screens hurt"). This page lists the needs the data covers and what helps. The data itself is [`web/src/otto/accessibility/profiles.json`](../web/src/otto/accessibility/profiles.json).', '',
     'How to read it:',
     '- **Default** adaptations are the ones Otto applies when the visitor asks for that profile. **Optional** ones he offers, and applies only if the visitor says yes.',
+    '- **Switched on automatically** marks a behaviour Otto\'s browser code really changes when the profile is on (`web/src/otto/accessibility/behaviour.ts`), and undoes when it is off. A behaviour without it is still a plan: Otto must not claim it, and the server lists it as `not_automatic_yet`.',
     '- **Evidence** is how well research supports it: strong, moderate or weak. Weak ones are always optional.',
     '- Otto never applies a profile on his own guess. A browser setting (like reduced motion) can make him *offer* one; the visitor decides.',
     '- It lasts for this visit only and is never remembered: what a visitor says about their needs is health information (D-47).',
@@ -38,7 +39,7 @@ export function renderProfilesDoc(data) {
       L.push(`### ${p.name} (\`${p.id}\`)`, '', p.who, '')
       if (p.prevalence) L.push(`*How many:* ${p.prevalence}`, '')
       L.push('**What gets in the way:**', ...p.barriers.map(b => `- ${b}`), '', '**What helps:**')
-      for (const a of p.adaptations) L.push(`- ${a.what}${a.strength === 'optional' ? ' *(optional)*' : ''}${a.evidence ? ` Evidence: ${a.evidence}.` : ''}`)
+      for (const a of p.adaptations) L.push(`- ${a.what}${a.strength === 'optional' ? ' *(optional)*' : ''}${a.automatic ? ' *(switched on automatically)*' : ''}${a.evidence ? ` Evidence: ${a.evidence}.` : ''}`)
       L.push('')
       if (p.otto_voice?.length) L.push('**How Otto speaks:**', ...p.otto_voice.map(v => `- ${v}`), '')
       if (p.cautions?.length) L.push('**Careful:**', ...p.cautions.map(c => `- ${c}`), '')

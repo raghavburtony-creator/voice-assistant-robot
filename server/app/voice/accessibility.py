@@ -24,6 +24,16 @@ class OptionalAdaptation:
     id: str
     what: str
     evidence: str
+    #: A behaviour the browser does not switch on yet (the data lacks `automatic`): Otto must not offer it as if it worked.
+    pending: bool = False
+
+
+@dataclass(frozen=True)
+class Behaviour:
+    """A `behaviour` adaptation. `automatic`: the browser switches it on by itself (behaviour.ts); the data says so."""
+    id: str
+    what: str
+    automatic: bool
 
 
 @dataclass(frozen=True)
@@ -33,7 +43,7 @@ class Profile:
     also_called: tuple[str, ...]
     otto_voice: tuple[str, ...]
     voice: tuple[str, ...]
-    behaviour: tuple[str, ...]
+    behaviour: tuple[Behaviour, ...]
     optional: tuple[OptionalAdaptation, ...] = field(default=())
     cautions: tuple[str, ...] = field(default=())
 
@@ -62,8 +72,10 @@ def load_profiles(path: str | os.PathLike[str] | None = None) -> dict[str, Profi
             also_called=tuple(_text(w, 60) for w in p.get("also_called", []) if isinstance(w, str))[:8],
             otto_voice=tuple(_text(v) for v in p.get("otto_voice", []) if isinstance(v, str))[:4],
             voice=tuple(_text(a.get("what")) for a in default if a.get("kind") == "voice")[:6],
-            behaviour=tuple(_text(a.get("what")) for a in default if a.get("kind") == "behaviour")[:8],
-            optional=tuple(OptionalAdaptation(a["id"], _text(a.get("what")), str(a.get("evidence") or ""))
+            behaviour=tuple(Behaviour(a["id"], _text(a.get("what")), a.get("automatic") is True)
+                            for a in default if a.get("kind") == "behaviour")[:8],
+            optional=tuple(OptionalAdaptation(a["id"], _text(a.get("what")), str(a.get("evidence") or ""),
+                                              pending=a.get("kind") == "behaviour" and a.get("automatic") is not True)
                            for a in adaptations if a.get("strength") == "optional")[:10],
             cautions=tuple(_text(c) for c in p.get("cautions", []) if isinstance(c, str))[:4],
         )
@@ -89,15 +101,21 @@ Use set_accessibility_profile only when the visitor tells you, in their own word
 def describe(profile: Profile, optional: list[str]) -> dict:
     """What the model is told after a profile is turned on: how to speak now, what else to offer, what to be careful of."""
     chosen = [o for o in profile.optional if o.id in optional]
+    # What the browser switches on by itself is the data's `automatic` flag (the browser checks the same flag against its
+    # own list). What is not is listed so Otto does not claim it, including an optional one the visitor said yes to.
+    not_yet = [b.what for b in profile.behaviour if not b.automatic] + [o.what for o in chosen if o.pending]
     return {
         "ok": True,
         "profile": profile.name,
         "speak_like_this": [*profile.otto_voice, *profile.voice],
-        "also_on": [o.what for o in chosen],
-        "can_offer": [{"id": o.id, "what": o.what, "evidence": o.evidence} for o in profile.optional if o.id not in optional],
-        "not_automatic_yet": list(profile.behaviour),
+        "also_on": [o.what for o in chosen if not o.pending],
+        "switched_on_in_otto": [b.what for b in profile.behaviour if b.automatic],
+        "can_offer": [{"id": o.id, "what": o.what, "evidence": o.evidence} for o in profile.optional
+                      if o.id not in optional and not o.pending],
+        "not_automatic_yet": not_yet,
         "careful": list(profile.cautions),
         "note": "Say in one sentence what changed and that they can say 'change it back'. Follow speak_like_this from now on. "
                 "Offer at most one item from can_offer, only if it fits, and say when its evidence is weak. "
+                "Items in switched_on_in_otto are on now (the panel changes by itself): you may say so. "
                 "Items in not_automatic_yet are not switched on by this: do not claim them.",
     }

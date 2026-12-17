@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ASSISTANT_NAME, LANGUAGE, OTTO_CONFIG, SITE_MAP, siteSection, STORAGE_PREFIX } from '../otto.config'
 import { createAccessibility } from './accessibility/apply'
+import { behaviourFor, NO_BEHAVIOUR, type Behaviour } from './accessibility/behaviour'
 import { PROFILES } from './accessibility/bundled'
 import { checkHostTokens } from './accessibility/profiles'
 import { toOttoEvents, type AvatarEvent } from './awareness/avatar'
@@ -126,15 +127,21 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   // Accessibility profiles (D-47): per visit, by id only; the page tells the server what is on.
   // Made per mount (a dev-mode double mount must not leave a disposed one), so actions reach it through a ref.
   const a11yRef = useRef<ReturnType<typeof createAccessibility> | null>(null)
+  // What the hearing and speech profiles switch on in Otto himself (accessibility/behaviour.ts), worked out from what is on.
+  const [behaviour, setBehaviour] = useState<Behaviour>(NO_BEHAVIOUR)
   useEffect(() => {
     const a11y = createAccessibility({ profiles: PROFILES, hostTokens: checkHostTokens(SITE_MAP.accessibilityTokens), storageKey: `${STORAGE_PREFIX}:a11y` })
     a11yRef.current = a11y
-    const report = () => publishContext('accessibility', a11y.active().length
-      ? { active: a11y.active().map(a => ({ id: a.id, name: PROFILES.get(a.id)?.name, optional: a.optional })) }
-      : null)
+    const report = () => {
+      const { settings, applied } = behaviourFor(PROFILES, a11y.active())
+      setBehaviour(before => (Object.keys(settings) as (keyof Behaviour)[]).every(k => before[k] === settings[k]) ? before : settings)
+      publishContext('accessibility', a11y.active().length
+        ? { active: a11y.active().map(a => ({ id: a.id, name: PROFILES.get(a.id)?.name, optional: a.optional })), behaviours: applied }
+        : null)
+    }
     report()
     const off = a11y.onChange(report)
-    return () => { off(); publishContext('accessibility', null); a11y.dispose(); if (a11yRef.current === a11y) a11yRef.current = null }
+    return () => { off(); publishContext('accessibility', null); setBehaviour(NO_BEHAVIOUR); a11y.dispose(); if (a11yRef.current === a11y) a11yRef.current = null }
   }, [])
   // lead_to (D-45): the lead waits in this tab's storage while the host changes page, then Otto points at the section.
   const pageNow = useRef(page)
@@ -208,13 +215,17 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   }, [ottoGuide, onAction, runLead])
   // The server's avatar events (working, asking permission...) go through the one event path (D-19): Otto's own judgement decides.
   const handleAvatar = useCallback((avatar: AvatarEvent) => toOttoEvents(avatar).forEach(event => otto.notify(event)), [otto])
-  const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar,
+  const assistant = useVoiceAssistant({ language: LANGUAGE, page, onAction: handleAction, createSocket, onAvatar: handleAvatar, behaviour,
     onEnvironmental: event => otto.notify(event) })
   const { status, sendText, start, stop, transcript, mouth, speech, interruptions } = assistant
   // Barge-ins too: whatever Otto was doing stops, and he nods (the config's gestures.onInterrupt) as he goes back to listening.
   useGestureTriggers(status, channel, interruptions)
   // Chirps follow the gestures (SOUND_SETTINGS.gestureCues), never the voice state directly.
-  useGestureSounds(channel)
+  // This visit only: a profile switches the cues off here, and leaves the config's own sound switch as it was.
+  useGestureSounds(channel, {
+    enabled: config.sound.soundEnabled && !behaviour.cuesOff && !(behaviour.quietWhileSpeaking && status === 'speaking'),
+    volume: config.sound.soundVolume, cues: config.sound.gestureCues,
+  })
   const conversing = status === 'connecting' || status === 'listening' || status === 'speaking'
   const conversingRef = useRef(conversing)
   conversingRef.current = conversing
@@ -411,6 +422,6 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
           events={otto} idleControls={idleControls} face={guideFace} worn={worn} onIdleState={state => { idleRef.current = state }} onReaction={onReaction} onTalk={open ? () => {} : openPanel} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
-    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} />}
+    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} behaviour={behaviour} />}
   </>
 }

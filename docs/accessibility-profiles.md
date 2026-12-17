@@ -6,6 +6,7 @@ Otto can change how a website looks and how he speaks for a visitor who tells hi
 
 How to read it:
 - **Default** adaptations are the ones Otto applies when the visitor asks for that profile. **Optional** ones he offers, and applies only if the visitor says yes.
+- **Switched on automatically** marks a behaviour Otto's browser code really changes when the profile is on (`web/src/otto/accessibility/behaviour.ts`), and undoes when it is off. A behaviour without it is still a plan: Otto must not claim it, and the server lists it as `not_automatic_yet`.
 - **Evidence** is how well research supports it: strong, moderate or weak. Weak ones are always optional.
 - Otto never applies a profile on his own guess. A browser setting (like reduced motion) can make him *offer* one; the visitor decides.
 - It lasts for this visit only and is never remembered: what a visitor says about their needs is health information (D-47).
@@ -745,9 +746,9 @@ People who hear little or nothing, including Deaf sign-language users for whom w
 - Dense, idiom-heavy written text for people whose first language is a sign language
 
 **What helps:**
-- Switch Otto to text conversation: keep the panel open with the typing box focused and stop requiring the microphone, so the visitor can ask everything by typing. Evidence: strong.
-- Show every word Otto speaks as text in the panel, in step with the speech, and keep the full transcript visible and scrollable. Evidence: strong.
-- Replace Otto's chirps and sound cues with visible status (a text label such as 'Listening', 'Thinking', 'Done' plus a non-colour icon), so no state is signalled by sound alone. Evidence: strong.
+- Switch Otto to text conversation: keep the panel open with the typing box focused and stop requiring the microphone, so the visitor can ask everything by typing. *(switched on automatically)* Evidence: strong.
+- Show every word Otto speaks as text in the panel, in step with the speech, and keep the full transcript visible and scrollable. *(switched on automatically)* Evidence: strong.
+- Replace Otto's chirps and sound cues with visible status (a text label such as 'Listening', 'Thinking', 'Done' plus a non-colour icon), so no state is signalled by sound alone. *(switched on automatically)* Evidence: strong.
 - Offer to turn Otto's spoken voice off entirely while keeping text answers, so audio does not play to a room the visitor cannot monitor. *(optional)* Evidence: moderate.
 - Write answers in short, plain sentences with common words, one idea per sentence, avoiding idioms and wordplay; helps people reading in a second language such as after a sign language. Evidence: moderate.
 - Make Otto's visual status label clear and readable: larger text, strong contrast and an icon, so it works as a reliable replacement for sound cues. Evidence: moderate.
@@ -784,12 +785,12 @@ People with some hearing, often using hearing aids or cochlear implants, who may
 - Videos without captions
 
 **What helps:**
-- Turn on live captions: show Otto's words as text while he speaks, so missed words can be read. Evidence: strong.
+- Turn on live captions: show Otto's words as text while he speaks, so missed words can be read. *(switched on automatically)* Evidence: strong.
 - Speak more slowly with short pauses between sentences and clear endings; do not shout or exaggerate. Evidence: moderate.
 - Raise Otto's output volume where the browser allows, and offer a volume control in the panel. *(optional)* Evidence: moderate.
-- Pause or lower background sound Otto controls (ambient chirps, music) while speaking; tell the visitor where the host page's own audio controls are. Evidence: strong.
-- Make Otto's sound cues optional and always pair them with a visual status, so nothing depends on hearing a chirp. Evidence: strong.
-- Offer to repeat or rephrase the last answer, and keep it on screen to re-read. Evidence: moderate.
+- Pause or lower background sound Otto controls (ambient chirps, music) while speaking; tell the visitor where the host page's own audio controls are. *(switched on automatically)* Evidence: strong.
+- Make Otto's sound cues optional and always pair them with a visual status, so nothing depends on hearing a chirp. *(switched on automatically)* Evidence: strong.
+- Offer to repeat or rephrase the last answer, and keep it on screen to re-read. *(switched on automatically)* Evidence: moderate.
 - Make the transcript text in Otto's panel larger and higher contrast so captions are easy to follow. *(optional)* Evidence: moderate.
 
 **How Otto speaks:**
@@ -822,11 +823,11 @@ People whose speech is slow, repeated, interrupted or hard for speech recognitio
 - Assistants that interrupt or guess the end of a sentence
 
 **What helps:**
-- Make typing an equal first option: show the text box prominently and keep it focused, so the visitor never has to speak. Evidence: strong.
-- Lengthen the end-of-speech timeout considerably so pauses, blocks and repetitions do not end the turn; let the visitor end it with a button or by typing. Evidence: moderate.
-- Never interrupt or start answering while the visitor may still be speaking; never finish their sentence for them. Evidence: moderate.
+- Make typing an equal first option: show the text box prominently and keep it focused, so the visitor never has to speak. *(switched on automatically)* Evidence: strong.
+- Lengthen the end-of-speech timeout considerably so pauses, blocks and repetitions do not end the turn; let the visitor end it with a button or by typing. *(switched on automatically)* Evidence: moderate.
+- Never interrupt or start answering while the visitor may still be speaking; never finish their sentence for them. *(switched on automatically)* Evidence: moderate.
 - Show what Otto heard as text and let the visitor correct it before Otto acts on a misheard request. Evidence: moderate.
-- Offer a hold-to-talk or tap-to-start/tap-to-stop microphone mode so the visitor controls when speech starts and ends. *(optional)* Evidence: moderate.
+- Offer a hold-to-talk or tap-to-start/tap-to-stop microphone mode so the visitor controls when speech starts and ends. *(optional)* *(switched on automatically)* Evidence: moderate.
 - Make the typing box and send button larger and easier to target. *(optional)* Evidence: moderate.
 
 **How Otto speaks:**
@@ -862,7 +863,7 @@ Many older people prefer larger text, stronger contrast, slower speech and fewer
 - Enlarge buttons and links in Otto's panel to at least 44 by 44 pixels with space between them. Evidence: moderate.
 - Speak at a slightly slower pace with pauses between steps. Evidence: moderate.
 - Give instructions one step at a time and wait for 'next' before continuing; point at the exact control on the page. Evidence: moderate.
-- Keep Otto's words visible as text so they can be re-read. Evidence: strong.
+- Keep Otto's words visible as text so they can be re-read. *(switched on automatically)* Evidence: strong.
 - Use the words shown on the page's buttons and plain terms instead of jargon or icon names. Evidence: moderate.
 
 **How Otto speaks:**
