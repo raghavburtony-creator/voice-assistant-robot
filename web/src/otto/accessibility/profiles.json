@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Accessibility profiles Otto can apply when a visitor asks (see docs/accessibility-profiles.md). Compiled from WCAG 2.2 and the sources listed per profile, from the compilers' knowledge: the network was blocked, so no source was fetched while compiling. Spot-check sources and prevalence figures before quoting them. Contrast figures were recomputed.",
+  "note": "Accessibility profiles Otto can apply when a visitor asks (see docs/accessibility-profiles.md). Compiled from WCAG 2.2 and the sources listed per profile, from the compilers' knowledge: the network was blocked, so no source was fetched while compiling. Spot-check sources and prevalence figures before quoting them. Contrast figures were recomputed. host_tokens keys are the roles a site declares in its site.json (accessibility.tokens): background, danger, info, link, muted, success, text, warning.",
   "groups": [
     {
       "id": "vision",
@@ -57,9 +57,9 @@
             "--otto-on-accent": "#FFFFFF"
           },
           "host_tokens": {
-            "danger|error|red|alert|destructive|negative|critical": "#B34700",
-            "success|green|positive|valid|ok": "#0072B2",
-            "warning|caution|amber|orange|yellow": "#E69F00"
+            "danger": "#B34700",
+            "success": "#0072B2",
+            "warning": "#E69F00"
           }
         },
         {
@@ -168,9 +168,9 @@
             "--otto-on-accent": "#FFFFFF"
           },
           "host_tokens": {
-            "danger|error|red|alert|destructive|negative|critical": "#B34700",
-            "success|green|positive|valid|ok": "#0072B2",
-            "warning|caution|amber|orange|yellow": "#E69F00"
+            "danger": "#B34700",
+            "success": "#0072B2",
+            "warning": "#E69F00"
           }
         },
         {
@@ -268,10 +268,10 @@
             "--otto-on-accent": "#FFFFFF"
           },
           "host_tokens": {
-            "danger|error|red|alert|destructive|negative": "#B34700",
-            "success|green|positive|valid": "#00704F",
-            "warning|caution|yellow|amber|highlight": "#E69F00",
-            "info|cyan|teal": "#0072B2"
+            "danger": "#B34700",
+            "success": "#00704F",
+            "warning": "#E69F00",
+            "info": "#0072B2"
           }
         },
         {
@@ -370,9 +370,9 @@
             "--otto-border": "#4D4D4D"
           },
           "host_tokens": {
-            "danger|error|red|alert|destructive": "#1A1A1A",
-            "success|green|positive": "#4D4D4D",
-            "warning|caution|yellow|amber": "#4D4D4D"
+            "danger": "#1A1A1A",
+            "success": "#4D4D4D",
+            "warning": "#4D4D4D"
           }
         },
         {
@@ -619,10 +619,10 @@
           "what": "If the site exposes surface/text tokens, set a dim dark scheme: background #202124, text #E0E0E0 (12.2:1), muted text #A8A8A8 (6.77:1), links #7FBFEF (8.13:1). Optional because overriding a site's background can leave hard-coded dark text unreadable - check the result and undo if anything vanishes.",
           "otto_tokens": {},
           "host_tokens": {
-            "background|bg|surface|canvas|page": "#202124",
-            "text|foreground|fg|ink|body": "#E0E0E0",
-            "muted|secondary-text|subtle": "#A8A8A8",
-            "link|primary|accent": "#7FBFEF"
+            "background": "#202124",
+            "text": "#E0E0E0",
+            "muted": "#A8A8A8",
+            "link": "#7FBFEF"
           }
         },
         {
@@ -851,8 +851,8 @@
             "--otto-bubble-otto-ink": "#222222"
           },
           "host_tokens": {
-            "background|bg|surface|canvas|page|body": "#FBF6E9",
-            "text|ink|foreground|fg|body-color": "#222222"
+            "background": "#FBF6E9",
+            "text": "#222222"
           },
           "strength": "optional",
           "evidence": "weak"
@@ -1813,7 +1813,7 @@
           "what": "Replace pure white page backgrounds with a soft off-white, keeping dark text at well over 4.5:1 contrast.",
           "kind": "tokens",
           "host_tokens": {
-            "background|bg|surface|page-bg": "#F2EFE8"
+            "background": "#F2EFE8"
           },
           "strength": "optional",
           "evidence": "weak"
@@ -2578,7 +2578,7 @@
             "--otto-line": "#595959"
           },
           "host_tokens": {
-            "text-muted|muted|text-secondary|gray-500": "#3D3D3D"
+            "muted": "#3D3D3D"
           },
           "strength": "default",
           "evidence": "strong"

@@ -26,7 +26,10 @@ const action = (body: Record<string, unknown>) => JSON.stringify({ type: 'action
 
 test('on a plain page, the server learns the page and its targets once the session is ready', async ({ page }) => {
   const { sent } = await connect(page)
-  await expect.poll(() => sent.map(m => m.type)).toEqual(['start', 'page', 'context'])
+  // The page, its targets, and which accessibility profiles are on (none yet: null).
+  await expect.poll(() => sent.map(m => m.type === 'context' ? `context:${String(m.key)}` : m.type))
+    .toEqual(['start', 'page', 'context:guide_targets', 'context:accessibility'])
+  expect(sent[3]).toEqual({ type: 'context', key: 'accessibility', data: null })
   expect(sent[0]).toMatchObject({ type: 'start', page: 'home' })
   expect(sent[1]).toEqual({ type: 'page', page: 'home', title: 'Home' })
   expect(sent[2]).toMatchObject({ type: 'context', key: 'guide_targets' })

@@ -112,6 +112,9 @@ export default function App() {
           <li>Otto can open pages and run the app's commands, and every action can be checked and undone.</li>
           <li>Say “Hey Otto” to start hands-free (turn it on in the voice panel).</li>
         </ul>
+        <ul className="app-status" aria-label="Service status" data-otto-target="status" data-otto-label="the service status">
+          <li className="is-ok">Search: online</li><li className="is-down">Uploads: offline</li>
+        </ul>
         <button type="button" className="otto-btn otto-btn--tonal" data-otto-target="show-message" data-otto-label="the Show a message button" data-otto-description="Shows an example message on the page." onClick={() => setMessage(`You pressed the button at ${new Date().toLocaleTimeString()}.`)}>
           Show a message
         </button>

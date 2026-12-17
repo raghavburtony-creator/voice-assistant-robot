@@ -142,6 +142,10 @@ The site map (`web/src/site.json`) names each page's sections. The model sees th
 
 The host never sees a `lead` action: it gets the `navigate` it already handles. `sitePath(page)` gives the page's `path` for a host that routes by URL.
 
+## Accessibility profiles (D-47)
+
+`set_accessibility_profile(profile, optional)` and `clear_accessibility_profile(profile | "all")` carry ids only. The server checks them against `server/app/voice/accessibility.py`'s copy of `profiles.json` and returns how Otto should speak now, what else he may offer and what is not automatic yet. The browser checks the ids again (`messages.ts`, or `otto-mascot/navigation`), and `accessibility/apply.ts` builds the page change from its own checked copy: a class on `<html>`, one stylesheet, Otto's tokens and the site's declared tokens (`site.json` `accessibility.tokens`). It lasts for the visit (tab storage) and is reported to the server as ids under `accessibility`. The data, and how a site makes itself adaptable: [docs/accessibility-profiles.md](../accessibility-profiles.md).
+
 ## Interactive guidance
 
 Your app says what to show; Otto decides how. First mark the things he may show, in markup or in code:

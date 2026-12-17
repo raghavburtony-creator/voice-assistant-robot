@@ -67,6 +67,10 @@ for (const [name, files] of [['otto-mascot.js', root], ['navigation.js', navigat
   if (join(files).includes('a demo web app that shows how the Otto voice guide works')) fail(`${name} bundles the demo site map`)
 }
 if (join(root).includes('site map could not be loaded')) fail('otto-mascot.js (or its chunks) contains the navigation adapter')
+// The accessibility profiles (D-47) are data a site serves and loads; no package bundle carries them.
+for (const [name, files] of [['otto-mascot.js', root], ['navigation.js', navigation], ['gemini.js', gemini], ['react.js', react]]) {
+  if (join(files).includes('red-sensing cones')) fail(`${name} bundles the accessibility profiles data`)
+}
 
 for (const f of ['react', 'gemini', 'navigation', 'element'].map(n => `types/otto/${n}/index.d.ts`)) {
   if (!existsSync(resolve(dist, f))) fail(`${f} is missing (run tsc -p tsconfig.lib.json)`)

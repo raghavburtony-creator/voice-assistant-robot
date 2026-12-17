@@ -10,6 +10,11 @@
       nav a { margin-inline-end: 1rem; }
       section[hidden] { display: none; }
       .talk { display: flex; gap: .5rem; margin-block: 1rem; }
+      /* The site's own status colours, declared as accessibility roles in site.json (D-47). */
+      :root { --demo-danger: #c5221f; --demo-success: #188038; --demo-warning: #b06000; }
+      .status { display: flex; gap: .75rem; padding: 0; list-style: none; }
+      .status li { padding: .25rem .75rem; border-radius: 999px; font-weight: 600; color: #fff; }
+      .status .is-ok { background: var(--demo-success); } .status .is-down { background: var(--demo-danger); }
     </style>
   </head>
   <body>
@@ -24,6 +29,7 @@
     <main>
       <section data-page="home"><h1>Home</h1><p>This page has no React. Press Talk, or type, and ask Otto to take you somewhere.</p></section>
       <section data-page="features" hidden><h1>Features</h1>
+        <ul class="status" aria-label="Service status"><li class="is-ok">Search: online</li><li class="is-down">Uploads: offline</li></ul>
         <button type="button" data-otto-target="show-message" data-otto-label="the Show a message button" id="show-message">Show a message</button>
         <p id="message" role="status"></p>
       </section>
