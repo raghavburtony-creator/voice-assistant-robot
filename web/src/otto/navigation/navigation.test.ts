@@ -199,6 +199,25 @@ describe('createOttoNavigator', () => {
     nav.dispose()
   })
 
+  it('accessibility: applies a profile by id (no optional list means none), refuses anything else, and drops it all without an applier', async () => {
+    const { createAccessibility } = await import('../accessibility/apply')
+    const { parseProfiles } = await import('../accessibility/profiles')
+    const profiles = parseProfiles((await import('../accessibility/profiles.json')).default)
+    const a11y = createAccessibility({ profiles, storageKey: 'nav-a11y' })
+    const nav = make({ accessibility: a11y })
+    expect(nav.handle({ action: 'accessibility', apply: 'dyslexia' })).toEqual({ action: 'accessibility', apply: 'dyslexia', optional: [] })
+    expect(document.documentElement.classList.contains('otto-a11y-dyslexia')).toBe(true)
+    expect(reports.at(-1)).toEqual(['context', 'accessibility', { active: [{ id: 'dyslexia', optional: [] }] }])
+    expect(nav.handle({ action: 'accessibility', apply: 'wizard' })).toBeNull()
+    expect(nav.handle({ action: 'accessibility', apply: 'dyslexia', optional: 'all' })).toBeNull()
+    expect(nav.handle({ action: 'accessibility', clear: 'all' })).toEqual({ action: 'accessibility', clear: 'all' })
+    expect(document.documentElement.classList.contains('otto-a11y-dyslexia')).toBe(false)
+    nav.dispose(); a11y.dispose()
+    const without = make()
+    expect(without.handle({ action: 'accessibility', apply: 'dyslexia' })).toBeNull()
+    without.dispose()
+  })
+
   it('a bridge attached later gets the page and targets at once', () => {
     const nav = createOttoNavigator({ otto, site: SITE })
     expect(reports).toEqual([])

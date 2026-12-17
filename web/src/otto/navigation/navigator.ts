@@ -215,7 +215,8 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     // A profile by id only; optional adaptations only by that profile's own ids. The applier checks both again.
     if (raw.action === 'accessibility' && a11y) {
       if (typeof raw.apply === 'string') {
-        const optional = Array.isArray(raw.optional) && raw.optional.every(o => typeof o === 'string') ? raw.optional as string[] : null
+        // No optional list means none, as in the React kit's check (messages.ts).
+        const optional = raw.optional === undefined ? [] : Array.isArray(raw.optional) && raw.optional.every(o => typeof o === 'string') ? raw.optional as string[] : null
         if (!optional) return null
         const done = a11y.apply(raw.apply, optional)
         return done.ok ? { action: 'accessibility', apply: raw.apply, optional } : null
