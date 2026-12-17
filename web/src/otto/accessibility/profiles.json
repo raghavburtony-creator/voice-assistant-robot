@@ -1,0 +1,2876 @@
+{
+  "version": 1,
+  "note": "Accessibility profiles Otto can apply when a visitor asks (see docs/accessibility-profiles.md). Compiled from WCAG 2.2 and the sources listed per profile, from the compilers' knowledge: the network was blocked, so no source was fetched while compiling. Spot-check sources and prevalence figures before quoting them. Contrast figures were recomputed.",
+  "groups": [
+    {
+      "id": "vision",
+      "name": "Seeing"
+    },
+    {
+      "id": "reading-cognitive",
+      "name": "Reading, attention and understanding"
+    },
+    {
+      "id": "motion-motor",
+      "name": "Motion, seizures and movement"
+    },
+    {
+      "id": "hearing-speech-other",
+      "name": "Hearing, speech and other needs"
+    }
+  ],
+  "profiles": [
+    {
+      "group": "vision",
+      "id": "protanopia",
+      "name": "Red-blind or red-weak (protanopia / protanomaly)",
+      "also_called": [
+        "red colour blind",
+        "red color blind",
+        "can't see red",
+        "red-green colour blind",
+        "protan",
+        "protanopia",
+        "protanomaly",
+        "reds look dark"
+      ],
+      "who": "People whose red-sensing cones are missing or shifted, so reds look dark, brownish or close to green, and red text on dark backgrounds can almost disappear. Red/green status colours, red error messages and red 'sale' or 'delete' buttons are the usual problems.",
+      "prevalence": "Protanopia and protanomaly each affect roughly 1% of men and are rare in women (Colour Blind Awareness); colour vision deficiency overall affects about 1 in 12 men and 1 in 200 women.",
+      "barriers": [
+        "Error messages, required-field markers and 'delete' buttons shown only in red",
+        "Red vs green status (in stock / out of stock, pass / fail, online / offline)",
+        "Red text or red icons on dark or black backgrounds look nearly black",
+        "Charts and maps whose legend relies on red, green and brown",
+        "Links distinguished from body text only by colour"
+      ],
+      "adaptations": [
+        {
+          "id": "swap-red-semantics",
+          "kind": "tokens",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Replace red 'danger/error' colours with a dark vermillion (#B34700) and green 'success' colours with Okabe-Ito blue (#0072B2): blue vs orange stays distinct for red-blind visitors, and the darker vermillion keeps reds from looking black-on-dark. Contrast checked: #B34700 text on #FFFFFF is 5.5:1 (4.91:1 on #F2F2F2); #0072B2 text on #FFFFFF is 5.19:1 and #FFFFFF on #0072B2 is 5.19:1; #E69F00 is NOT a text colour on white - use it as a background or icon fill with #000000 text (9.32:1).",
+          "otto_tokens": {
+            "--otto-error": "#B34700",
+            "--otto-warning": "#E69F00",
+            "--otto-accent": "#0072B2",
+            "--otto-on-accent": "#FFFFFF"
+          },
+          "host_tokens": {
+            "danger|error|red|alert|destructive|negative|critical": "#B34700",
+            "success|green|positive|valid|ok": "#0072B2",
+            "warning|caution|amber|orange|yellow": "#E69F00"
+          }
+        },
+        {
+          "id": "non-colour-cues",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Underline body links, give invalid form fields a thick dashed border and draw a 3px blue focus ring with a white halo, so links, errors and focus no longer depend on hue (WCAG 1.4.1). Blue #0072B2 vs white halo is 5.19:1.",
+          "css": "html.otto-a11y-protanopia a:not([class*=\"btn\"]):not([role=\"button\"]) { text-decoration: underline; text-underline-offset: 0.15em; }\nhtml.otto-a11y-protanopia [aria-invalid=\"true\"] { border-style: dashed; border-width: 3px; }\nhtml.otto-a11y-protanopia :focus-visible { outline: 3px solid #0072B2; outline-offset: 2px; box-shadow: 0 0 0 5px #FFFFFF; }"
+        },
+        {
+          "id": "status-icons",
+          "kind": "css",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "Add a text symbol before common alert roles (a warning sign before role=alert, a cross before aria-invalid error text) so status has a shape as well as a colour. Optional because some sites already add icons and doubling them is noisy.",
+          "css": "html.otto-a11y-protanopia [role=\"alert\"]::before { content: \"\\26A0\\FE0E  \"; font-weight: bold; }\nhtml.otto-a11y-protanopia [aria-invalid=\"true\"] + [id*=\"error\" i]::before { content: \"\\2716  \"; }"
+        },
+        {
+          "id": "say-status-words",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "When Otto describes something colour-coded (a red error, green 'in stock' badge, chart legend), it says the meaning in words and where it is ('the error under the email field says...'), never just 'the red one'."
+        },
+        {
+          "id": "chart-help",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "When a chart or map is on screen, Otto offers to read out the series or legend in words (values, ranking) instead of asking the visitor to match colours."
+        }
+      ],
+      "otto_voice": [
+        "Refer to things by label, position and shape, not by colour ('the button that says Delete, bottom right').",
+        "If the page uses colour to mean something, say the meaning out loud once ('items marked as unavailable are greyed out with a red X').",
+        "Ask before changing the site's colours, and say how to undo it."
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "There is no browser media query for colour vision deficiency; only apply after the visitor tells Otto.",
+        "Host-token swaps assume a light background; on a dark host theme #B34700 text falls below 4.5:1, so use #E69F00 (7.4:1 on #1E1E1E) for error text instead.",
+        "Brand colours that happen to be red (logos, product photos) should not be changed - only semantic status tokens.",
+        "Do not apply a whole-page colour filter (e.g. 'daltonize' filters); it distorts photos and brand colours and evidence that it helps is weak.",
+        "Shares tokens with deuteranopia; if both are selected apply once."
+      ],
+      "wcag": [
+        "1.4.1 Use of Color",
+        "1.4.3 Contrast (Minimum)",
+        "1.4.11 Non-text Contrast",
+        "1.3.3 Sensory Characteristics"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Understanding SC 1.4.1 Use of Color (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+        },
+        {
+          "title": "Okabe & Ito: Color Universal Design (CUD) - How to make figures and presentations that are friendly to colorblind people",
+          "url": "https://jfly.uni-koeln.de/color/"
+        },
+        {
+          "title": "Colour Blind Awareness: Types of colour blindness",
+          "url": "https://www.colourblindawareness.org/colour-blindness/types-of-colour-blindness/"
+        },
+        {
+          "title": "WebAIM: Visual Disabilities - Color-blindness",
+          "url": "https://webaim.org/articles/visual/colorblind"
+        }
+      ]
+    },
+    {
+      "group": "vision",
+      "id": "deuteranopia",
+      "name": "Green-blind or green-weak (deuteranopia / deuteranomaly)",
+      "also_called": [
+        "green colour blind",
+        "green color blind",
+        "red-green colour blind",
+        "colour blind",
+        "deutan",
+        "deuteranopia",
+        "deuteranomaly",
+        "can't tell red from green"
+      ],
+      "who": "People whose green-sensing cones are missing or shifted, so reds, greens, browns and oranges look similar. This is the most common form of colour vision deficiency; the usual web problem is red vs green meaning.",
+      "prevalence": "Deuteranomaly is the most common type, about 5% of men; deuteranopia about 1% of men; both are rare in women (Colour Blind Awareness).",
+      "barriers": [
+        "Red vs green status, valid / invalid form fields and traffic-light ratings",
+        "Green 'go' and red 'stop' buttons side by side with no text difference",
+        "Chart series in red, green and orange",
+        "Purple vs blue (because the red component of purple is hard to see)",
+        "Links shown only by colour"
+      ],
+      "adaptations": [
+        {
+          "id": "swap-red-green-semantics",
+          "kind": "tokens",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Move status meaning onto the blue-vs-orange axis that green-blind visitors still see: error/danger becomes dark vermillion #B34700, success becomes blue #0072B2, warning becomes orange #E69F00 used as a background or icon. Contrast checked: #B34700 text on #FFFFFF is 5.5:1 (4.91:1 on #F2F2F2); #0072B2 text on #FFFFFF is 5.19:1 and #FFFFFF on #0072B2 is 5.19:1; #E69F00 is NOT a text colour on white - use it as a background or icon fill with #000000 text (9.32:1).",
+          "otto_tokens": {
+            "--otto-error": "#B34700",
+            "--otto-warning": "#E69F00",
+            "--otto-accent": "#0072B2",
+            "--otto-on-accent": "#FFFFFF"
+          },
+          "host_tokens": {
+            "danger|error|red|alert|destructive|negative|critical": "#B34700",
+            "success|green|positive|valid|ok": "#0072B2",
+            "warning|caution|amber|orange|yellow": "#E69F00"
+          }
+        },
+        {
+          "id": "non-colour-cues",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Underline body links, give invalid form fields a thick dashed border and draw a 3px blue focus ring with a white halo, so links, errors and focus no longer depend on hue (WCAG 1.4.1). Blue #0072B2 vs white halo is 5.19:1.",
+          "css": "html.otto-a11y-deuteranopia a:not([class*=\"btn\"]):not([role=\"button\"]) { text-decoration: underline; text-underline-offset: 0.15em; }\nhtml.otto-a11y-deuteranopia [aria-invalid=\"true\"] { border-style: dashed; border-width: 3px; }\nhtml.otto-a11y-deuteranopia :focus-visible { outline: 3px solid #0072B2; outline-offset: 2px; box-shadow: 0 0 0 5px #FFFFFF; }"
+        },
+        {
+          "id": "say-status-words",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "When Otto describes something colour-coded (a red error, green 'in stock' badge, chart legend), it says the meaning in words and where it is ('the error under the email field says...'), never just 'the red one'."
+        },
+        {
+          "id": "chart-help",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "Offer to read a chart's legend and values in words, and to describe which line or bar is highest rather than which colour."
+        }
+      ],
+      "otto_voice": [
+        "Never say 'click the green button'; say its label and position.",
+        "Name what a colour means ('the fields with errors have a dashed border now').",
+        "Offer the change; do not assume - many people with mild deuteranomaly manage fine."
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "No browser signal exists; only apply after the visitor asks.",
+        "Same token set as protanopia - apply once if both are chosen.",
+        "On dark host themes use #E69F00 for error text (7.4:1 on #1E1E1E) instead of #B34700.",
+        "Avoid recolouring images, logos and product photos.",
+        "Whole-page recolouring filters are not recommended (weak evidence, distort content)."
+      ],
+      "wcag": [
+        "1.4.1 Use of Color",
+        "1.4.3 Contrast (Minimum)",
+        "1.4.11 Non-text Contrast",
+        "1.3.3 Sensory Characteristics"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Understanding SC 1.4.1 Use of Color (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+        },
+        {
+          "title": "Okabe & Ito: Color Universal Design (CUD) - How to make figures and presentations that are friendly to colorblind people",
+          "url": "https://jfly.uni-koeln.de/color/"
+        },
+        {
+          "title": "Colour Blind Awareness: Types of colour blindness",
+          "url": "https://www.colourblindawareness.org/colour-blindness/types-of-colour-blindness/"
+        },
+        {
+          "title": "NHS: Colour vision deficiency (colour blindness)",
+          "url": "https://www.nhs.uk/conditions/colour-vision-deficiency/"
+        }
+      ]
+    },
+    {
+      "group": "vision",
+      "id": "tritanopia",
+      "name": "Blue-yellow colour blind (tritanopia / tritanomaly)",
+      "also_called": [
+        "blue-yellow colour blind",
+        "blue yellow color blind",
+        "tritan",
+        "tritanopia",
+        "can't tell blue from green",
+        "yellow looks pale"
+      ],
+      "who": "People whose blue-sensing cones are missing or weak, so blue and green look alike and yellow can look pale pink or light grey. Yellow highlights, yellow warnings and blue-vs-green coding are the main web problems.",
+      "prevalence": "Rare, and affects men and women about equally (Colour Blind Awareness; NHS). No reliable single figure given here.",
+      "barriers": [
+        "Yellow warning banners or highlights that wash out against white",
+        "Blue vs green used to mean different things (links vs success, map layers)",
+        "Light-blue or yellow text on white that already has low contrast",
+        "Chart series in blue, teal and green"
+      ],
+      "adaptations": [
+        {
+          "id": "swap-blue-yellow-semantics",
+          "kind": "tokens",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "Keep error as dark vermillion #B34700 (red stays visible to tritans), make success a dark green #00704F only together with a check mark, and turn yellow warnings into orange #E69F00 backgrounds with black text. Contrast: #B34700 on #FFFFFF 5.5:1; #00704F on #FFFFFF 6.12:1; #000000 on #E69F00 9.32:1; Otto accent #0072B2 with white text 5.19:1.",
+          "otto_tokens": {
+            "--otto-error": "#B34700",
+            "--otto-warning": "#E69F00",
+            "--otto-accent": "#0072B2",
+            "--otto-on-accent": "#FFFFFF"
+          },
+          "host_tokens": {
+            "danger|error|red|alert|destructive|negative": "#B34700",
+            "success|green|positive|valid": "#00704F",
+            "warning|caution|yellow|amber|highlight": "#E69F00",
+            "info|cyan|teal": "#0072B2"
+          }
+        },
+        {
+          "id": "non-colour-cues",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Underline body links, give invalid form fields a thick dashed border and draw a 3px blue focus ring with a white halo, so links, errors and focus no longer depend on hue (WCAG 1.4.1). Blue #0072B2 vs white halo is 5.19:1.",
+          "css": "html.otto-a11y-tritanopia a:not([class*=\"btn\"]):not([role=\"button\"]) { text-decoration: underline; text-underline-offset: 0.15em; }\nhtml.otto-a11y-tritanopia [aria-invalid=\"true\"] { border-style: dashed; border-width: 3px; }\nhtml.otto-a11y-tritanopia :focus-visible { outline: 3px solid #0072B2; outline-offset: 2px; box-shadow: 0 0 0 5px #FFFFFF; }"
+        },
+        {
+          "id": "highlight-mark",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "Give yellow text highlights (<mark>) a black underline and orange background so they still read as highlighted when yellow looks pale. #000000 on #E69F00 is 9.32:1.",
+          "css": "html.otto-a11y-tritanopia mark { background: #E69F00; color: #000000; text-decoration: underline 2px; }"
+        },
+        {
+          "id": "say-status-words",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "When Otto describes something colour-coded (a red error, green 'in stock' badge, chart legend), it says the meaning in words and where it is ('the error under the email field says...'), never just 'the red one'."
+        }
+      ],
+      "otto_voice": [
+        "Describe highlights and warnings in words ('the yellow box near the top is a warning that...').",
+        "Avoid telling the visitor to tell blue from green; use labels and positions."
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "No browser signal; apply only after the visitor asks.",
+        "Do not reuse the protan/deutan 'blue = success' swap here: blue vs green is the confusion for tritans.",
+        "Some tritan vision changes are acquired (e.g. with age or eye conditions) - never suggest a cause or diagnosis.",
+        "Leave images and brand colours alone."
+      ],
+      "wcag": [
+        "1.4.1 Use of Color",
+        "1.4.3 Contrast (Minimum)",
+        "1.4.11 Non-text Contrast"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Understanding SC 1.4.1 Use of Color (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+        },
+        {
+          "title": "Colour Blind Awareness: Types of colour blindness",
+          "url": "https://www.colourblindawareness.org/colour-blindness/types-of-colour-blindness/"
+        },
+        {
+          "title": "Okabe & Ito: Color Universal Design (CUD) - How to make figures and presentations that are friendly to colorblind people",
+          "url": "https://jfly.uni-koeln.de/color/"
+        },
+        {
+          "title": "NHS: Colour vision deficiency (colour blindness)",
+          "url": "https://www.nhs.uk/conditions/colour-vision-deficiency/"
+        }
+      ]
+    },
+    {
+      "group": "vision",
+      "id": "achromatopsia",
+      "name": "No colour vision (achromatopsia / monochromacy)",
+      "also_called": [
+        "no colour vision",
+        "see in black and white",
+        "total colour blindness",
+        "monochromacy",
+        "achromatopsia",
+        "everything looks grey",
+        "rod monochromat"
+      ],
+      "who": "People who see little or no colour, so only lightness differences carry meaning. Complete achromatopsia often also brings sensitivity to bright light and reduced sharpness, so glare and small text add to the problem.",
+      "prevalence": "Complete achromatopsia affects about 1 in 30,000 people worldwide (MedlinePlus Genetics).",
+      "barriers": [
+        "Any meaning carried only by hue (red error vs green success look the same grey)",
+        "Coloured text whose lightness is close to its background",
+        "Bright white pages causing glare",
+        "Charts, maps and 'colour swatch' product pickers without labels",
+        "Small text, since sharpness is often reduced"
+      ],
+      "adaptations": [
+        {
+          "id": "luminance-semantics",
+          "kind": "tokens",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Make status colours differ in lightness, not hue: error near-black #1A1A1A (17.4:1 on white), success mid-dark grey #4D4D4D (8.45:1), Otto accent black with white text (21:1). Meaning is then carried by icons and words, which the other adaptations add.",
+          "otto_tokens": {
+            "--otto-error": "#1A1A1A",
+            "--otto-warning": "#4D4D4D",
+            "--otto-accent": "#000000",
+            "--otto-on-accent": "#FFFFFF",
+            "--otto-border": "#4D4D4D"
+          },
+          "host_tokens": {
+            "danger|error|red|alert|destructive": "#1A1A1A",
+            "success|green|positive": "#4D4D4D",
+            "warning|caution|yellow|amber": "#4D4D4D"
+          }
+        },
+        {
+          "id": "shape-cues",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Underline links, use a thick dashed border on invalid fields, a solid 3px black focus outline with white halo (21:1), and a warning symbol before role=alert so every colour meaning also has a shape.",
+          "css": "html.otto-a11y-achromatopsia a:not([role=\"button\"]) { text-decoration: underline; }\nhtml.otto-a11y-achromatopsia [aria-invalid=\"true\"] { border-style: dashed; border-width: 3px; }\nhtml.otto-a11y-achromatopsia :focus-visible { outline: 3px solid #000000; outline-offset: 2px; box-shadow: 0 0 0 5px #FFFFFF; }\nhtml.otto-a11y-achromatopsia [role=\"alert\"]::before { content: \"\\26A0\\FE0E  \"; font-weight: bold; }"
+        },
+        {
+          "id": "offer-dim-theme",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "Because bright light is often uncomfortable with complete achromatopsia, offer the light-sensitivity (dark, low-glare) profile as well; apply only if the visitor says yes."
+        },
+        {
+          "id": "describe-colours",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "When colour itself is the content (product colour, swatch, chart legend), Otto reads the colour names and meanings aloud."
+        }
+      ],
+      "otto_voice": [
+        "Name colours when they matter ('this shirt comes in navy, olive and rust').",
+        "Point things out by label and position, never by colour.",
+        "Offer the dim theme rather than assuming."
+      ],
+      "browser_signals": [
+        "prefers-contrast: more",
+        "prefers-color-scheme: dark"
+      ],
+      "cautions": [
+        "These media queries are only weak hints; confirm with the visitor.",
+        "Do not convert the page to greyscale - the visitor already sees it that way and other people sharing the screen lose information.",
+        "Conflicts with photophobia defaults only on brightness: if the visitor also finds light painful, combine with the light-sensitivity profile instead of pure black-on-white."
+      ],
+      "wcag": [
+        "1.4.1 Use of Color",
+        "1.4.3 Contrast (Minimum)",
+        "1.4.11 Non-text Contrast",
+        "1.3.3 Sensory Characteristics"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Understanding SC 1.4.1 Use of Color (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+        },
+        {
+          "title": "MedlinePlus Genetics: Achromatopsia",
+          "url": "https://medlineplus.gov/genetics/condition/achromatopsia/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.11 Non-text Contrast (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html"
+        }
+      ]
+    },
+    {
+      "group": "vision",
+      "id": "low-vision",
+      "name": "Low vision (needs bigger text or zoom)",
+      "also_called": [
+        "low vision",
+        "partially sighted",
+        "visually impaired",
+        "can't read small text",
+        "text too small",
+        "I zoom in a lot",
+        "poor eyesight",
+        "need bigger text"
+      ],
+      "who": "People whose sight is reduced even with glasses, who often zoom to 200-400%, use magnifiers, or need more contrast and spacing. Small light-grey text, layouts that break when zoomed, and content far off to the side are common problems.",
+      "prevalence": null,
+      "barriers": [
+        "Small or thin text and light-grey text with low contrast",
+        "Pages that need horizontal scrolling or overlap when zoomed",
+        "Faint focus indicators and thin form borders",
+        "Important content or Otto's panel placed far from where the user is magnified",
+        "Text squeezed tightly with little line or letter spacing"
+      ],
+      "adaptations": [
+        {
+          "id": "text-spacing",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Apply the WCAG 1.4.12 text-spacing values (line height 1.5, paragraph spacing 2em, letter spacing 0.12em, word spacing 0.16em) so letters and lines are easier to pick out; sites that meet WCAG must not break with these.",
+          "css": "html.otto-a11y-low-vision body * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }\nhtml.otto-a11y-low-vision p { margin-bottom: 2em; }"
+        },
+        {
+          "id": "stronger-text-contrast",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Darken body text to near-black #1A1A1A on its background (17.4:1 on white) and make focus rings 3px with a white halo, so text and keyboard focus are easier to see.",
+          "css": "html.otto-a11y-low-vision body { color: #1A1A1A; }\nhtml.otto-a11y-low-vision :focus-visible { outline: 3px solid #0072B2; outline-offset: 3px; box-shadow: 0 0 0 6px #FFFFFF; }\nhtml.otto-a11y-low-vision input, html.otto-a11y-low-vision select, html.otto-a11y-low-vision textarea { border-width: 2px; }"
+        },
+        {
+          "id": "otto-high-contrast-panel",
+          "kind": "tokens",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Give Otto's own panel high-contrast tokens: ink #1A1A1A on surface #FFFFFF (17.4:1), muted text #4D4D4D (8.45:1, still above 7:1 AAA), accent #005A8C with white text (7.39:1), and a darker border #4D4D4D for clear edges.",
+          "otto_tokens": {
+            "--otto-ink": "#1A1A1A",
+            "--otto-muted": "#4D4D4D",
+            "--otto-surface": "#FFFFFF",
+            "--otto-accent": "#005A8C",
+            "--otto-on-accent": "#FFFFFF",
+            "--otto-border": "#4D4D4D",
+            "--otto-line": "#4D4D4D",
+            "--otto-bubble-otto-ink": "#1A1A1A",
+            "--otto-bubble-otto-bg": "#FFFFFF",
+            "--otto-bubble-otto-border": "#4D4D4D",
+            "--otto-bubble-me-bg": "#005A8C",
+            "--otto-bubble-me-ink": "#FFFFFF"
+          },
+          "host_tokens": {}
+        },
+        {
+          "id": "bigger-text",
+          "kind": "css",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "Raise the root font size to 125% so rem-based text grows. Optional: browser zoom (Ctrl/Cmd and +) is usually better because it is the visitor's own control and reflows the whole page; Otto can suggest that first.",
+          "css": "html.otto-a11y-low-vision.otto-a11y-bigger { font-size: 125%; }"
+        },
+        {
+          "id": "suggest-browser-zoom",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Tell the visitor how to zoom with their own browser (Ctrl and plus on Windows, Command and plus on Mac) and that the page should still fit when zoomed; this works everywhere and persists for the site."
+        },
+        {
+          "id": "read-aloud-on-request",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "Offer to read a section, a table or the fine print aloud, and to say where on the page something is ('top right, under the search box') so a magnifier user knows where to move."
+        }
+      ],
+      "otto_voice": [
+        "Give locations in words relative to big landmarks (header, main heading, bottom of page) as well as pointing.",
+        "Keep spoken answers short and offer to read more.",
+        "Ask which helps most - bigger text, more contrast or spacing - rather than applying everything."
+      ],
+      "browser_signals": [
+        "prefers-contrast: more",
+        "forced-colors: active",
+        "browser zoom above 150% (devicePixelRatio / visualViewport.scale changes)"
+      ],
+      "cautions": [
+        "If forced-colors is active (e.g. Windows Contrast Themes), do not set colours at all; the visitor's system colours must win.",
+        "Root font-size changes can break fixed-height site layouts; keep optional and offer undo.",
+        "Maximum contrast is not right for everyone with low vision - some find it causes glare (see light-sensitivity profile); ask.",
+        "Text-spacing !important rules are allowed by the schema only as font settings; remove them if they break icon fonts."
+      ],
+      "wcag": [
+        "1.4.3 Contrast (Minimum)",
+        "1.4.4 Resize Text",
+        "1.4.10 Reflow",
+        "1.4.11 Non-text Contrast",
+        "1.4.12 Text Spacing",
+        "2.4.7 Focus Visible",
+        "2.4.13 Focus Appearance"
+      ],
+      "sources": [
+        {
+          "title": "W3C: Accessibility Requirements for People with Low Vision",
+          "url": "https://www.w3.org/TR/low-vision-needs/"
+        },
+        {
+          "title": "WebAIM: Visual Disabilities - Low Vision",
+          "url": "https://webaim.org/articles/visual/lowvision"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.12 Text Spacing (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.10 Reflow (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html"
+        }
+      ]
+    },
+    {
+      "group": "vision",
+      "id": "light-sensitivity",
+      "name": "Light sensitivity and glare (photophobia)",
+      "also_called": [
+        "bright screens hurt my eyes",
+        "light sensitive",
+        "photophobia",
+        "too bright",
+        "glare",
+        "dark mode",
+        "migraine from screens",
+        "dim the page"
+      ],
+      "who": "People for whom bright white screens are uncomfortable or painful, for example with migraine, some eye conditions or after a head injury. They usually want a darker, dimmer page with softened contrast rather than stark black-and-white.",
+      "prevalence": null,
+      "barriers": [
+        "Large bright white backgrounds and full-screen white images",
+        "Pure white text on pure black, which can look like it glows or smears (halation) for some readers",
+        "Flashing banners, autoplaying video and sudden full-screen changes",
+        "Saturated neon accent colours"
+      ],
+      "adaptations": [
+        {
+          "id": "otto-dim-panel",
+          "kind": "tokens",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "Switch Otto's panel to a soft dark theme: ink #E0E0E0 on surface #202124 (12.2:1 - readable but not maximum), muted #A8A8A8 (6.77:1), accent #7FBFEF with dark text #202124 on it (8.13:1), border #80868B (4.37:1, above the 3:1 non-text minimum), and no glow.",
+          "otto_tokens": {
+            "--otto-surface": "#202124",
+            "--otto-surface-2": "#2A2B2E",
+            "--otto-ink": "#E0E0E0",
+            "--otto-muted": "#A8A8A8",
+            "--otto-accent": "#7FBFEF",
+            "--otto-on-accent": "#202124",
+            "--otto-border": "#80868B",
+            "--otto-line": "#5F6368",
+            "--otto-error": "#F0B86E",
+            "--otto-warning": "#FFB000",
+            "--otto-bubble-otto-bg": "#2A2B2E",
+            "--otto-bubble-otto-ink": "#E0E0E0",
+            "--otto-bubble-otto-border": "#80868B",
+            "--otto-bubble-me-bg": "#7FBFEF",
+            "--otto-bubble-me-ink": "#202124",
+            "--otto-bubble-glow": "none"
+          },
+          "host_tokens": {}
+        },
+        {
+          "id": "host-dark-scheme",
+          "kind": "tokens",
+          "strength": "optional",
+          "evidence": "moderate",
+          "what": "If the site exposes surface/text tokens, set a dim dark scheme: background #202124, text #E0E0E0 (12.2:1), muted text #A8A8A8 (6.77:1), links #7FBFEF (8.13:1). Optional because overriding a site's background can leave hard-coded dark text unreadable - check the result and undo if anything vanishes.",
+          "otto_tokens": {},
+          "host_tokens": {
+            "background|bg|surface|canvas|page": "#202124",
+            "text|foreground|fg|ink|body": "#E0E0E0",
+            "muted|secondary-text|subtle": "#A8A8A8",
+            "link|primary|accent": "#7FBFEF"
+          }
+        },
+        {
+          "id": "dim-media",
+          "kind": "css",
+          "strength": "optional",
+          "evidence": "weak",
+          "what": "Slightly dim large images and videos (brightness 85%) and use the browser's dark form controls, reducing bright patches without hiding anything.",
+          "css": "html.otto-a11y-light-sensitivity { color-scheme: dark; }\nhtml.otto-a11y-light-sensitivity img, html.otto-a11y-light-sensitivity video { filter: brightness(0.85); }"
+        },
+        {
+          "id": "calm-motion",
+          "kind": "css",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "Stop animations and smooth-scroll effects, which reduces flicker and sudden bright changes (also helps people with migraine triggered by motion).",
+          "css": "html.otto-a11y-light-sensitivity *, html.otto-a11y-light-sensitivity *::before, html.otto-a11y-light-sensitivity *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }"
+        },
+        {
+          "id": "suggest-system-dark-mode",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "Mention that turning on dark mode and lowering brightness in the device settings helps on every site, not just this one."
+        }
+      ],
+      "otto_voice": [
+        "Speak calmly and do not flash or pulse Otto's spotlight; use a steady, soft outline.",
+        "Ask 'is that more comfortable?' after dimming and offer to go darker or undo."
+      ],
+      "browser_signals": [
+        "prefers-color-scheme: dark",
+        "prefers-reduced-motion: reduce",
+        "prefers-contrast: less"
+      ],
+      "cautions": [
+        "Do not push to maximum contrast (pure #FFFFFF on #000000) - for light-sensitive readers it can increase glare; this conflicts with the low-vision and achromatopsia high-contrast defaults, so ask which matters more.",
+        "Respect forced-colors: active - do not override system colours.",
+        "Host background overrides can make hard-coded dark text unreadable; keep optional and verify.",
+        "Evidence on which dark-theme values help most is limited; treat values as a comfortable starting point.",
+        "Do not claim this treats migraine or any condition."
+      ],
+      "wcag": [
+        "1.4.3 Contrast (Minimum)",
+        "1.4.8 Visual Presentation",
+        "2.3.1 Three Flashes or Below Threshold",
+        "2.3.3 Animation from Interactions",
+        "2.2.2 Pause, Stop, Hide"
+      ],
+      "sources": [
+        {
+          "title": "W3C: Accessibility Requirements for People with Low Vision",
+          "url": "https://www.w3.org/TR/low-vision-needs/"
+        },
+        {
+          "title": "W3C: Media Queries Level 5 (prefers-color-scheme, prefers-contrast, forced-colors)",
+          "url": "https://www.w3.org/TR/mediaqueries-5/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.3 Contrast (Minimum) (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"
+        }
+      ]
+    },
+    {
+      "group": "vision",
+      "id": "screen-reader",
+      "name": "Blind or screen-reader user",
+      "also_called": [
+        "blind",
+        "I use a screen reader",
+        "screen reader",
+        "can't see the screen",
+        "JAWS",
+        "NVDA",
+        "VoiceOver",
+        "TalkBack"
+      ],
+      "who": "People who cannot see the page, or prefer not to, and hear it through a screen reader or Otto's voice. They move by headings, landmarks, links and form labels, so anything only shown visually (pointing, colour, layout, images without text) is lost.",
+      "prevalence": null,
+      "barriers": [
+        "Instructions that depend on sight ('click the blue button on the right')",
+        "Images, icons and buttons with no text alternative or name",
+        "Content that changes without being announced (pop-ups, errors, Otto's spotlight)",
+        "Missing headings, landmarks and form labels",
+        "Two voices at once: a screen reader and Otto speaking over each other"
+      ],
+      "adaptations": [
+        {
+          "id": "voice-first-descriptions",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Otto describes, never just points: it gives the element's accessible name, role and how to reach it ('the Checkout button, the second button under the heading Your basket'). Its spotlight is visual only and must never be the only answer."
+        },
+        {
+          "id": "navigate-by-structure",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Give directions in terms screen-reader users use: headings, landmarks (main, navigation, search), links and form fields, and their order ('press H to the heading Delivery options, then Tab twice')."
+        },
+        {
+          "id": "avoid-talking-over",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "Keep Otto's replies short, let the visitor interrupt, and offer text-only replies in Otto's panel (announced through an aria-live region) if they prefer their own screen reader's voice over Otto's."
+        },
+        {
+          "id": "report-unlabelled",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate",
+          "what": "When Otto finds an image, icon button or form field without a text name, it tells the visitor what it appears to be (from nearby text or the page) and says it may not be announced by their screen reader."
+        },
+        {
+          "id": "no-visual-changes",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong",
+          "what": "Do not inject visual themes for this profile unless asked; they don't help and can disturb a sighted helper. Never move focus or change the page without saying so."
+        }
+      ],
+      "otto_voice": [
+        "Describe before acting, and confirm what changed afterwards ('I've highlighted the Search field; it's the first field in the page header').",
+        "Never use 'here', 'this' or 'over there' alone.",
+        "Ask whether they want Otto to speak or to stay quiet and put answers in text for their screen reader.",
+        "Read error messages and the field they belong to together."
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Screen readers cannot be reliably detected by websites, and trying to is a privacy concern; rely on what the visitor says.",
+        "Otto must never click, submit or move focus on its own; describing the action is fine.",
+        "Otto's own panel must itself be keyboard reachable, have a name, and announce new messages - otherwise none of this works.",
+        "Guessing an unlabelled image's meaning can be wrong; say it is a guess."
+      ],
+      "wcag": [
+        "1.1.1 Non-text Content",
+        "1.3.1 Info and Relationships",
+        "1.3.3 Sensory Characteristics",
+        "2.4.6 Headings and Labels",
+        "4.1.2 Name, Role, Value",
+        "4.1.3 Status Messages"
+      ],
+      "sources": [
+        {
+          "title": "WebAIM: Designing for Screen Reader Compatibility",
+          "url": "https://webaim.org/techniques/screenreader/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.3.1 Info and Relationships (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "dyslexia",
+      "name": "Dyslexia and reading difficulties",
+      "also_called": [
+        "dyslexic",
+        "dyslexia",
+        "I find reading hard",
+        "words move around",
+        "text is too cramped",
+        "hard to read long text",
+        "reading difficulty"
+      ],
+      "who": "People who find decoding and tracking written words slow or tiring. Dense, cramped, justified or very long lines of text make the web harder, and so does hunting for key points.",
+      "prevalence": "around 10% of the UK population, about 4% severely, according to the British Dyslexia Association (bdadyslexia.org.uk)",
+      "barriers": [
+        "Tight line, letter and word spacing makes words crowd together",
+        "Long lines make it hard to find the start of the next line",
+        "Justified text leaves uneven gaps ('rivers') between words",
+        "Italic, underlined or ALL CAPS body text is harder to recognise",
+        "Strong glare from pure white backgrounds with pure black text can be tiring for some readers",
+        "Long unbroken paragraphs with no headings or lists"
+      ],
+      "adaptations": [
+        {
+          "id": "text-spacing",
+          "what": "Increase line height to 1.5, paragraph spacing to 2 times the font size, letter spacing to 0.12 em and word spacing to 0.16 em (the WCAG 1.4.12 values), so words and lines are easier to tell apart.",
+          "kind": "css",
+          "css": "html.otto-a11y-dyslexia body, html.otto-a11y-dyslexia body :where(p, li, dd, td, th, blockquote, label) {\n  line-height: 1.5 !important;\n  letter-spacing: 0.12em !important;\n  word-spacing: 0.16em !important;\n}\nhtml.otto-a11y-dyslexia body :where(p) {\n  margin-block-end: 2em !important;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "left-align-plain-emphasis",
+          "what": "Left-align body text instead of justifying it, and remove italics, underlines on non-link text and forced capitals from paragraphs, using bold for emphasis instead, as the BDA style guide recommends.",
+          "kind": "css",
+          "css": "html.otto-a11y-dyslexia body :where(p, li, dd, blockquote) {\n  text-align: start !important;\n  hyphens: manual !important;\n  text-transform: none !important;\n}\nhtml.otto-a11y-dyslexia body :where(p, li, dd, blockquote) :where(em, i, cite) {\n  font-style: normal !important;\n  font-weight: 700 !important;\n}\nhtml.otto-a11y-dyslexia body :where(p, li, dd) :where(u, ins) {\n  text-decoration: none !important;\n  font-weight: 700 !important;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "line-length",
+          "what": "Limit the width of text blocks to about 70 characters so the eye can find the next line easily (WCAG 1.4.8 suggests no more than 80; the BDA suggests 60 to 70).",
+          "kind": "css",
+          "css": "html.otto-a11y-dyslexia body :where(p, li, dd, blockquote) {\n  max-width: 70ch;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "clear-sans-font",
+          "what": "Switch body text to a plain, widely available sans-serif font (Verdana, Arial, Tahoma or similar) at a comfortable size, keeping the site's icon fonts untouched.",
+          "kind": "css",
+          "css": "html.otto-a11y-dyslexia body :where(p, li, dd, td, th, blockquote, label, h1, h2, h3, h4, h5, h6, a, button, input, textarea, select) {\n  font-family: Verdana, Tahoma, Arial, 'Helvetica Neue', sans-serif !important;\n}\nhtml.otto-a11y-dyslexia body {\n  font-size: max(1em, 16px);\n}",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "soft-background-tint",
+          "what": "Offer a cream / off-white background with dark grey text instead of pure white and pure black. The BDA recommends this, and many readers prefer it, but research on coloured backgrounds and overlays improving reading is weak, so Otto offers it and lets the visitor choose.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-surface": "#FBF6E9",
+            "--otto-surface-2": "#F4EDDA",
+            "--otto-ink": "#222222",
+            "--otto-bubble-otto-bg": "#FBF6E9",
+            "--otto-bubble-otto-ink": "#222222"
+          },
+          "host_tokens": {
+            "background|bg|surface|canvas|page|body": "#FBF6E9",
+            "text|ink|foreground|fg|body-color": "#222222"
+          },
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "dyslexia-specific-font",
+          "what": "Offer a 'dyslexia font' (such as OpenDyslexic) only if the visitor asks for one. Studies (for example Wery and Diliberto 2017 on OpenDyslexic, Kuster et al. 2018 on Dyslexie) found no reading speed or accuracy benefit over ordinary clear sans-serif fonts, though some people simply prefer them.",
+          "kind": "css",
+          "css": "html.otto-a11y-dyslexia.otto-a11y-dyslexia-font body :where(p, li, dd, td, th, blockquote, label, h1, h2, h3, h4, h5, h6) {\n  font-family: 'OpenDyslexic', Verdana, Arial, sans-serif !important;\n}",
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "read-aloud",
+          "what": "Otto offers to read the current section aloud, and to summarise long passages into a few short points before reading them.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Offer to read a section aloud, naming which section (\"Shall I read the 'Delivery' section to you?\")",
+        "Give the main point first, then details, in short sentences",
+        "When pointing at text, say the heading name so the visitor can find it again",
+        "Spell out or repeat important words such as product names or codes if asked"
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Do not claim a dyslexia font will make reading easier; evidence does not support that",
+        "Background tint is a preference; ask before applying and allow switching back",
+        "Extra spacing and narrower text can break tight layouts (buttons, tables, nav bars); keep the spacing to body text and check nothing overlaps or is clipped",
+        "Do not loosen fonts in code blocks or icon fonts; the selectors above avoid generic elements like span and i",
+        "Combining with low-vision zoom profiles can make lines very short; prefer the larger font and keep the 70ch limit"
+      ],
+      "wcag": [
+        "1.4.12 Text Spacing",
+        "1.4.8 Visual Presentation",
+        "1.4.4 Resize Text",
+        "3.1.5 Reading Level",
+        "2.4.6 Headings and Labels"
+      ],
+      "sources": [
+        {
+          "title": "British Dyslexia Association: Dyslexia friendly style guide",
+          "url": "https://www.bdadyslexia.org.uk/advice/employers/creating-a-dyslexia-friendly-workplace/dyslexia-friendly-style-guide"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.12 Text Spacing",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.8 Visual Presentation",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html"
+        },
+        {
+          "title": "Wery and Diliberto (2017), The effect of a specialized dyslexia font, OpenDyslexic, on reading rate and accuracy, Annals of Dyslexia",
+          "url": "https://doi.org/10.1007/s11881-016-0127-1"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "adhd-attention",
+      "name": "ADHD and attention difficulties",
+      "also_called": [
+        "ADHD",
+        "ADD",
+        "I get distracted easily",
+        "too much going on",
+        "can't focus",
+        "attention difficulties",
+        "the page is too busy"
+      ],
+      "who": "People who find it hard to keep attention on one task when a page is busy, moving or interrupting. Animations, pop-ups, autoplay and long walls of text pull focus away from what they came to do.",
+      "prevalence": null,
+      "barriers": [
+        "Moving carousels, animations and autoplaying video compete for attention",
+        "Pop-ups, chat prompts and banners interrupt a task",
+        "Long pages with no clear next step",
+        "Many choices and calls to action shown at once",
+        "Time limits that add pressure"
+      ],
+      "adaptations": [
+        {
+          "id": "stop-css-motion",
+          "what": "Stop CSS animations, transitions and smooth scrolling so nothing moves unless the visitor moves it.",
+          "kind": "css",
+          "css": "html.otto-a11y-adhd-attention *,\nhtml.otto-a11y-adhd-attention *::before,\nhtml.otto-a11y-adhd-attention *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n  scroll-behavior: auto !important;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "focus-highlight",
+          "what": "Otto's spotlight ring around what he is pointing at is drawn thicker (4px, blue #0072B2) and stays until the visitor moves on, so the thing being talked about is unmistakable. A spotlight setting, not CSS on the page.",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "calm-otto-panel",
+          "what": "Turn off the glow around Otto's speech bubble so Otto's own panel does not add movement or visual noise.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-bubble-glow": "none"
+          },
+          "host_tokens": {},
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "one-step-at-a-time",
+          "what": "Otto guides through tasks one step at a time and waits for the visitor before giving the next step, instead of listing everything at once.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "point-to-pause-controls",
+          "what": "Otto tells the visitor where a carousel or video's own pause button is and points at it; Otto does not press it for them.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "short-chunks",
+          "what": "Otto summarises long sections into two or three short points and offers more detail only on request.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Keep replies short: one idea, then stop and check in",
+        "State the next action clearly (\"Next, press the blue 'Continue' button at the bottom\")",
+        "If the visitor wanders off-topic, gently remind them where they were in the task",
+        "Offer a quick recap of progress (\"You've done 2 of 4 steps\")"
+      ],
+      "browser_signals": [
+        "prefers-reduced-motion: reduce"
+      ],
+      "cautions": [
+        "CSS cannot stop JavaScript or video animations; say so rather than promising all motion is gone",
+        "Never hide page content, adverts or notices to reduce distraction; only point the visitor to what matters",
+        "Do not dismiss pop-ups or consent banners for the visitor; that changes what the page does",
+        "Stopping transitions can make some menus appear instantly; this is expected and harmless"
+      ],
+      "wcag": [
+        "2.2.2 Pause, Stop, Hide",
+        "2.3.3 Animation from Interactions",
+        "2.2.4 Interruptions",
+        "2.2.1 Timing Adjustable",
+        "1.4.2 Audio Control"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Making Content Usable for People with Cognitive and Learning Disabilities",
+          "url": "https://www.w3.org/TR/coga-usable/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 2.2.2 Pause, Stop, Hide",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 2.3.3 Animation from Interactions",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html"
+        },
+        {
+          "title": "WebAIM: Cognitive Disabilities",
+          "url": "https://webaim.org/articles/cognitive/"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "autism-sensory",
+      "name": "Autism and sensory sensitivity",
+      "also_called": [
+        "autistic",
+        "autism",
+        "sensory overload",
+        "the page is overwhelming",
+        "too bright and busy",
+        "sudden sounds bother me",
+        "I like things predictable"
+      ],
+      "who": "People who may be sensitive to bright, busy or moving pages and sudden sounds, and who benefit from predictable layouts and clear, literal wording. Unexpected changes and vague language can make a site stressful to use.",
+      "prevalence": null,
+      "barriers": [
+        "Autoplaying sound or video and flashing or moving content",
+        "Very bright, saturated or high-clutter designs",
+        "Unexpected changes: new windows, layout shifts, content that changes on focus",
+        "Figurative, vague or ambiguous wording and instructions",
+        "Inconsistent navigation between pages"
+      ],
+      "adaptations": [
+        {
+          "id": "stop-css-motion",
+          "what": "Stop CSS animations, transitions and smooth scrolling so the page stays still.",
+          "kind": "css",
+          "css": "html.otto-a11y-autism-sensory *,\nhtml.otto-a11y-autism-sensory *::before,\nhtml.otto-a11y-autism-sensory *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n  scroll-behavior: auto !important;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "warn-before-changes",
+          "what": "Before guiding the visitor to anything that opens a new page, window, sound or video, Otto says what will happen first.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "calm-otto-panel",
+          "what": "Use calm, low-saturation colours and no glow in Otto's own panel.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-bubble-glow": "none",
+            "--otto-surface": "#F7F7F5",
+            "--otto-surface-2": "#EEEEEA",
+            "--otto-ink": "#2B2B2B",
+            "--otto-accent": "#0072B2",
+            "--otto-on-accent": "#FFFFFF"
+          },
+          "host_tokens": {},
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "soften-images",
+          "what": "Optionally soften very bright or saturated images and video by reducing saturation a little. Text is not affected. Offer, don't apply automatically.",
+          "kind": "css",
+          "css": "html.otto-a11y-autism-sensory :where(img, video, picture, canvas) {\n  filter: saturate(0.7) brightness(0.95);\n}",
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "literal-language",
+          "what": "Otto uses literal, specific wording and avoids idioms, sarcasm and vague phrases like 'soon' or 'somewhere up there'.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "point-to-media-controls",
+          "what": "If audio or video starts by itself, Otto immediately tells the visitor where the mute or pause control is.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Use literal, precise language; name exact buttons and positions",
+        "Say what is about to happen before it happens, and what the visitor will see",
+        "Keep a steady, calm tone and consistent phrasing for the same actions",
+        "Avoid sudden exclamations or jokes that could be read literally"
+      ],
+      "browser_signals": [
+        "prefers-reduced-motion: reduce",
+        "prefers-contrast: less"
+      ],
+      "cautions": [
+        "Sensory needs vary widely: some people want less contrast, others more; ask before applying colour changes",
+        "Do not lower text contrast below 4.5:1 to make the page 'calmer'",
+        "CSS cannot stop JavaScript animations or autoplaying media; point to the page's own controls",
+        "Do not describe the visitor or assume preferences beyond what they tell Otto"
+      ],
+      "wcag": [
+        "1.4.2 Audio Control",
+        "2.2.2 Pause, Stop, Hide",
+        "2.3.3 Animation from Interactions",
+        "3.2.1 On Focus",
+        "3.2.2 On Input",
+        "3.2.3 Consistent Navigation",
+        "3.2.5 Change on Request"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Making Content Usable for People with Cognitive and Learning Disabilities",
+          "url": "https://www.w3.org/TR/coga-usable/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 3.2.5 Change on Request",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/change-on-request.html"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.2 Audio Control",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/audio-control.html"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "low-literacy",
+      "name": "Low literacy and learning disability",
+      "also_called": [
+        "I can't read well",
+        "easy read",
+        "learning disability",
+        "intellectual disability",
+        "explain it simply",
+        "the words are too hard",
+        "plain English"
+      ],
+      "who": "People who find reading long or complex text hard, including people with a learning (intellectual) disability and people who did not get much chance to learn to read. Jargon, long sentences and forms without help are the main barriers.",
+      "prevalence": null,
+      "barriers": [
+        "Long sentences, jargon, abbreviations and unexplained terms",
+        "Icons without text labels, or text without supporting pictures",
+        "Forms with unclear instructions and error messages",
+        "Important information buried in long pages",
+        "Small text and crowded layouts"
+      ],
+      "adaptations": [
+        {
+          "id": "read-aloud-plain",
+          "what": "Otto reads sections aloud and explains them in plain, everyday words, one short sentence at a time.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "explain-hard-words",
+          "what": "Otto explains unusual words, abbreviations and jargon when it meets them, without being asked.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "larger-spaced-text",
+          "what": "Make body text a bit larger with more line spacing so it is less crowded.",
+          "kind": "css",
+          "css": "html.otto-a11y-low-literacy body {\n  font-size: max(1.125em, 18px);\n}\nhtml.otto-a11y-low-literacy body :where(p, li, dd, label) {\n  line-height: 1.6 !important;\n  max-width: 65ch;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "describe-icons",
+          "what": "When the page uses icons without words, Otto says what each icon means when it points at it (\"the little cart picture is your basket\").",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "form-help",
+          "what": "Otto walks through forms one field at a time, saying what to type and giving an example, and explains any error message in plain words.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "clear-links",
+          "what": "Underline links and make focus outlines thick so clickable things are easy to spot.",
+          "kind": "css",
+          "css": "html.otto-a11y-low-literacy a[href] {\n  text-decoration: underline;\n  text-underline-offset: 0.15em;\n}\nhtml.otto-a11y-low-literacy :focus-visible {\n  outline: 3px solid #0072B2;\n  outline-offset: 3px;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Use short sentences (aim for under 15 words) and common words",
+        "Give one instruction at a time and check it worked",
+        "Offer to read things aloud and to say them again",
+        "Be respectful and adult in tone; simple does not mean childish"
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Never be patronising; the visitor is an adult making their own choices",
+        "When simplifying legal, medical or money text, say it is a summary and point to the full wording",
+        "Do not fill in forms or submit them for the visitor",
+        "Bigger text can change layouts; check nothing is cut off"
+      ],
+      "wcag": [
+        "3.1.5 Reading Level",
+        "3.1.3 Unusual Words",
+        "3.1.4 Abbreviations",
+        "3.3.2 Labels or Instructions",
+        "3.3.3 Error Suggestion",
+        "2.4.6 Headings and Labels"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Making Content Usable for People with Cognitive and Learning Disabilities",
+          "url": "https://www.w3.org/TR/coga-usable/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 3.1.5 Reading Level",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html"
+        },
+        {
+          "title": "WebAIM: Cognitive Disabilities",
+          "url": "https://webaim.org/articles/cognitive/"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "memory-processing",
+      "name": "Memory and processing difficulties",
+      "also_called": [
+        "I forget things",
+        "memory problems",
+        "brain injury",
+        "I need more time",
+        "slow down please",
+        "dementia",
+        "I lose track of steps"
+      ],
+      "who": "People who find it hard to hold several steps in mind or need more time to take information in, including some older adults, people living with dementia and people after a brain injury or stroke. Multi-step tasks, time limits and having to remember information between pages are the main barriers.",
+      "prevalence": null,
+      "barriers": [
+        "Multi-step processes with no clear sense of where you are",
+        "Time limits and sessions that expire",
+        "Having to remember codes, passwords or details from an earlier page",
+        "Information that disappears (hover pop-ups, auto-advancing content)",
+        "Fast or dense explanations"
+      ],
+      "adaptations": [
+        {
+          "id": "step-recap",
+          "what": "Otto keeps track of the task and tells the visitor where they are (\"You are on step 2 of 3: your address\") and what they have done so far.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "slower-speech",
+          "what": "Otto speaks more slowly, pauses between points and offers to repeat.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "time-limit-warning",
+          "what": "If the page shows a timer or session warning, Otto points it out and shows where the page's own 'extend time' control is.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "stop-css-motion",
+          "what": "Stop CSS animations and transitions so content does not change before the visitor has read it.",
+          "kind": "css",
+          "css": "html.otto-a11y-memory-processing *,\nhtml.otto-a11y-memory-processing *::before,\nhtml.otto-a11y-memory-processing *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n}",
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "clear-focus-and-links",
+          "what": "Underline links and draw a thick outline around the focused element and the part Otto is talking about, so the visitor can find their place again.",
+          "kind": "css",
+          "css": "html.otto-a11y-memory-processing a[href] {\n  text-decoration: underline;\n}\nhtml.otto-a11y-memory-processing :focus-visible {\n  outline: 3px solid #0072B2;\n  outline-offset: 3px;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "summary-on-return",
+          "what": "When the visitor comes back after a pause, Otto gives a short summary of what they were doing and the next step.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Speak more slowly, with pauses between steps",
+        "Repeat key information (names, numbers, the next step) and offer to say it again",
+        "Summarise progress often and before each new step",
+        "Never rush the visitor; say there is no hurry unless the page really has a time limit"
+      ],
+      "browser_signals": [
+        "prefers-reduced-motion: reduce"
+      ],
+      "cautions": [
+        "Otto must not store or read back passwords or full payment details to help memory",
+        "Otto cannot change a site's time limit; it can only point to the site's own extend control",
+        "Do not mention dementia or brain injury unless the visitor does; respond to the need they describe",
+        "Slower speech should be adjustable; too slow can also make following harder"
+      ],
+      "wcag": [
+        "2.2.1 Timing Adjustable",
+        "2.2.6 Timeouts",
+        "3.3.7 Redundant Entry",
+        "3.3.8 Accessible Authentication (Minimum)",
+        "2.4.8 Location",
+        "1.4.13 Content on Hover or Focus",
+        "3.2.6 Consistent Help"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Making Content Usable for People with Cognitive and Learning Disabilities",
+          "url": "https://www.w3.org/TR/coga-usable/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 2.2.1 Timing Adjustable",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 3.3.7 Redundant Entry",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html"
+        },
+        {
+          "title": "W3C WAI: Older Users and Web Accessibility",
+          "url": "https://www.w3.org/WAI/older-users/"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "aphasia",
+      "name": "Aphasia and language processing difficulties",
+      "also_called": [
+        "aphasia",
+        "I had a stroke",
+        "I find words hard",
+        "trouble understanding speech",
+        "trouble finding words",
+        "language processing difficulty"
+      ],
+      "who": "People who find it hard to understand or produce spoken or written language, often after a stroke or brain injury, while their thinking and knowledge are otherwise intact. Long sentences, fast speech and having to type or say exact words are hard.",
+      "prevalence": null,
+      "barriers": [
+        "Long, complex sentences and idioms",
+        "Fast speech without pauses or repetition",
+        "Forms that require typing exact words or long answers",
+        "Text-only information with no pictures or icons",
+        "Voice interfaces that expect fluent, precise commands"
+      ],
+      "adaptations": [
+        {
+          "id": "short-phrases-slow",
+          "what": "Otto speaks in short phrases with key words, slowly, with clear pauses, and repeats the key word.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "accept-any-input",
+          "what": "Otto accepts typed, spoken or short single-word replies and yes/no answers, and is patient with pauses and partial words before responding.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "yes-no-choices",
+          "what": "Otto offers choices as short yes/no questions or two clear options instead of open questions.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "point-and-show",
+          "what": "Otto's spotlight ring around what he is pointing at is drawn thicker (4px, blue #0072B2) and stays until the visitor moves on, so the thing being talked about is unmistakable. A spotlight setting, not CSS on the page.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "spacious-text",
+          "what": "Make body text a bit larger and more spaced so written words are easier to take in.",
+          "kind": "css",
+          "css": "html.otto-a11y-aphasia body {\n  font-size: max(1.125em, 18px);\n}\nhtml.otto-a11y-aphasia body :where(p, li, dd, label) {\n  line-height: 1.6 !important;\n  max-width: 65ch;\n}",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "longer-listen-window",
+          "what": "Otto waits longer before deciding the visitor has finished speaking, so slower or paused speech is not cut off.",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "weak"
+        }
+      ],
+      "otto_voice": [
+        "Short phrases, key words first, one idea at a time",
+        "Speak slowly with pauses and repeat key words; offer to repeat the whole thing",
+        "Avoid idioms, metaphors and double negatives",
+        "Wait patiently; never finish the visitor's sentence or rush them; confirm understanding with a yes/no question"
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Aphasia affects language, not intelligence; keep the tone adult and respectful",
+        "Do not guess what the visitor meant and act on it; confirm with a yes/no question first",
+        "Speech recognition may be less accurate; always allow typing as an alternative",
+        "Do not mention stroke or diagnosis unless the visitor does"
+      ],
+      "wcag": [
+        "3.1.5 Reading Level",
+        "3.3.2 Labels or Instructions",
+        "3.3.3 Error Suggestion",
+        "3.1.3 Unusual Words",
+        "2.5.3 Label in Name"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Making Content Usable for People with Cognitive and Learning Disabilities",
+          "url": "https://www.w3.org/TR/coga-usable/"
+        },
+        {
+          "title": "W3C WAI: How People with Disabilities Use the Web: Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 3.1.5 Reading Level",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html"
+        }
+      ]
+    },
+    {
+      "group": "reading-cognitive",
+      "id": "non-native-reader",
+      "name": "Reading in a second language",
+      "also_called": [
+        "English is not my first language",
+        "I don't speak English well",
+        "can you explain in my language",
+        "second language",
+        "non-native speaker",
+        "translate this",
+        "speak more simply"
+      ],
+      "who": "People reading a site in a language they are still learning. Idioms, jargon, long sentences and fast speech make it hard, even when they understand the topic well.",
+      "prevalence": null,
+      "barriers": [
+        "Idioms, slang, cultural references and wordplay",
+        "Long sentences and uncommon words",
+        "Abbreviations and unexplained acronyms",
+        "Fast or accented speech in videos without captions",
+        "Forms with local formats (dates, addresses, phone numbers) that are not explained"
+      ],
+      "adaptations": [
+        {
+          "id": "explain-in-visitor-language",
+          "what": "Otto offers to explain or summarise the page by voice in the visitor's preferred language, while the page itself stays as it is.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "simpler-wording",
+          "what": "If the visitor prefers to stay in the site's language, Otto uses common words, short sentences and no idioms.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "explain-formats",
+          "what": "Otto explains local formats on forms, such as date order, postcode or phone number format, with an example.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "keep-key-terms",
+          "what": "When explaining in another language, Otto also says the exact button or label text as written on the page so the visitor can find it.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "comfortable-text",
+          "what": "Optionally add a little line spacing and limit line length so text is easier to read slowly.",
+          "kind": "css",
+          "css": "html.otto-a11y-non-native-reader body :where(p, li, dd) {\n  line-height: 1.6 !important;\n  max-width: 70ch;\n}",
+          "strength": "optional",
+          "evidence": "weak"
+        }
+      ],
+      "otto_voice": [
+        "Ask which language the visitor prefers and use it for explanations",
+        "Speak a little more slowly and clearly; avoid idioms and slang",
+        "Quote button and label text exactly as written on the page",
+        "Say clearly that legal, medical or payment wording is a translation or summary and the page's own text is what counts"
+      ],
+      "browser_signals": [
+        "navigator.languages / Accept-Language differs from the page's lang attribute"
+      ],
+      "cautions": [
+        "Machine translation can be wrong; flag that important terms (prices, legal terms, medical information) should be checked on the original page",
+        "Do not assume a language from the visitor's accent or name; ask, or use the browser language as a hint only",
+        "Do not rewrite the page content itself; explanations are spoken by Otto",
+        "Being a non-native reader is not a disability; do not apply other cognitive profiles unless asked"
+      ],
+      "wcag": [
+        "3.1.1 Language of Page",
+        "3.1.2 Language of Parts",
+        "3.1.3 Unusual Words",
+        "3.1.4 Abbreviations",
+        "3.1.5 Reading Level",
+        "3.3.2 Labels or Instructions"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Understanding SC 3.1.5 Reading Level",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 3.1.3 Unusual Words",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/unusual-words.html"
+        },
+        {
+          "title": "plainlanguage.gov: Federal Plain Language Guidelines",
+          "url": "https://www.plainlanguage.gov/guidelines/"
+        }
+      ]
+    },
+    {
+      "group": "motion-motor",
+      "id": "photosensitive-epilepsy",
+      "name": "Photosensitive epilepsy (flashing and flicker sensitivity)",
+      "also_called": [
+        "photosensitive epilepsy",
+        "flashing lights trigger seizures",
+        "I have epilepsy",
+        "flicker sensitive",
+        "strobe sensitive",
+        "flashing makes me unwell",
+        "seizures from screens"
+      ],
+      "who": "People whose seizures can be triggered by flashing or flickering light, fast-changing high-contrast patterns or saturated red flashes. On the web the risk comes from flashing video, GIFs, banners, carousels and strobing effects.",
+      "prevalence": "approx. 3% of people with epilepsy are photosensitive (Epilepsy Society, UK)",
+      "barriers": [
+        "Autoplaying video, GIFs or ads that flash or flicker",
+        "Strobe, glitch or rapid colour-cycling effects on banners and hero sections",
+        "High-contrast striped or checkered patterns that move or scroll",
+        "Saturated red flashes (e.g. alerts that blink red)",
+        "No way to pause, stop or hide moving content before it starts"
+      ],
+      "adaptations": [
+        {
+          "id": "stop-all-animation",
+          "what": "Stop CSS animations and transitions on the page and Otto's panel so nothing blinks, pulses or cycles; content stays visible in its final state.",
+          "kind": "css",
+          "css": "html.otto-a11y-photosensitive-epilepsy *, html.otto-a11y-photosensitive-epilepsy *::before, html.otto-a11y-photosensitive-epilepsy *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n  scroll-behavior: auto !important;\n}\nhtml.otto-a11y-photosensitive-epilepsy { scroll-behavior: auto !important; }\nhtml.otto-a11y-photosensitive-epilepsy * { background-attachment: scroll !important; }",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "otto-no-flash",
+          "what": "Otto never blinks its spotlight, never flashes colours and never uses quick light changes. Its own eye-blink is kept slow and occasional (well under 3 per second) or turned off, and its glow is removed.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-bubble-glow": "transparent"
+          },
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "otto-still-spotlight",
+          "what": "Otto stops walking and gliding: it moves by appearing in the new place (or a short fade under 200ms), the spotlight ring jumps to the target instead of sliding, and the ring is a steady outline with no pulse, glow sweep or bounce. Gestures are kept small and slow.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "warn-before-media",
+          "what": "Before pointing at or scrolling to a video, GIF, carousel or animated ad, Otto says what it is and asks whether to go there; it never starts media itself.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "pause-autoplay-media",
+          "what": "Offer to pause autoplaying videos and reduce GIFs to a still frame where the page provides a pause control (Otto tells the visitor where that control is and spotlights it; it does not press it).",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "soften-patterns",
+          "what": "Lower the intensity of images and video slightly so any unexpected flash is less extreme. This reduces, but does not remove, risk.",
+          "kind": "css",
+          "css": "html.otto-a11y-photosensitive-epilepsy :is(video, img[src$='.gif'], canvas, iframe) {\n  filter: brightness(0.85) contrast(0.85) saturate(0.8);\n}",
+          "strength": "optional",
+          "evidence": "weak"
+        }
+      ],
+      "otto_voice": [
+        "Calm and matter-of-fact; never describe or simulate flashing.",
+        "Say up front when an area of the page has moving or flashing media and offer to skip it.",
+        "If the visitor says they feel unwell, stop moving immediately and offer to pause and leave the page as it is."
+      ],
+      "browser_signals": [
+        "prefers-reduced-motion: reduce"
+      ],
+      "cautions": [
+        "CSS cannot stop GIFs, canvas, WebGL or video frames from flashing; Otto must not claim a page is 'safe'. Say it has reduced motion it can control.",
+        "Do not hide or remove page content to stop flashing; point to the page's own pause control instead.",
+        "Never give medical advice; if someone mentions a seizure, suggest they stop using the screen and follow their own care plan or seek help.",
+        "Ask before turning on the image-dimming filter, since it also affects people who rely on photo detail."
+      ],
+      "wcag": [
+        "2.3.1 Three Flashes or Below Threshold",
+        "2.3.2 Three Flashes",
+        "2.2.2 Pause, Stop, Hide",
+        "2.3.3 Animation from Interactions"
+      ],
+      "sources": [
+        {
+          "title": "Understanding SC 2.3.1 Three Flashes or Below Threshold (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html"
+        },
+        {
+          "title": "Understanding SC 2.2.2 Pause, Stop, Hide (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html"
+        },
+        {
+          "title": "Epilepsy Society (UK) — photosensitive epilepsy information",
+          "url": "https://epilepsysociety.org.uk/"
+        }
+      ]
+    },
+    {
+      "group": "motion-motor",
+      "id": "vestibular-motion",
+      "name": "Vestibular disorder / motion sensitivity",
+      "also_called": [
+        "motion sickness",
+        "vestibular disorder",
+        "animations make me dizzy",
+        "reduce motion",
+        "vertigo",
+        "parallax makes me sick",
+        "stop the animations",
+        "less movement"
+      ],
+      "who": "People whose balance system is affected, or who get dizziness, nausea or headaches from on-screen movement. Parallax, zooming, sliding panels, auto-scrolling and large moving characters can all be hard.",
+      "prevalence": null,
+      "barriers": [
+        "Parallax scrolling and background layers moving at different speeds",
+        "Smooth or animated scrolling that drags the whole page",
+        "Zoom, slide-in and spin animations triggered by scrolling or clicking",
+        "Auto-advancing carousels and looping background video",
+        "An animated character walking across the screen and a spotlight gliding around"
+      ],
+      "adaptations": [
+        {
+          "id": "reduced-motion",
+          "what": "Turn animations and transitions to almost zero length, make scrolling jump instead of glide, and stop fixed-background parallax.",
+          "kind": "css",
+          "css": "html.otto-a11y-vestibular-motion *, html.otto-a11y-vestibular-motion *::before, html.otto-a11y-vestibular-motion *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n  scroll-behavior: auto !important;\n}\nhtml.otto-a11y-vestibular-motion { scroll-behavior: auto !important; }\nhtml.otto-a11y-vestibular-motion * { background-attachment: scroll !important; }",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "otto-still",
+          "what": "Otto stops walking and gliding: it moves by appearing in the new place (or a short fade under 200ms), the spotlight ring jumps to the target instead of sliding, and the ring is a steady outline with no pulse, glow sweep or bounce. Gestures are kept small and slow. When idle Otto stands still rather than swaying or bobbing.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "otto-no-scroll-glide",
+          "what": "When Otto needs to show something off-screen it scrolls the page instantly (scrollIntoView with behavior 'auto'), and says 'I've moved the page down to the pricing table' so the jump is not a surprise.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "otto-no-glow",
+          "what": "Remove Otto's moving glow around speech bubbles.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-bubble-glow": "transparent"
+          },
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "pause-carousels",
+          "what": "Point out carousels, background videos and auto-scrolling areas and their pause controls so the visitor can stop them.",
+          "kind": "voice",
+          "strength": "optional",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Describe where things are in words ('the menu at the top right') rather than relying on movement to show them.",
+        "Warn before any page jump or large change on screen.",
+        "Offer to stay hidden and talk only if even a still character is distracting."
+      ],
+      "browser_signals": [
+        "prefers-reduced-motion: reduce"
+      ],
+      "cautions": [
+        "Reduced motion means less non-essential motion, not no feedback: keep instant state changes (e.g. a focus ring appearing) visible.",
+        "Setting durations near zero can make some scripts that wait for 'transitionend' behave oddly; 0.01ms (not 0) keeps those events firing.",
+        "Respect prefers-reduced-motion automatically, but still confirm with the visitor before applying page-wide changes when the signal is absent."
+      ],
+      "wcag": [
+        "2.3.3 Animation from Interactions",
+        "2.2.2 Pause, Stop, Hide"
+      ],
+      "sources": [
+        {
+          "title": "Understanding SC 2.3.3 Animation from Interactions (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html"
+        },
+        {
+          "title": "Vestibular Disorders Association (VeDA)",
+          "url": "https://vestibular.org/"
+        },
+        {
+          "title": "Media Queries Level 5: prefers-reduced-motion (W3C)",
+          "url": "https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion"
+        }
+      ]
+    },
+    {
+      "group": "motion-motor",
+      "id": "migraine",
+      "name": "Migraine and light sensitivity",
+      "also_called": [
+        "migraine",
+        "bright screens hurt my eyes",
+        "light sensitive",
+        "photophobia",
+        "screen gives me headaches",
+        "too bright",
+        "make it dimmer",
+        "calmer colours"
+      ],
+      "who": "People who get migraines or headaches that can be set off or made worse by bright screens, glare, strong contrast, flicker, busy patterns and motion.",
+      "prevalence": null,
+      "barriers": [
+        "Large areas of bright white background",
+        "Flashing, flicker or fast animation",
+        "Busy, high-contrast striped or patterned backgrounds",
+        "Saturated, vivid colours and glowing effects",
+        "Lots of moving elements competing for attention"
+      ],
+      "adaptations": [
+        {
+          "id": "reduced-motion",
+          "what": "Stop non-essential animation, transitions and smooth scrolling on the page.",
+          "kind": "css",
+          "css": "html.otto-a11y-migraine *, html.otto-a11y-migraine *::before, html.otto-a11y-migraine *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n  scroll-behavior: auto !important;\n}\nhtml.otto-a11y-migraine { scroll-behavior: auto !important; }\nhtml.otto-a11y-migraine * { background-attachment: scroll !important; }",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "otto-calm-palette",
+          "what": "Give Otto's panel a softer, warm off-white surface with dark grey text (about 13:1 contrast) and a blue accent instead of bright white and glow.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-surface": "#F2EFE8",
+            "--otto-surface-2": "#E8E4DA",
+            "--otto-ink": "#2B2B2B",
+            "--otto-muted": "#545454",
+            "--otto-accent": "#0072B2",
+            "--otto-on-accent": "#FFFFFF",
+            "--otto-bubble-otto-bg": "#F2EFE8",
+            "--otto-bubble-otto-ink": "#2B2B2B",
+            "--otto-bubble-glow": "transparent"
+          },
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "soften-page-background",
+          "what": "Replace pure white page backgrounds with a soft off-white, keeping dark text at well over 4.5:1 contrast.",
+          "kind": "tokens",
+          "host_tokens": {
+            "background|bg|surface|page-bg": "#F2EFE8"
+          },
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "dim-media",
+          "what": "Slightly lower brightness of large images and video to reduce glare.",
+          "kind": "css",
+          "css": "html.otto-a11y-migraine :is(img, video, picture, canvas) {\n  filter: brightness(0.85);\n}",
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "otto-still",
+          "what": "Otto stops walking and gliding: it moves by appearing in the new place (or a short fade under 200ms), the spotlight ring jumps to the target instead of sliding, and the ring is a steady outline with no pulse, glow sweep or bounce. Gestures are kept small and slow.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "suggest-dark-mode",
+          "what": "Point out the site's own dark mode or the device's dark mode / brightness setting, since these work better than anything Otto can inject.",
+          "kind": "voice",
+          "strength": "optional",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Speak softly and at a relaxed pace; keep answers short.",
+        "Offer to read content aloud so the visitor can look away from the screen.",
+        "Avoid sudden sounds; do not use chimes or alert noises."
+      ],
+      "browser_signals": [
+        "prefers-reduced-motion: reduce",
+        "prefers-color-scheme: dark",
+        "prefers-contrast: less"
+      ],
+      "cautions": [
+        "Light sensitivity is individual: some prefer dark mode, others find light text on dark harder. Ask which is more comfortable rather than assuming.",
+        "Lowering contrast helps some people but can break 4.5:1 text contrast for others; never drop text below 4.5:1.",
+        "Evidence for specific tints or 'migraine colours' is weak; offer them as options only.",
+        "No medical claims; do not suggest the site can prevent migraines."
+      ],
+      "wcag": [
+        "2.3.1 Three Flashes or Below Threshold",
+        "2.2.2 Pause, Stop, Hide",
+        "2.3.3 Animation from Interactions",
+        "1.4.8 Visual Presentation"
+      ],
+      "sources": [
+        {
+          "title": "Understanding SC 2.3.3 Animation from Interactions (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html"
+        },
+        {
+          "title": "Understanding SC 1.4.8 Visual Presentation (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html"
+        },
+        {
+          "title": "Media Queries Level 5: user preference media features (W3C)",
+          "url": "https://www.w3.org/TR/mediaqueries-5/"
+        }
+      ]
+    },
+    {
+      "group": "motion-motor",
+      "id": "motor-dexterity",
+      "name": "Tremor, limited dexterity or motor impairment",
+      "also_called": [
+        "tremor",
+        "shaky hands",
+        "hard to click small buttons",
+        "limited dexterity",
+        "arthritis in my hands",
+        "Parkinson's",
+        "bigger buttons",
+        "I can't use a mouse well"
+      ],
+      "who": "People who find precise pointing, clicking, dragging or holding a mouse hard, for example because of tremor, arthritis, limb difference or muscle weakness. Small, close-together controls and hover-only menus are the main problems.",
+      "prevalence": null,
+      "barriers": [
+        "Tiny buttons, icons and close (x) buttons",
+        "Links and controls packed close together, so the wrong one gets hit",
+        "Hover-only menus that close when the pointer slips",
+        "Drag-and-drop, sliders and gestures with no simple alternative",
+        "Time limits that expire before a task is done"
+      ],
+      "adaptations": [
+        {
+          "id": "min-target-size",
+          "what": "Make buttons and form controls at least 44 by 44 CSS pixels, and checkboxes/radios at least 24px, so they are easier to hit.",
+          "kind": "css",
+          "css": "html.otto-a11y-motor-dexterity :is(button, [role='button'], select, summary, input:not([type='checkbox'], [type='radio'], [type='hidden'])) {\n  min-block-size: 44px;\n  min-inline-size: 44px;\n}\nhtml.otto-a11y-motor-dexterity :is(input[type='checkbox'], input[type='radio']) {\n  inline-size: 24px;\n  block-size: 24px;\n}",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "spacing-between-targets",
+          "what": "Add space around links and buttons in menus and toolbars so neighbouring targets are not hit by mistake.",
+          "kind": "css",
+          "css": "html.otto-a11y-motor-dexterity :is(nav, [role='menu'], [role='toolbar'], [role='tablist']) :is(a, button, [role='menuitem'], [role='tab']) {\n  display: inline-block;\n  padding-block: 10px;\n  margin: 4px;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "otto-point-and-describe",
+          "what": "Instead of making the visitor hunt, Otto spotlights the control, scrolls it into view and says exactly where it is ('the blue Continue button, bottom right of the form'). Otto does not click it.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "voice-as-input",
+          "what": "Encourage the visitor to ask Otto by voice rather than navigating menus; Otto finds the page or section and brings it into view.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "otto-big-controls",
+          "what": "Otto's own panel buttons (mute, close, send) use at least 44px targets with space between them, and the close control is never a small corner 'x' only.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "hover-and-drag-alternatives",
+          "what": "When a menu opens on hover or a task needs dragging, Otto explains the keyboard or click alternative the page offers, or warns if there is none.",
+          "kind": "voice",
+          "strength": "optional",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Never rush; do not time out while the visitor is reaching for a control.",
+        "Give location in plain landmarks (top, left, under the photo) and offer to spotlight again.",
+        "Accept short, imprecise commands ('that one', 'next') and confirm what was meant."
+      ],
+      "browser_signals": [
+        "pointer: coarse",
+        "any-pointer: coarse"
+      ],
+      "cautions": [
+        "Larger targets can change layout on dense pages; offer to undo if anything breaks or overlaps.",
+        "Otto must not click, submit or drag on the visitor's behalf, even if asked; explain where the control is instead.",
+        "Avoid assuming a specific condition; ask what is hard (clicking, dragging, typing)."
+      ],
+      "wcag": [
+        "2.5.8 Target Size (Minimum)",
+        "2.5.5 Target Size (Enhanced)",
+        "2.5.7 Dragging Movements",
+        "2.5.1 Pointer Gestures",
+        "2.5.2 Pointer Cancellation",
+        "1.4.13 Content on Hover or Focus",
+        "2.2.1 Timing Adjustable"
+      ],
+      "sources": [
+        {
+          "title": "Understanding SC 2.5.8 Target Size (Minimum) (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html"
+        },
+        {
+          "title": "Understanding SC 2.5.5 Target Size (Enhanced) (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html"
+        },
+        {
+          "title": "WebAIM: Motor Disabilities",
+          "url": "https://webaim.org/articles/motor/"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        }
+      ]
+    },
+    {
+      "group": "motion-motor",
+      "id": "keyboard-switch",
+      "name": "Keyboard-only or switch access",
+      "also_called": [
+        "keyboard only",
+        "I don't use a mouse",
+        "switch user",
+        "switch access",
+        "I use the tab key",
+        "can't see where I am on the page",
+        "focus outline",
+        "sip and puff"
+      ],
+      "who": "People who move through a page with a keyboard, switch device, head pointer or other tool that steps from control to control. They need to see where focus is, reach every control in a sensible order, and skip repeated blocks.",
+      "prevalence": null,
+      "barriers": [
+        "Focus outline removed or too faint to see",
+        "Focused element hidden behind sticky headers, cookie banners or a floating character",
+        "No skip link, so every page means tabbing through the whole menu",
+        "Controls that only work with a mouse, or focus that gets trapped in a widget",
+        "Illogical tab order that jumps around the page"
+      ],
+      "adaptations": [
+        {
+          "id": "strong-focus-ring",
+          "what": "Show a thick two-colour focus ring (blue outline with a white halo) that is visible on light and dark backgrounds.",
+          "kind": "css",
+          "css": "html.otto-a11y-keyboard-switch :focus-visible {\n  outline: 3px solid #0072B2;\n  outline-offset: 2px;\n  box-shadow: 0 0 0 6px #FFFFFF;\n}",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "focus-not-obscured",
+          "what": "Leave room at the top and bottom when the page scrolls to a focused element, so sticky headers and Otto do not cover it.",
+          "kind": "css",
+          "css": "html.otto-a11y-keyboard-switch {\n  scroll-padding-block: 6rem 8rem;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "otto-moves-aside",
+          "what": "Otto steps out of the way (or shrinks to a small docked button) whenever the focused element would be under it, and its spotlight ring is drawn outside the focus ring, never over it.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "spotlight-moves-focus",
+          "what": "When Otto spotlights a focusable element it also moves keyboard focus there (element.focus()), so the next Tab or Enter starts from what Otto showed. If the target is not focusable, Otto says how to reach the nearest control ('press Tab twice from the search box').",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "announce-skip-links",
+          "what": "Otto tells the visitor if the page has a skip link or landmarks and how to use them, and can jump focus to the main content.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "otto-keyboard-reachable",
+          "what": "Otto's own panel is reachable with Tab, has a visible focus ring, closes with Escape and never traps focus.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        }
+      ],
+      "otto_voice": [
+        "Name the key to press ('press Enter', 'Tab three times') rather than 'click'.",
+        "After moving focus, say what now has focus.",
+        "Keep instructions to one step at a time for switch users, who may move slowly."
+      ],
+      "browser_signals": [
+        "focus-visible triggered by keyboard (Tab key used before any pointer event)",
+        "pointer: none"
+      ],
+      "cautions": [
+        "Moving focus is allowed, but never activate the element; Enter is the visitor's choice.",
+        "Do not move focus while the visitor is typing in a field; ask first.",
+        "Do not change tab order or add tabindex to page content; that can make things worse.",
+        "The white halo may clash on some designs; keep the 3px blue outline as the minimum."
+      ],
+      "wcag": [
+        "2.1.1 Keyboard",
+        "2.1.2 No Keyboard Trap",
+        "2.4.1 Bypass Blocks",
+        "2.4.3 Focus Order",
+        "2.4.7 Focus Visible",
+        "2.4.11 Focus Not Obscured (Minimum)",
+        "2.4.12 Focus Not Obscured (Enhanced)",
+        "2.4.13 Focus Appearance"
+      ],
+      "sources": [
+        {
+          "title": "Understanding SC 2.4.11 Focus Not Obscured (Minimum) (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html"
+        },
+        {
+          "title": "Understanding SC 2.4.13 Focus Appearance (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html"
+        },
+        {
+          "title": "Understanding SC 2.4.7 Focus Visible (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html"
+        },
+        {
+          "title": "WebAIM: Keyboard Accessibility",
+          "url": "https://webaim.org/techniques/keyboard/"
+        }
+      ]
+    },
+    {
+      "group": "motion-motor",
+      "id": "fatigue-low-energy",
+      "name": "Fatigue, chronic illness or limited energy",
+      "also_called": [
+        "I get tired easily",
+        "chronic fatigue",
+        "ME/CFS",
+        "long COVID",
+        "low energy",
+        "brain fog",
+        "chronic illness",
+        "keep it short"
+      ],
+      "who": "People with limited physical or mental energy, for example from chronic illness, pain or treatment side effects. Long pages, many steps, repeated typing and time limits use up energy quickly.",
+      "prevalence": null,
+      "barriers": [
+        "Long, multi-step journeys to reach one piece of information",
+        "Having to type the same details more than once",
+        "Session time-outs that lose progress",
+        "Dense pages that must be read in full to find the key point",
+        "Hard log-ins and puzzles"
+      ],
+      "adaptations": [
+        {
+          "id": "otto-summarise",
+          "what": "Otto gives the short answer first (one or two sentences), then offers more detail only if asked.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "otto-shortest-path",
+          "what": "Otto takes the visitor straight to the section or page they need and says how many steps are left ('two more fields, then Submit').",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "warn-time-limits",
+          "what": "Otto points out time-outs and any 'extend time' option, and suggests what to have ready before starting a form.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "remember-place",
+          "what": "Otto remembers where the visitor got to in this visit and can pick up from there after a break.",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "weak"
+        },
+        {
+          "id": "reduced-motion",
+          "what": "Reduce non-essential motion, which some people with fatigue find draining.",
+          "kind": "css",
+          "css": "html.otto-a11y-fatigue-low-energy *, html.otto-a11y-fatigue-low-energy *::before, html.otto-a11y-fatigue-low-energy *::after {\n  animation-duration: 0.01ms !important;\n  animation-iteration-count: 1 !important;\n  transition-duration: 0.01ms !important;\n  scroll-behavior: auto !important;\n}\nhtml.otto-a11y-fatigue-low-energy { scroll-behavior: auto !important; }\nhtml.otto-a11y-fatigue-low-energy * { background-attachment: scroll !important; }",
+          "strength": "optional",
+          "evidence": "weak"
+        }
+      ],
+      "otto_voice": [
+        "Short sentences, one idea at a time, no filler.",
+        "Offer breaks and never pressure ('take your time, I'll wait').",
+        "Ask before reading long passages aloud and offer a summary instead."
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Summaries must not drop important details such as prices, deadlines or legal terms; mention that the full text exists.",
+        "Do not fill in or submit forms for the visitor; Otto can tell them what each field needs.",
+        "Avoid assumptions about the visitor's condition; ask what would help most."
+      ],
+      "wcag": [
+        "2.2.1 Timing Adjustable",
+        "2.2.6 Timeouts",
+        "2.4.5 Multiple Ways",
+        "3.3.7 Redundant Entry",
+        "3.3.8 Accessible Authentication (Minimum)",
+        "3.2.6 Consistent Help"
+      ],
+      "sources": [
+        {
+          "title": "Understanding SC 2.2.1 Timing Adjustable (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html"
+        },
+        {
+          "title": "Understanding SC 3.3.7 Redundant Entry (WCAG 2.2)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html"
+        },
+        {
+          "title": "W3C WAI: Making Content Usable for People with Cognitive and Learning Disabilities",
+          "url": "https://www.w3.org/TR/coga-usable/"
+        }
+      ]
+    },
+    {
+      "group": "hearing-speech-other",
+      "id": "deaf",
+      "name": "Deaf (no or very little hearing)",
+      "also_called": [
+        "deaf",
+        "I can't hear",
+        "I'm Deaf",
+        "I use sign language",
+        "BSL user",
+        "ASL user",
+        "no sound please",
+        "I can't hear Otto"
+      ],
+      "who": "People who hear little or nothing, including Deaf sign-language users for whom written English may be a second language. Sound-only content and audio cues are unusable, so everything Otto says must also appear as text.",
+      "prevalence": "WHO estimates over 430 million people worldwide have disabling hearing loss (WHO fact sheet); figure covers all degrees, not only deaf people",
+      "barriers": [
+        "Spoken answers with no matching text transcript",
+        "Sound-only cues (chirps, beeps) that signal Otto is listening, thinking or done",
+        "Voice-only input with no visible way to type",
+        "Videos and audio on the host page without captions or transcripts",
+        "Dense, idiom-heavy written text for people whose first language is a sign language"
+      ],
+      "adaptations": [
+        {
+          "id": "text-mode",
+          "what": "Switch Otto to text conversation: keep the panel open with the typing box focused and stop requiring the microphone, so the visitor can ask everything by typing.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "captions-always",
+          "what": "Show every word Otto speaks as text in the panel, in step with the speech, and keep the full transcript visible and scrollable.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "visual-status",
+          "what": "Replace Otto's chirps and sound cues with visible status (a text label such as 'Listening', 'Thinking', 'Done' plus a non-colour icon), so no state is signalled by sound alone.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "mute-voice-optional",
+          "what": "Offer to turn Otto's spoken voice off entirely while keeping text answers, so audio does not play to a room the visitor cannot monitor.",
+          "kind": "voice",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "plain-wording",
+          "what": "Write answers in short, plain sentences with common words, one idea per sentence, avoiding idioms and wordplay; helps people reading in a second language such as after a sign language.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "status-banner-style",
+          "what": "Make Otto's visual status label clear and readable: larger text, strong contrast and an icon, so it works as a reliable replacement for sound cues.",
+          "kind": "css",
+          "css": "html.otto-a11y-deaf .voice-assistant__status {\n  font-size: 1rem;\n  font-weight: 600;\n  color: var(--otto-ink);\n  background: var(--otto-surface-2);\n  border: 2px solid var(--otto-border);\n  padding: 0.25em 0.6em;\n  border-radius: var(--otto-radius);\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "point-to-captions",
+          "what": "When the host page has video or audio, tell the visitor in text whether captions or a transcript are available and point to the captions control; Otto cannot add captions the site does not provide.",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Reply in text first; treat speech as an extra, not the main channel",
+        "Keep sentences short and literal; avoid idioms, sarcasm and puns",
+        "Never say 'listen to this' or refer to sounds; describe things visually",
+        "Do not ask the visitor to speak; invite them to type"
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "There is no browser setting that reveals hearing loss; only adapt when the visitor asks or chooses text mode",
+        "Use respectful terms: many sign-language users identify as culturally Deaf (capital D); do not frame this as something to fix",
+        "Plain wording must not become patronising or remove important detail",
+        "Otto cannot caption the site's own videos; say so honestly instead of implying it can",
+        "Some deaf visitors speak clearly and may still want to use voice input; keep the microphone available, not removed"
+      ],
+      "wcag": [
+        "1.2.1 Audio-only and Video-only (Prerecorded)",
+        "1.2.2 Captions (Prerecorded)",
+        "1.2.4 Captions (Live)",
+        "1.3.3 Sensory Characteristics",
+        "1.4.2 Audio Control",
+        "4.1.3 Status Messages",
+        "3.1.5 Reading Level"
+      ],
+      "sources": [
+        {
+          "title": "WebAIM: Auditory Disabilities",
+          "url": "https://webaim.org/articles/auditory/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.2.2 Captions (Prerecorded)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/captions-prerecorded.html"
+        },
+        {
+          "title": "WHO fact sheet: Deafness and hearing loss",
+          "url": "https://www.who.int/news-room/fact-sheets/detail/deafness-and-hearing-loss"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        }
+      ]
+    },
+    {
+      "group": "hearing-speech-other",
+      "id": "hard-of-hearing",
+      "name": "Hard of hearing",
+      "also_called": [
+        "hard of hearing",
+        "hearing loss",
+        "I wear hearing aids",
+        "I can't hear you well",
+        "speak louder",
+        "turn it up",
+        "partially deaf",
+        "cochlear implant"
+      ],
+      "who": "People with some hearing, often using hearing aids or cochlear implants, who may catch some speech but miss words, especially with background sound or fast talking.",
+      "prevalence": "WHO estimates over 1.5 billion people live with some degree of hearing loss (WHO fact sheet)",
+      "barriers": [
+        "Fast or quiet speech, or speech mixed with background music",
+        "Audio that autoplays with no way to pause or lower it",
+        "Answers given only by voice, so missed words cannot be re-read",
+        "High-pitched or short sound cues that are hard to hear",
+        "Videos without captions"
+      ],
+      "adaptations": [
+        {
+          "id": "captions-on",
+          "what": "Turn on live captions: show Otto's words as text while he speaks, so missed words can be read.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "slower-clearer",
+          "what": "Speak more slowly with short pauses between sentences and clear endings; do not shout or exaggerate.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "louder-voice",
+          "what": "Raise Otto's output volume where the browser allows, and offer a volume control in the panel.",
+          "kind": "voice",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "reduce-background",
+          "what": "Pause or lower background sound Otto controls (ambient chirps, music) while speaking; tell the visitor where the host page's own audio controls are.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "cues-optional",
+          "what": "Make Otto's sound cues optional and always pair them with a visual status, so nothing depends on hearing a chirp.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "repeat-on-request",
+          "what": "Offer to repeat or rephrase the last answer, and keep it on screen to re-read.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "larger-captions",
+          "what": "Make the transcript text in Otto's panel larger and higher contrast so captions are easy to follow.",
+          "kind": "css",
+          "css": "html.otto-a11y-hard-of-hearing .voice-assistant__log {\n  font-size: 1.125rem;\n  line-height: 1.5;\n  color: var(--otto-ink);\n}",
+          "strength": "optional",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Speak at a calm, slightly slower pace with short sentences",
+        "Put the key answer first so it is easy to catch",
+        "Offer to repeat or type out anything without being asked twice",
+        "Avoid talking over page audio; wait until it is quiet or paused"
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Louder is not always clearer: raising volume can distort sound in hearing aids; let the visitor choose",
+        "Do not autoplay audio to test volume",
+        "Do not exaggerate lip-reading style speech or talk down",
+        "Otto cannot change the host page's own audio or add captions to its videos"
+      ],
+      "wcag": [
+        "1.2.2 Captions (Prerecorded)",
+        "1.2.4 Captions (Live)",
+        "1.4.2 Audio Control",
+        "1.4.7 Low or No Background Audio",
+        "1.3.3 Sensory Characteristics"
+      ],
+      "sources": [
+        {
+          "title": "WHO fact sheet: Deafness and hearing loss",
+          "url": "https://www.who.int/news-room/fact-sheets/detail/deafness-and-hearing-loss"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 1.4.2 Audio Control",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/audio-control.html"
+        },
+        {
+          "title": "WebAIM: Auditory Disabilities",
+          "url": "https://webaim.org/articles/auditory/"
+        },
+        {
+          "title": "NIDCD: Quick Statistics About Hearing",
+          "url": "https://www.nidcd.nih.gov/health/statistics/quick-statistics-hearing"
+        }
+      ]
+    },
+    {
+      "group": "hearing-speech-other",
+      "id": "speech-difficulties",
+      "name": "Speech difficulties (stammering, dysarthria, non-verbal)",
+      "also_called": [
+        "I stammer",
+        "I stutter",
+        "speech difficulty",
+        "I can't speak",
+        "non-verbal",
+        "dysarthria",
+        "I'd rather type",
+        "you keep cutting me off"
+      ],
+      "who": "People whose speech is slow, repeated, interrupted or hard for speech recognition to understand, or who do not speak at all. Voice assistants often time out, cut them off or mishear them.",
+      "prevalence": "Stammering: about 1 in 100 adults (STAMMA); other speech conditions: null",
+      "barriers": [
+        "Voice input that stops listening during a pause or block",
+        "Speech recognition that mishears atypical speech",
+        "Voice-only interfaces with no typing option",
+        "Time limits that rush the response",
+        "Assistants that interrupt or guess the end of a sentence"
+      ],
+      "adaptations": [
+        {
+          "id": "type-first-class",
+          "what": "Make typing an equal first option: show the text box prominently and keep it focused, so the visitor never has to speak.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "long-endpoint",
+          "what": "Lengthen the end-of-speech timeout considerably so pauses, blocks and repetitions do not end the turn; let the visitor end it with a button or by typing.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "no-barge-in",
+          "what": "Never interrupt or start answering while the visitor may still be speaking; never finish their sentence for them.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "confirm-transcript",
+          "what": "Show what Otto heard as text and let the visitor correct it before Otto acts on a misheard request.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "tap-to-talk",
+          "what": "Offer a hold-to-talk or tap-to-start/tap-to-stop microphone mode so the visitor controls when speech starts and ends.",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "big-input",
+          "what": "Make the typing box and send button larger and easier to target.",
+          "kind": "css",
+          "css": "html.otto-a11y-speech-difficulties .voice-assistant__input {\n  font-size: 1.125rem;\n  min-height: 3rem;\n}\nhtml.otto-a11y-speech-difficulties .voice-assistant__type button {\n  min-width: 44px;\n  min-height: 44px;\n}",
+          "strength": "optional",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Wait patiently; silence is fine and is not the end of the turn",
+        "Never finish the visitor's sentence or guess ahead",
+        "If unsure what was said, show the text heard and ask to confirm, rather than asking them to repeat aloud",
+        "Do not comment on how the visitor speaks"
+      ],
+      "browser_signals": [],
+      "cautions": [
+        "Do not advise 'slow down' or 'take a breath'; that is unhelpful and can feel patronising",
+        "Longer timeouts make Otto seem slower for others; apply only when chosen",
+        "Speech difficulty does not imply any cognitive difference; keep normal language level",
+        "Do not store or analyse voice characteristics"
+      ],
+      "wcag": [
+        "2.2.1 Timing Adjustable",
+        "2.1.1 Keyboard",
+        "2.5.8 Target Size (Minimum)",
+        "3.3.1 Error Identification"
+      ],
+      "sources": [
+        {
+          "title": "STAMMA (British Stammering Association)",
+          "url": "https://stamma.org/"
+        },
+        {
+          "title": "NHS: Stammering",
+          "url": "https://www.nhs.uk/conditions/stammering/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 2.2.1 Timing Adjustable",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        }
+      ]
+    },
+    {
+      "group": "hearing-speech-other",
+      "id": "older-adults",
+      "name": "Older adults (comfort preferences)",
+      "also_called": [
+        "make it easier to read",
+        "bigger text",
+        "I'm older",
+        "my eyes aren't what they were",
+        "slow down",
+        "too fast",
+        "too complicated",
+        "senior mode"
+      ],
+      "who": "Many older people prefer larger text, stronger contrast, slower speech and fewer steps, often because of gradual changes in vision, hearing, dexterity or memory. Needs vary widely; treat these as preferences, not assumptions.",
+      "prevalence": null,
+      "barriers": [
+        "Small, low-contrast text",
+        "Small click targets and gestures that need precision",
+        "Fast speech and answers with many steps at once",
+        "Unclear icon-only buttons and jargon",
+        "Content that moves or times out"
+      ],
+      "adaptations": [
+        {
+          "id": "larger-text",
+          "what": "Increase base text size and line spacing on the page and in Otto's panel so reading is less tiring.",
+          "kind": "css",
+          "css": "html.otto-a11y-older-adults {\n  font-size: 112.5%;\n}\nhtml.otto-a11y-older-adults body {\n  line-height: 1.6;\n}",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "stronger-contrast",
+          "what": "Use darker text and clearer borders in Otto's panel for higher contrast.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-ink": "#000000",
+            "--otto-muted": "#3D3D3D",
+            "--otto-surface": "#FFFFFF",
+            "--otto-border": "#000000",
+            "--otto-line": "#595959"
+          },
+          "host_tokens": {
+            "text-muted|muted|text-secondary|gray-500": "#3D3D3D"
+          },
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "bigger-targets",
+          "what": "Enlarge buttons and links in Otto's panel to at least 44 by 44 pixels with space between them.",
+          "kind": "css",
+          "css": "html.otto-a11y-older-adults .voice-assistant button {\n  min-width: 44px;\n  min-height: 44px;\n}",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "slower-speech",
+          "what": "Speak at a slightly slower pace with pauses between steps.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "one-step-at-a-time",
+          "what": "Give instructions one step at a time and wait for 'next' before continuing; point at the exact control on the page.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "captions-on",
+          "what": "Keep Otto's words visible as text so they can be re-read.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "clear-labels",
+          "what": "Use the words shown on the page's buttons and plain terms instead of jargon or icon names.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        }
+      ],
+      "otto_voice": [
+        "Respectful, unhurried and never patronising",
+        "One step at a time; recap at the end",
+        "Use the exact labels visible on screen",
+        "Offer to repeat without making it feel like a failure"
+      ],
+      "browser_signals": [
+        "prefers-contrast: more",
+        "prefers-reduced-motion: reduce",
+        "browser zoom or default font size above 100%"
+      ],
+      "cautions": [
+        "Never infer age or apply this automatically; only on request",
+        "Avoid words like 'elderly' or 'senior' unless the visitor uses them",
+        "Larger text must not break layout; check reflow and do not hide content",
+        "Conflicts with dark-mode or light-sensitivity profiles: ask which contrast the visitor prefers"
+      ],
+      "wcag": [
+        "1.4.3 Contrast (Minimum)",
+        "1.4.4 Resize Text",
+        "1.4.12 Text Spacing",
+        "2.5.8 Target Size (Minimum)",
+        "2.2.1 Timing Adjustable",
+        "3.3.2 Labels or Instructions",
+        "2.4.6 Headings and Labels"
+      ],
+      "sources": [
+        {
+          "title": "W3C WAI: Web Accessibility for Older Users",
+          "url": "https://www.w3.org/WAI/older-users/"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        }
+      ]
+    },
+    {
+      "group": "hearing-speech-other",
+      "id": "deafblind",
+      "name": "Deafblind / braille display user",
+      "also_called": [
+        "deafblind",
+        "I use a braille display",
+        "braille",
+        "I can't see or hear",
+        "dual sensory loss",
+        "refreshable braille"
+      ],
+      "who": "People with combined sight and hearing loss, many of whom read with a refreshable braille display connected to a screen reader. Content must be text, well-structured and announced properly, with nothing relying on sound or sight alone.",
+      "prevalence": null,
+      "barriers": [
+        "Spoken-only answers that never reach the braille display",
+        "Visual-only status (animation, colour, pointing) and sound-only cues",
+        "Updates that screen readers do not announce",
+        "Long, unstructured replies that are slow to read in braille",
+        "Controls without accessible names or keyboard access"
+      ],
+      "adaptations": [
+        {
+          "id": "text-only-mode",
+          "what": "Use text-only conversation: no voice output by default, answers written into the panel and typed input focused.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "live-region",
+          "what": "Announce each new Otto message and status change through a polite ARIA live region so it reaches the screen reader and braille display.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "describe-not-point",
+          "what": "Instead of visually highlighting or pointing at things, describe them by heading, landmark and accessible name so the visitor can navigate there with screen reader commands.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "concise-structured",
+          "what": "Keep replies short with the answer first; avoid emoji, ASCII art and decorative symbols that clutter braille.",
+          "kind": "voice",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "keyboard-focus",
+          "what": "Keep all Otto controls keyboard-operable with a clearly visible focus outline, and return focus to the input after each reply.",
+          "kind": "css",
+          "css": "html.otto-a11y-deafblind .voice-assistant :focus-visible {\n  outline: 3px solid var(--otto-accent);\n  outline-offset: 2px;\n}",
+          "strength": "default",
+          "evidence": "strong"
+        }
+      ],
+      "otto_voice": [
+        "Text first; no reliance on speech, sound cues or visuals",
+        "Lead with the answer; keep messages brief so they fit braille lines",
+        "Refer to page elements by heading or button name, never by colour or position",
+        "Give the visitor time; do not time out the conversation"
+      ],
+      "browser_signals": [
+        "forced-colors: active"
+      ],
+      "cautions": [
+        "Screen reader presence cannot be reliably detected and must not be sniffed; adapt on request",
+        "Do not move focus unexpectedly or flood the live region with frequent updates",
+        "Visual highlighting is fine to keep for sighted helpers but must not be the only output",
+        "Needs vary widely: some deafblind people have usable vision or hearing; ask what works"
+      ],
+      "wcag": [
+        "1.3.1 Info and Relationships",
+        "1.3.3 Sensory Characteristics",
+        "2.1.1 Keyboard",
+        "2.4.7 Focus Visible",
+        "4.1.2 Name, Role, Value",
+        "4.1.3 Status Messages",
+        "2.2.1 Timing Adjustable"
+      ],
+      "sources": [
+        {
+          "title": "Sense (UK deafblind charity)",
+          "url": "https://www.sense.org.uk/"
+        },
+        {
+          "title": "W3C WAI: Understanding SC 4.1.3 Status Messages",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        }
+      ]
+    },
+    {
+      "group": "hearing-speech-other",
+      "id": "situational",
+      "name": "Temporary or situational needs",
+      "also_called": [
+        "I'm in a noisy place",
+        "I'm in a library",
+        "I can't use sound",
+        "my arm is broken",
+        "one hand",
+        "bright sunlight",
+        "can't see my screen",
+        "quiet mode"
+      ],
+      "who": "Anyone whose abilities are limited for a while or by their surroundings: a broken arm, holding a baby, a noisy street, a quiet library, or sun glare on a phone. Microsoft Inclusive Design calls these temporary and situational disabilities.",
+      "prevalence": null,
+      "barriers": [
+        "Voice output that cannot be used in a quiet place, or heard in a noisy one",
+        "Voice input that fails in noise",
+        "Low-contrast screens that wash out in bright light",
+        "Small targets and two-handed gestures when only one hand is free",
+        "Fine pointer actions on a moving phone"
+      ],
+      "adaptations": [
+        {
+          "id": "quiet-mode",
+          "what": "In quiet places: switch to text in and text out, mute voice and sound cues, keep captions on.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "strong"
+        },
+        {
+          "id": "noisy-mode",
+          "what": "In noisy places: keep captions on, offer typing instead of the microphone, and show what Otto heard so mistakes can be fixed.",
+          "kind": "behaviour",
+          "strength": "default",
+          "evidence": "moderate"
+        },
+        {
+          "id": "sunlight-contrast",
+          "what": "For bright light: raise Otto's panel to maximum contrast (black on white) and thicker borders so it stays readable in glare.",
+          "kind": "tokens",
+          "otto_tokens": {
+            "--otto-ink": "#000000",
+            "--otto-surface": "#FFFFFF",
+            "--otto-surface-2": "#F2F2F2",
+            "--otto-border": "#000000",
+            "--otto-muted": "#333333",
+            "--otto-bubble-otto-bg": "#FFFFFF",
+            "--otto-bubble-otto-ink": "#000000",
+            "--otto-bubble-otto-border": "#000000"
+          },
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "one-hand-targets",
+          "what": "For one-handed or temporary injury use: larger targets in Otto's panel and voice as the primary way to interact.",
+          "kind": "css",
+          "css": "html.otto-a11y-situational .voice-assistant button {\n  min-width: 48px;\n  min-height: 48px;\n}",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "voice-hands-free",
+          "what": "For a broken arm or busy hands: favour voice input and spoken answers, and let Otto scroll to or point at sections so fewer taps are needed (never clicking for the visitor).",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "moderate"
+        },
+        {
+          "id": "temporary-reset",
+          "what": "Treat these settings as temporary: offer to switch back when the visitor says the situation has changed, and do not persist them longer than the visit unless asked.",
+          "kind": "behaviour",
+          "strength": "optional",
+          "evidence": "weak"
+        }
+      ],
+      "otto_voice": [
+        "Ask briefly which mode fits now (quiet, noisy, one-handed, bright light) instead of guessing",
+        "In quiet mode, never play sound, even for confirmations",
+        "Keep answers short; the visitor may be on the move"
+      ],
+      "browser_signals": [
+        "prefers-contrast: more",
+        "pointer: coarse",
+        "prefers-color-scheme"
+      ],
+      "cautions": [
+        "Never turn on the microphone or play audio without the visitor's action",
+        "Do not assume a permanent disability; these needs change minute to minute",
+        "Sunlight mode may clash with dark-mode or light-sensitivity preferences; offer, don't force",
+        "Background noise detection should not record or upload ambient audio beyond what the visitor started"
+      ],
+      "wcag": [
+        "1.4.2 Audio Control",
+        "1.2.4 Captions (Live)",
+        "1.4.3 Contrast (Minimum)",
+        "1.4.6 Contrast (Enhanced)",
+        "2.5.1 Pointer Gestures",
+        "2.5.8 Target Size (Minimum)"
+      ],
+      "sources": [
+        {
+          "title": "Microsoft Inclusive Design",
+          "url": "https://inclusive.microsoft.design/"
+        },
+        {
+          "title": "W3C WAI: Diverse Abilities and Barriers",
+          "url": "https://www.w3.org/WAI/people-use-web/abilities-barriers/"
+        },
+        {
+          "title": "WebAIM: Motor Disabilities",
+          "url": "https://webaim.org/articles/motor/"
+        }
+      ]
+    }
+  ]
+}
