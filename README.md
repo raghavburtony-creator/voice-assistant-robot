@@ -58,6 +58,8 @@ Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the 
 
 A section is found on the page by `anchor` (an element id, best), then `target` (a `data-otto-target` id), then `selector` (last resort). Write `keywords` in the words your visitors use. When someone asks "where do I set up SSO?", Otto calls `lead_to("pricing.enterprise")`: your `onAction` gets `navigate` to `pricing` if the page has to change, and once it shows, Otto points at the section himself. If it isn't there, he says so. The model only ever sees ids, labels and keywords, never a path or a selector.
 
+To start one for an existing site, draft it from the running site: `cd web && npm run draft:site-map -- --base http://localhost:5173`. It follows same-site links (paths, and `#name` links that are routes rather than jumps within a page), takes element ids and `data-otto-target`s as sections, drops what is on every page (a menu, a heading), and writes `src/site.draft.json`; it never overwrites a file. The labels are the page's own words and there are no keywords or commands: edit them, then use it as `site.json`.
+
 Before you deploy, check the file against your running site: `cd web && npm run check:site-map -- --base http://localhost:5173`. It fails on a missing section and warns about selector-only ones.
 
 What Otto only shows, walks the visitor through or opens for them can also be reported by the page at runtime (guide targets, guided tasks and destinations), as ids checked on both ends. Commands, which change something in your app, are only ever listed in `site.json`. The page can't add one (D-23).
