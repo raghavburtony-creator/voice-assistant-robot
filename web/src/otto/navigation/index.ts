@@ -14,7 +14,12 @@
 //   })
 //   navigator.attach(bridge)                                          // tells the server the page and its targets
 //   talkButton.onclick = () => bridge.connect()
-export { createOttoNavigator, loadSiteMap } from './navigator'
+export { createOttoNavigator, loadAccessibilityProfiles, loadSiteMap } from './navigator'
 export type { NavigatorAction, NavigatorReport, NavigatorShow, NavigatorTarget, OttoNavigator, OttoNavigatorOptions } from './navigator'
 export { pageAt, parseSiteMap } from './siteMap'
 export type { SiteCommand, SiteMap, SiteMapFile, SitePage, SiteSection } from './siteMap'
+// Accessibility profiles (D-47): the data is not bundled; serve profiles.json and load it.
+export { createAccessibility } from '../accessibility/apply'
+export type { Accessibility, AccessibilityOptions, AccessibilityResult } from '../accessibility/apply'
+export { ACCESSIBILITY_ROLES, checkHostTokens, parseProfiles, stylesheet } from '../accessibility/profiles'
+export type { AccessibilityRole, ActiveProfile, Adaptation, HostTokens, Profile, Profiles, Sheet } from '../accessibility/profiles'

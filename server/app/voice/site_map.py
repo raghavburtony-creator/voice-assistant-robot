@@ -76,12 +76,30 @@ class SiteInfo(_Strict):
     description: Text
 
 
+#: The roles a site can map to its own CSS custom properties, so an accessibility profile (D-47) can recolour it.
+ACCESSIBILITY_ROLES = ("background", "text", "muted", "link", "danger", "success", "warning", "info")
+CssVar = Annotated[str, StringConstraints(pattern=r"^--[A-Za-z0-9_-]{1,60}$")]
+
+
+class SiteAccessibility(_Strict):
+    #: role -> the site's CSS custom property, e.g. {"danger": "--brand-red"}.
+    tokens: dict[str, CssVar] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _known_roles(self) -> SiteAccessibility:
+        unknown = sorted(set(self.tokens) - set(ACCESSIBILITY_ROLES))
+        if unknown:
+            raise ValueError(f"unknown accessibility roles {unknown}; use {', '.join(ACCESSIBILITY_ROLES)}")
+        return self
+
+
 class SiteMap(_Strict):
     version: int = Field(ge=1, le=1)
     site: SiteInfo
     pages: dict[PartId, Page] = Field(min_length=1, max_length=50)
     faq: list[Faq] = Field(default_factory=list, max_length=30)
     commands: list[Command] = Field(default_factory=list, max_length=30)
+    accessibility: SiteAccessibility = Field(default_factory=SiteAccessibility)
 
     @model_validator(mode="after")
     def _unique_commands(self) -> SiteMap:

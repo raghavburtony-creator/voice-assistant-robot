@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import data from './profiles.json'
 import { DOC, renderProfilesDoc } from '../../../scripts/accessibility-doc.mjs'
+import { ACCESSIBILITY_ROLES } from './profiles'
 
 // The accessibility profiles (docs/accessibility-profiles.md) are data Otto will act on, on other people's pages, so the
 // data is checked like code: its shape, that every stylesheet stays inside its own profile, that it names only Otto's
@@ -66,6 +67,12 @@ describe('accessibility profiles', () => {
     const swap = red.adaptations.find(a => a.kind === 'tokens' && a.host_tokens && Object.keys(a.host_tokens).some(k => /danger|error|red/.test(k)))
     expect(swap).toBeDefined()
     expect(red.also_called.join(' ').toLowerCase()).toContain('red')
+  })
+
+  it('host colour roles are the ones a site can declare in site.json (accessibility.tokens)', () => {
+    for (const p of profiles) for (const a of p.adaptations) {
+      for (const role of Object.keys(a.host_tokens ?? {})) expect(ACCESSIBILITY_ROLES, `${p.id}/${a.id}: ${role}`).toContain(role)
+    }
   })
 
   it('weak evidence is never applied by default', () => {

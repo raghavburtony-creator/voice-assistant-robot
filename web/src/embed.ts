@@ -2,7 +2,7 @@
 // In a real site these three imports are 'otto-mascot', 'otto-mascot/gemini' and 'otto-mascot/navigation'.
 import './otto/element/index'
 import { createGeminiVoiceBridge } from './otto/gemini/index'
-import { createOttoNavigator, loadSiteMap } from './otto/navigation/index'
+import { checkHostTokens, createAccessibility, createOttoNavigator, loadAccessibilityProfiles, loadSiteMap } from './otto/navigation/index'
 import type { OttoMascotElement } from './otto/element/element'
 
 // The site's own pages: show the section whose data-page matches the hash.
@@ -20,8 +20,13 @@ $('show-message').addEventListener('click', message)
 
 const mascot = document.querySelector('otto-mascot') as OttoMascotElement
 const site = await loadSiteMap(new URL('./site.json', import.meta.url))
+// Accessibility profiles (D-47): the site serves the data; the tokens it declared in site.json say what to recolour.
+const accessibility = createAccessibility({
+  profiles: await loadAccessibilityProfiles(new URL('./otto/accessibility/profiles.json', import.meta.url)),
+  hostTokens: checkHostTokens(site.accessibilityTokens),
+})
 const navigator = createOttoNavigator({
-  otto: mascot, site,
+  otto: mascot, site, accessibility,
   onCommand: name => { if (name === 'show_message') message(); else if (name === 'toggle_theme') document.body.classList.toggle('dark') },
 })
 
