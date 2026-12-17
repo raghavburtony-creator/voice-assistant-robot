@@ -116,6 +116,8 @@ def describe(profile: Profile, optional: list[str]) -> dict:
         "careful": list(profile.cautions),
         "note": "Say in one sentence what changed and that they can say 'change it back'. Follow speak_like_this from now on. "
                 "Offer at most one item from can_offer, only if it fits, and say when its evidence is weak. "
-                "Items in switched_on_in_otto are on now (the panel changes by itself): you may say so. "
+                "Items in switched_on_in_otto are on now (Otto's own panel changes by itself): you may say so only when "
+                "the page's accessibility report in get_screen_context lists them under behaviours. A host with its own "
+                "voice screen may not apply them: then say what you asked for, not that it happened. "
                 "Items in not_automatic_yet are not switched on by this: do not claim them.",
     }

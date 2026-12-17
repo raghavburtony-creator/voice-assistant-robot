@@ -85,13 +85,15 @@ export function behaviourFor(profiles: Profiles, active: readonly ActiveProfile[
 }
 
 /** The end-of-speech timeouts of a patient visitor (ms): a pause, a block or a long search for a word is not the end. */
-export const PATIENT_ENDPOINT = { silenceTimeoutMs: 4000, noSpeechTimeoutMs: 15_000 } as const
+export const PATIENT_ENDPOINT = { silenceTimeoutMs: 4000, noSpeechTimeoutMs: 15_000, maxTurnDurationMs: 90_000 } as const
 
 /** The microphone's end-of-turn settings with the patient endpoint applied. Never shorter than what the app configured. */
-export function vadFor<T extends { silenceTimeoutMs: number; noSpeechTimeoutMs: number }>(base: T, behaviour: Pick<Behaviour, 'patientEndpoint'>): T {
-  if (!behaviour.patientEndpoint) return base
+export function vadFor<T extends { silenceTimeoutMs: number; noSpeechTimeoutMs: number; maxTurnDurationMs: number }>(base: T, behaviour: Pick<Behaviour, 'patientEndpoint' | 'holdPauses'>): T {
+  // Never answering over the visitor needs the long wait too: held pauses under a 1 s timeout would still end the turn early.
+  if (!behaviour.patientEndpoint && !behaviour.holdPauses) return base
   return {
     ...base,
+    maxTurnDurationMs: Math.max(base.maxTurnDurationMs, PATIENT_ENDPOINT.maxTurnDurationMs),
     silenceTimeoutMs: Math.max(base.silenceTimeoutMs, PATIENT_ENDPOINT.silenceTimeoutMs),
     noSpeechTimeoutMs: Math.max(base.noSpeechTimeoutMs, PATIENT_ENDPOINT.noSpeechTimeoutMs),
   }

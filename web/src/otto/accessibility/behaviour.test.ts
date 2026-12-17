@@ -121,21 +121,26 @@ describe('turning profiles off restores everything, in either order', () => {
 
 describe('the patient end-of-speech timeout (VAD settings)', () => {
   it('is much longer than the default for the turn, and the wait for a first word', () => {
-    const patient = vadFor(DEFAULT_GATE, { patientEndpoint: true })
+    const patient = vadFor(DEFAULT_GATE, { patientEndpoint: true, holdPauses: false })
     expect(patient.silenceTimeoutMs).toBe(PATIENT_ENDPOINT.silenceTimeoutMs)
     expect(patient.silenceTimeoutMs).toBeGreaterThanOrEqual(DEFAULT_GATE.silenceTimeoutMs * 3)
     expect(patient.noSpeechTimeoutMs).toBeGreaterThan(DEFAULT_GATE.noSpeechTimeoutMs)
     // Nothing else about the gate changes.
-    expect({ ...patient, silenceTimeoutMs: 0, noSpeechTimeoutMs: 0 }).toEqual({ ...DEFAULT_GATE, silenceTimeoutMs: 0, noSpeechTimeoutMs: 0 })
+    expect(patient.maxTurnDurationMs).toBeGreaterThan(DEFAULT_GATE.maxTurnDurationMs) // a long turn is not cut at 30 s
+    expect({ ...patient, silenceTimeoutMs: 0, noSpeechTimeoutMs: 0, maxTurnDurationMs: 0 }).toEqual({ ...DEFAULT_GATE, silenceTimeoutMs: 0, noSpeechTimeoutMs: 0, maxTurnDurationMs: 0 })
   })
 
   it('is the very same settings when the profile is off', () => {
-    expect(vadFor(DEFAULT_GATE, { patientEndpoint: false })).toBe(DEFAULT_GATE)
+    expect(vadFor(DEFAULT_GATE, { patientEndpoint: false, holdPauses: false })).toBe(DEFAULT_GATE)
+  })
+
+  it('held pauses bring the long wait with them, or they would still end the turn at 1 s', () => {
+    expect(vadFor(DEFAULT_GATE, { patientEndpoint: false, holdPauses: true }).silenceTimeoutMs).toBe(PATIENT_ENDPOINT.silenceTimeoutMs)
   })
 
   it('never shortens what the app already configured', () => {
     const slow = { ...DEFAULT_GATE, silenceTimeoutMs: 9000, noSpeechTimeoutMs: 30_000 }
-    const out = vadFor(slow, { patientEndpoint: true })
+    const out = vadFor(slow, { patientEndpoint: true, holdPauses: false })
     expect([out.silenceTimeoutMs, out.noSpeechTimeoutMs]).toEqual([9000, 30_000])
   })
 })

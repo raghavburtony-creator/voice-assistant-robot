@@ -220,7 +220,7 @@ export default function VoiceAssistant({ assistant, onClose, behaviour = NO_BEHA
     error: error || 'The voice guide stopped unexpectedly.',
   }[status]
 
-  const view = visualStatus(status, turnPhase, { typing: !micSending, fallback: statusText })
+  const view = visualStatus(status, turnPhase, { typing: !micReady, fallback: statusText })
   const lastAnswer = [...transcript].reverse().find(entry => entry.role === 'assistant')
 
   // The Undo button goes away once pressed (nothing undoes an undo), so focus moves to the panel title instead of being lost.

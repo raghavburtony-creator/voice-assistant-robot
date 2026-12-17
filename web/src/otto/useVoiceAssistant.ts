@@ -171,6 +171,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
   const turnTimer = useRef<number | undefined>(undefined)
   /** Frames sent for the visitor's current turn: a turn with nothing sent is not one Otto will answer. */
   const micSent = useRef(0)
+  /** Talk was just pressed: the first frame opens the held-pause gate's turn. */
+  const pushFresh = useRef(false)
   const answerBuilding = useRef<ArrayBuffer[]>([])
   const answerBytes = useRef(0)
   const lastAnswer = useRef<ArrayBuffer[]>([])
@@ -467,7 +469,12 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
       if (talkModeRef.current === 'open') {
         turn.configure(vadFor(VAD, behave), behave.holdPauses)
         upstream(turn.frame(frame, audio.frameRms(frame), performance.now()))
-      } else if (behave.holdPauses) upstream(pushTurn.frame(frame, audio.frameRms(frame), performance.now()))
+      } else if (behave.holdPauses) {
+        // Talk is the visitor's own gate, so the turn is open from the press: even quiet speech is sent, and only a long
+        // pause is held back. (A gate that waited for speech to start could swallow a quiet voice.)
+        if (pushFresh.current) { pushFresh.current = false; upstream(pushTurn.interrupted([], performance.now())) }
+        upstream(pushTurn.frame(frame, audio.frameRms(frame), performance.now()))
+      }
       else if (ws.readyState === WebSocket.OPEN) { ws.send(frame); micSent.current++ }
       levelRef.current = peak
       if (peak > MIC_HEARD_LEVEL) {
@@ -578,7 +585,8 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
             break
           case 'transcript':
             addTranscript(message.role, message.text)
-            if (message.role === 'assistant') setTurnPhase('answering')
+            // A trailing chunk after the turn is complete is not a new answer: it must not leave "answering" on.
+            if (message.role === 'assistant' && turnRef.current !== 'done') setTurnPhase('answering')
             break
           case 'interrupted':
             turns.current.onInterrupted()
@@ -595,7 +603,9 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
           case 'turn_complete':
             diagnosticRef.current?.({ type: 'turn_complete' })
             player.current?.endTurn()
+            // An answer whose audio was not kept (too long, or text only) must not leave an older one behind for Repeat.
             if (answerBuilding.current.length && Number.isFinite(answerBytes.current)) { lastAnswer.current = answerBuilding.current; setCanRepeat(true) }
+            else { lastAnswer.current = []; setCanRepeat(false) }
             answerBuilding.current = []
             answerBytes.current = 0
             setTurnPhase('done')
@@ -744,7 +754,7 @@ export function useVoiceAssistant({ language, page, onAction, createSocket, onDi
     const next = !talkingRef.current
     talkingRef.current = next
     setTalking(next)
-    if (next) { micSent.current = 0; interruptRef.current() }
+    if (next) { micSent.current = 0; pushFresh.current = true; interruptRef.current() }
     if (!next) {
       levelRef.current = 0
       sendMicOff()
