@@ -8,12 +8,17 @@ export type SiteSection = { label: string; description?: string; anchor?: string
 /** A page of the site. `path` is where it lives (a path or a hash route), for hosts that navigate by URL. */
 export type SitePage = { title: string; path: string; purpose: string; how_to?: string[]; sections?: Record<string, SiteSection> }
 export type SiteCommand = { id: string; label: string }
-export type SiteMapFile = { version: 1; site: { description: string }; pages: Record<string, SitePage>; faq?: { q: string; a: string }[]; commands?: SiteCommand[] }
+export type SiteMapFile = { version: 1; site: { description: string }; pages: Record<string, SitePage>; faq?: { q: string; a: string }[]; commands?: SiteCommand[]
+  /** role -> the site's CSS custom property, for accessibility profiles (D-47). */
+  accessibility?: { tokens?: Record<string, string> } }
 
 /** A page or section id: a runtime id without dots, so "page.section" splits back unambiguously. */
 const PART = /^[A-Za-z0-9][A-Za-z0-9_:-]{0,30}$/
 const RUNTIME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 const COMMAND = /^[a-z][a-z0-9_]{0,39}$/
+/** Accessibility roles a site may map to its own CSS custom properties (the same list as accessibility/profiles.ts). */
+const ROLE = /^(background|text|muted|link|danger|success|warning|info)$/
+const CSS_VAR = /^--[A-Za-z0-9_-]{1,60}$/
 
 // Hand-written rather than a schema library: this ships in otto-mascot/navigation, on other people's pages, so it stays small.
 type Check = (value: unknown, at: string) => void
@@ -64,7 +69,8 @@ const page = object({ title: text(80), path, purpose: text(300), 'how_to?': list
 const command = object({ id: pattern(COMMAND, 'a command id (a-z, 0-9, _)'), label: text(80) })
 const siteFile: Check = (v, at) => {
   object({ version: (x, a) => { if (x !== 1) fail(a, 'must be 1') }, site: object({ description: text(300) }),
-    pages: record(PART, page, 50), 'faq?': list(object({ q: text(300), a: text(600) }), 30), 'commands?': list(command, 30) })(v, at)
+    pages: record(PART, page, 50), 'faq?': list(object({ q: text(300), a: text(600) }), 30), 'commands?': list(command, 30),
+    'accessibility?': object({ 'tokens?': record(ROLE, pattern(CSS_VAR, 'a CSS custom property (--name)'), 8) }) })(v, at)
   const f = v as SiteMapFile
   if (!Object.keys(f.pages).length) fail('pages', 'a site map needs a page')
   const ids = (f.commands ?? []).map(c => c.id)
@@ -74,6 +80,8 @@ const siteFile: Check = (v, at) => {
 export type SiteMap = {
   readonly pages: Readonly<Record<string, SitePage>>
   readonly commands: readonly SiteCommand[]
+  /** role -> the site's CSS custom property (site.json accessibility.tokens), for accessibility profiles (D-47). */
+  readonly accessibilityTokens: Readonly<Record<string, string>>
   isPage(value: unknown): value is string
   section(page: string, section: string): SiteSection | null
   path(page: string): string | null
@@ -84,16 +92,17 @@ export type SiteMap = {
 export function parseSiteMap(raw: unknown): SiteMap {
   siteFile(raw, '')
   const file = raw as SiteMapFile
-  return siteMapOf(file.pages, file.commands ?? [])
+  return siteMapOf(file.pages, file.commands ?? [], file.accessibility?.tokens ?? {})
 }
 
 /** The lookups over pages and commands that are already known to be valid (the bundled file, checked by the server's tests). */
-export function siteMapOf(pages: Readonly<Record<string, SitePage>>, commands: readonly SiteCommand[]): SiteMap {
+export function siteMapOf(pages: Readonly<Record<string, SitePage>>, commands: readonly SiteCommand[], accessibilityTokens: Readonly<Record<string, string>> = {}): SiteMap {
   const isPage = (value: unknown): value is string => typeof value === 'string' && Object.hasOwn(pages, value)
   const ids = new Set(commands.map(c => c.id))
   return {
     pages,
     commands,
+    accessibilityTokens,
     isPage,
     section: (page, section) => {
       const sections = isPage(page) ? pages[page].sections : undefined

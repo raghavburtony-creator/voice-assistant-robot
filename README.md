@@ -15,8 +15,9 @@ Where the project is going, and how to work on it: [docs/architecture/README.md]
 
 - **Voice and checked actions:** real-time audio/text, server-owned tools and host-controlled page actions ([A4](docs/architecture/voice-session.md), [A6](docs/architecture/tools-and-actions.md)).
 - **Awareness and guidance:** page context, guided tasks, target highlighting and readable cards ([A6](docs/architecture/tools-and-actions.md)).
-- **Robot experiences:** original WebGL 2 mascot and movement ([A2](docs/architecture/frontend.md)). Camera and screen sharing moved to their own repository (D-47), as hand control did (D-43); phone AR was removed (D-44).
+- **Robot experiences:** original WebGL 2 mascot and movement ([A2](docs/architecture/frontend.md)). Camera and screen sharing moved to their own repository (D-48), as hand control did (D-43); phone AR was removed (D-44).
 - **Memory and longer-running work:** visitor-controlled memory, privacy rules and durable tasks ([A7](docs/architecture/memory-and-privacy.md), [A8](docs/architecture/extensions-and-tasks.md)).
+- **Accessibility profiles:** 26 needs (colour blindness, low vision, dyslexia, ADHD, epilepsy, motion sensitivity, deaf and hard of hearing, and more). When a visitor tells Otto about one, he adapts the page and how he speaks, for that visit: [docs/accessibility-profiles.md](docs/accessibility-profiles.md) (D-47).
 - **Operations:** privacy-filtered session/turn telemetry and bounded metrics ([A4](docs/architecture/voice-session.md)).
 
 ## Run it
@@ -57,6 +58,8 @@ Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the 
 ```
 
 A section is found on the page by `anchor` (an element id, best), then `target` (a `data-otto-target` id), then `selector` (last resort). Write `keywords` in the words your visitors use. When someone asks "where do I set up SSO?", Otto calls `lead_to("pricing.enterprise")`: your `onAction` gets `navigate` to `pricing` if the page has to change, and once it shows, Otto points at the section himself. If it isn't there, he says so. The model only ever sees ids, labels and keywords, never a path or a selector.
+
+To start one for an existing site, draft it from the running site: `cd web && npm run draft:site-map -- --base http://localhost:5173`. It follows same-site links (paths, and `#name` links that are routes rather than jumps within a page), takes element ids and `data-otto-target`s as sections, drops what is on every page (a menu, a heading), and writes `src/site.draft.json`; it never overwrites a file. The labels are the page's own words and there are no keywords or commands: edit them, then use it as `site.json`.
 
 Before you deploy, check the file against your running site: `cd web && npm run check:site-map -- --base http://localhost:5173`. It fails on a missing section and warns about selector-only ones.
 

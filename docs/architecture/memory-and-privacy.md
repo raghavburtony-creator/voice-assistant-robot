@@ -2,7 +2,7 @@
 > **Responsibilities and boundaries:** Session-only voice/perception state is separate from opted-in identity-scoped memory and task continuity. The visitor confirms each memory write/update/forget proposal.
 > **Relationships and contracts:** Memory proposal messages are ephemeral until confirmed; record stores, audit metadata, withdrawal markers and continuity records have separate retention/deletion rules.
 > **Status:** Memory, consent, the durable result outbox, and CTX-01's one-use ID-only handoff store are implemented in server and web source/tests.
-> **Decisions:** D-17, D-21 (superseded by D-47), D-26, D-31 (superseded by D-43), D-34, D-35, D-36, D-47; Q-03, Q-07, Q-12, Q-14, Q-15.
+> **Decisions:** D-17, D-21 (superseded by D-48), D-26, D-31 (superseded by D-43), D-34, D-35, D-36, D-48; Q-03, Q-07, Q-12, Q-14, Q-15.
 > **Implementation:** server/app/voice/memory_service.py; memory_consent.py; forget.py; privacy.py; continuity.py; route.py; bridge.py; session/memory_panel.py; session/inbox.py; outbox.py; handoff.py; context_steward.py; web voice panel, context-pressure messages and visitor-selected task/decision handoff.
 > **Tests:** server/tests/test_memory_service.py; test_memory_consent.py; test_privacy.py; test_continuity.py; test_outbox.py; test_handoff.py; test_context_steward.py; durable-task integration tests; web message and lab reconnect tests.
 > **Related:** A4–A6, A8, A10; memory-and-privacy decision topic; UML 06–07.
@@ -17,7 +17,7 @@
 ### Privacy and lifecycle invariants
 
 - Session-only voice/perception state is discarded at session end (D-04).
-- Otto takes no camera or screen frames: sharing moved out of Otto (D-47).
+- Otto takes no camera or screen frames: sharing moved out of Otto (D-48).
 - Cross-session task continuity is a narrow host-scoped record, not general visitor memory (D-20, D-26).
 - Memory and durable-work persistence follow the data-class table below (`server/app/voice/privacy.py`): permitted text is redacted before it is written, a redacted memory record is `sensitive`, memory audit rows retain metadata only, and a host can delete memory, continuity and all durable-work rows for one identity with `forget_identity` (see [Privacy](#privacy)). The hashed withdrawal marker remains until the host explicitly re-enables continuity. The anonymous web owner (D-34) has `memory_opt_in` false until the visitor opts in, so the six-kind store, FTS5 search and policy-gated tools are inert until then (MEM-02/MEM-03). MEM-04 adds the visitor's memory panel: the switch is the opt-in itself (the server flips that session's `memory_opt_in` and binds the owner), records are listed by kind including sensitive ones for review, and a visitor may forget one record or confirm owner-wide forgetting. Switching memory off hides records without deleting them and ends the open conversation, because the system prompt is fixed when the live connection opens and only a new session drops old memory from the model. Forget all calls `forget_identity` (memory, never-relearn hashes and saved continuity), leaves the session memory-disabled, also ends the open conversation, and the web client then deletes its owner cookie so the next session starts as a fresh owner. Every add/update/forget proposal is individually visitor-confirmed. Owner-written records are model-locked. Restart persistence proof is MEM-05.
 - Research and extension outputs remain untrusted data. They do not widen tool permissions or become actions without the normal checked path.
@@ -25,8 +25,8 @@
 | Data class | May persist | Sensitivity | Retention (existing rule) | Redaction |
 |---|---|---|---|---|
 | Voice transcript | no | sensitive | Not stored by the kit; session only (D-04); never in continuity (D-26) | not stored |
-| Screenshot | no | sensitive | Otto takes none since D-47; never kept | not stored |
-| Camera frame | no | sensitive | Otto takes none since D-47; never kept | not stored |
+| Screenshot | no | sensitive | Otto takes none since D-48; never kept | not stored |
+| Camera frame | no | sensitive | Otto takes none since D-48; never kept | not stored |
 | File | no | sensitive | The kit stores no files | not stored |
 | Tool arguments | no | sensitive | Not stored; the session audit keeps decision and outcome | not stored |
 | Tool results | no | normal | Not stored beyond the session | not stored |
@@ -92,4 +92,4 @@ It deletes every memory record and hash-only never-relearn marker for that scope
 
 ## Sharing the screen or the camera
 
-Otto no longer shares the screen or the camera. Both left Otto for their own repository (D-47), where D-21's rules (a press per share, a visible Stop, still frames only, nothing kept) still apply. The voice panel has no Share screen or Show camera control, and the server has no frame path.
+Otto no longer shares the screen or the camera. Both left Otto for their own repository (D-48), where D-21's rules (a press per share, a visible Stop, still frames only, nothing kept) still apply. The voice panel has no Share screen or Show camera control, and the server has no frame path.

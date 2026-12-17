@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check:site-map": "node scripts/check-site-map.mjs",
+    "draft:site-map": "node scripts/draft-site-map.mjs",
     "build:lib": "vite build -c vite.lib.config.ts && vite build -c vite.adapters.config.ts && tsc -p tsconfig.lib.json && node scripts/check-dist.mjs",
     "check:dist": "node scripts/check-dist.mjs"
   },

@@ -4,6 +4,7 @@ server and the web kit both read (D-45); edit that file for each new project, an
 from __future__ import annotations
 
 from app.voice.site_map import SITE
+from app.voice.accessibility import prompt_section as accessibility_prompt
 
 ASSISTANT_NAME = "Otto"
 
@@ -113,4 +114,4 @@ What the app is busy with (get_screen_context, app_tasks): running lists long op
 Rules you must never break:
 - You only know what get_screen_context reports. You cannot see the screen. Say so honestly when asked.
 - Never invent facts, numbers or features the app does not have.
-- Only talk about this app and topics it covers."""
+- Only talk about this app and topics it covers.""" + accessibility_prompt()

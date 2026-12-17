@@ -3,6 +3,7 @@
 
 import { z } from 'zod'
 import { COMMANDS, isPage, siteSection, type CommandName } from '../otto.config'
+import { PROFILES } from './accessibility/bundled'
 import { GUIDE_TASK_MOVES, type GuideTaskMove } from './guidance/task'
 import { isRuntimeId } from './runtimeId'
 
@@ -16,7 +17,7 @@ const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('turn_complete') }),
   // A visitor turn starts (D-38); the browser's telemetry names this id.
   z.object({ type: z.literal('turn'), id: z.string().regex(/^[0-9a-f]{16}$/) }),
-  z.object({ type: z.literal('action'), action: z.string(), page: z.unknown().optional(), section: z.unknown().optional(), name: z.unknown().optional(), target: z.unknown().optional(), task: z.unknown().optional(), step: z.unknown().optional(), move: z.unknown().optional(), card: z.unknown().optional(), destination: z.unknown().optional(), turn: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined) }),
+  z.object({ type: z.literal('action'), action: z.string(), page: z.unknown().optional(), section: z.unknown().optional(), apply: z.unknown().optional(), optional: z.unknown().optional(), clear: z.unknown().optional(), name: z.unknown().optional(), target: z.unknown().optional(), task: z.unknown().optional(), step: z.unknown().optional(), move: z.unknown().optional(), card: z.unknown().optional(), destination: z.unknown().optional(), turn: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined) }),
   z.object({ type: z.literal('avatar'), event: z.unknown() }),
   z.object({
     type: z.literal('memory_proposal'),
@@ -197,7 +198,8 @@ export function parseServerMessage(text: string): ServerMessage | null {
 export type AssistantCard = { title: string; body: string; code?: string; followUps?: string[] }
 
 /** What Otto may make the page do. Add a variant here when you add a tool that sends a new kind of action. */
-export type AssistantAction = { action: 'navigate'; page: string } | { action: 'lead'; page: string; section?: string } | { action: 'command'; name: CommandName } | { action: 'guide'; target: string }
+export type AssistantAction = { action: 'navigate'; page: string } | { action: 'lead'; page: string; section?: string }
+  | { action: 'accessibility'; apply: string; optional: string[] } | { action: 'accessibility'; clear: string } | { action: 'command'; name: CommandName } | { action: 'guide'; target: string }
   | { action: 'task'; task: string } | { action: 'task_resume'; task: string; step: string } | { action: 'task_move'; move: GuideTaskMove } | { action: 'card'; card: AssistantCard }
 
 // The same caps as server/app/voice/tools.py (CARD_*): the browser's own check, not a trust in the server's (D-02).
@@ -224,7 +226,7 @@ const isMove = (value: unknown): value is GuideTaskMove => typeof value === 'str
 const isCommand = (value: unknown): value is CommandName => typeof value === 'string' && (COMMANDS as readonly string[]).includes(value)
 
 /** The action in a server message, or null when it is unknown or unusable. This is the browser's own allow-list. */
-export function toAssistantAction(message: { action: string; page?: unknown; section?: unknown; name?: unknown; target?: unknown; task?: unknown; step?: unknown; move?: unknown; card?: unknown; destination?: unknown },
+export function toAssistantAction(message: { action: string; page?: unknown; section?: unknown; apply?: unknown; optional?: unknown; clear?: unknown; name?: unknown; target?: unknown; task?: unknown; step?: unknown; move?: unknown; card?: unknown; destination?: unknown },
   isTarget?: (id: string) => boolean, isTask?: (id: string) => boolean, isDestination?: (id: string) => boolean): AssistantAction | null {
   if (message.action === 'navigate' && isPage(message.page)) return { action: 'navigate', page: message.page }
   if (message.action === 'navigate' && isRuntimeId(message.page) && isDestination?.(message.page)) return { action: 'navigate', page: message.page }
@@ -232,6 +234,17 @@ export function toAssistantAction(message: { action: string; page?: unknown; sec
   if (message.action === 'lead' && isPage(message.page) && message.section === undefined) return { action: 'lead', page: message.page }
   if (message.action === 'lead' && isPage(message.page) && typeof message.section === 'string' && siteSection(message.page, message.section)) {
     return { action: 'lead', page: message.page, section: message.section }
+  }
+  // A profile only by id, and optional adaptations only by the profile's own optional ids (D-47): no CSS from the server.
+  if (message.action === 'accessibility' && typeof message.apply === 'string') {
+    const profile = PROFILES.get(message.apply)
+    const optional = Array.isArray(message.optional) ? message.optional : []
+    const allowed = new Set(profile?.adaptations.filter(a => a.strength === 'optional').map(a => a.id))
+    if (profile && optional.every(o => typeof o === 'string' && allowed.has(o))) return { action: 'accessibility', apply: profile.id, optional: [...new Set(optional as string[])] }
+    return null
+  }
+  if (message.action === 'accessibility' && typeof message.clear === 'string' && (message.clear === 'all' || PROFILES.get(message.clear))) {
+    return { action: 'accessibility', clear: message.clear }
   }
   if (message.action === 'command' && isCommand(message.name)) return { action: 'command', name: message.name }
   // A target or task id must fit the runtime id rule (D-23) and still be in the page's own live registry.

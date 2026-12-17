@@ -16,7 +16,10 @@
 // Put it once near the top of your app. `page` is the current static page id, or a runtime destination id the page reports.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ASSISTANT_NAME, LANGUAGE, OTTO_CONFIG, siteSection, STORAGE_PREFIX } from '../otto.config'
+import { ASSISTANT_NAME, LANGUAGE, OTTO_CONFIG, SITE_MAP, siteSection, STORAGE_PREFIX } from '../otto.config'
+import { createAccessibility } from './accessibility/apply'
+import { PROFILES } from './accessibility/bundled'
+import { checkHostTokens } from './accessibility/profiles'
 import { toOttoEvents, type AvatarEvent } from './awareness/avatar'
 import { busyContext, EMPTY_BUSY, nextBusy } from './awareness/busy'
 import { createOttoEvents, type OttoEvents } from './awareness/events'
@@ -120,6 +123,19 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   const opener = useRef<HTMLElement | null>(null)
   const ownGuide = useMemo(createOttoGuide, [])
   const ottoGuide = guide ?? ownGuide
+  // Accessibility profiles (D-47): per visit, by id only; the page tells the server what is on.
+  // Made per mount (a dev-mode double mount must not leave a disposed one), so actions reach it through a ref.
+  const a11yRef = useRef<ReturnType<typeof createAccessibility> | null>(null)
+  useEffect(() => {
+    const a11y = createAccessibility({ profiles: PROFILES, hostTokens: checkHostTokens(SITE_MAP.accessibilityTokens), storageKey: `${STORAGE_PREFIX}:a11y` })
+    a11yRef.current = a11y
+    const report = () => publishContext('accessibility', a11y.active().length
+      ? { active: a11y.active().map(a => ({ id: a.id, name: PROFILES.get(a.id)?.name, optional: a.optional })) }
+      : null)
+    report()
+    const off = a11y.onChange(report)
+    return () => { off(); publishContext('accessibility', null); a11y.dispose(); if (a11yRef.current === a11y) a11yRef.current = null }
+  }, [])
   // lead_to (D-45): the lead waits in this tab's storage while the host changes page, then Otto points at the section.
   const pageNow = useRef(page)
   pageNow.current = page
@@ -166,6 +182,10 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   }, [page, runLead])
   // A voice 'guide' action (already checked against the page's targets) is shown by Otto's body; the model speaks.
   const handleAction = useCallback((action: AssistantAction) => {
+    // An accessibility profile (checked against the bundled profiles): only ids reach here, never CSS.
+    if (action.action === 'accessibility') {
+      if ('apply' in action) a11yRef.current?.apply(action.apply, action.optional); else a11yRef.current?.clear(action.clear)
+    }
     // A lead (checked against the site map): keep it, then either point now or ask the host to open the page.
     if (action.action === 'lead') {
       const lead = { page: action.page, ...(action.section ? { section: action.section } : {}), at: Date.now() }

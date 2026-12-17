@@ -19,6 +19,7 @@ from app.voice.project_knowledge import ProjectKnowledgeProvider
 
 from app.voice.app_config import COMMANDS, DESTINATION_IDS, PAGE_IDS, PAGES
 from app.voice.site_map import SITE
+from app.voice.accessibility import PROFILE_IDS, PROFILES, describe as describe_profile
 from app.voice.runtime import RUNTIME_ID, is_runtime_id, runtime_title
 from app.voice.context import clear_page_context
 from app.voice.sink import sink
@@ -34,6 +35,9 @@ logger = logging.getLogger(__name__)
 PageId = Literal[tuple(PAGE_IDS)]  # type: ignore[valid-type]
 #: A site with no commands still loads: run_command then refuses every name.
 Command = Literal[tuple(COMMANDS)] if COMMANDS else str  # type: ignore[valid-type]
+#: Accessibility profiles (D-47) the model may turn on, from web/src/otto/accessibility/profiles.json.
+ProfileId = Literal[tuple(PROFILE_IDS)] if PROFILE_IDS else str  # type: ignore[valid-type]
+ProfileOrAll = Literal[(*PROFILE_IDS, "all")]  # type: ignore[valid-type]
 #: Pages and "<page>.<section>" ids lead_to may take the visitor to.
 DestinationId = Literal[tuple(DESTINATION_IDS)]  # type: ignore[valid-type]
 #: The voice's moves on a running guided task; a test checks it equals GUIDE_TASK_MOVES in web/src/otto/guidance/task.ts.
@@ -107,6 +111,32 @@ def lead_to(destination: DestinationId, tool_context: ToolContext) -> dict:
             out["description"] = section.description
         out["note"] = "Otto is pointing at it. If the page reports it missing, say you could not find that part."
     return out
+
+
+def set_accessibility_profile(profile: ProfileId, tool_context: ToolContext, optional: list[str] = []) -> dict:  # noqa: B006
+    """Change how the site looks and how you speak, for this visit, because the visitor told you about a need (for example
+    "I'm red colour blind", "I'm dyslexic", "the animations make me dizzy"). profile is one id from the accessibility
+    profiles in your instructions. optional lists extra adaptations the visitor said yes to, by the ids can_offer gave you;
+    leave it empty the first time. Ask before calling this, and never call it on a guess."""
+    found = PROFILES.get(profile) if isinstance(profile, str) else None
+    if found is None:
+        return {"ok": False, "error": "Unknown profile. Use one of the accessibility profile ids.", "known": PROFILE_IDS}
+    allowed = {o.id for o in found.optional}
+    chosen = [o for o in (optional if isinstance(optional, list) else []) if isinstance(o, str)]
+    unknown = [o for o in chosen if o not in allowed]
+    if unknown:
+        return {"ok": False, "error": "Those are not optional adaptations of this profile.", "unknown": unknown,
+                "known": sorted(allowed)}
+    _send(tool_context, {"action": "accessibility", "apply": found.id, "optional": list(dict.fromkeys(chosen))})
+    return describe_profile(found, chosen)
+
+
+def clear_accessibility_profile(profile: ProfileOrAll, tool_context: ToolContext) -> dict:
+    """Undo an accessibility profile ("change it back", "turn that off"), or every one with "all"."""
+    if profile != "all" and profile not in PROFILES:
+        return {"ok": False, "error": "Unknown profile. Use a profile id that is on, or all.", "known": [*PROFILE_IDS, "all"]}
+    _send(tool_context, {"action": "accessibility", "clear": profile})
+    return {"ok": True, "cleared": profile, "note": "Say in a few words that it is back to how it was, and stop following that profile's way of speaking."}
 
 
 def explain_page(page: PageId, tool_context: ToolContext) -> dict:
@@ -460,6 +490,8 @@ def get_background_tasks(tool_context: ToolContext) -> dict:
 TOOL_FUNCTIONS = (
     navigate_to,
     lead_to,
+    set_accessibility_profile,
+    clear_accessibility_profile,
     explain_page,
     get_screen_context,
     run_command,

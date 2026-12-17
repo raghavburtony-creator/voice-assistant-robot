@@ -27,7 +27,7 @@
 
 ## D-30 Environmental observations may propose bounded awareness events through the checked pipeline
 
-**Superseded by D-47 (2026-12-16).** Environmental awareness needed camera sharing, and both left Otto for their own repository; this record stays as history.
+**Superseded by D-48 (2026-12-16).** Environmental awareness needed camera sharing, and both left Otto for their own repository; this record stays as history.
 
 **Decision:**
 - **Allow visitor-shared camera observations to propose an awareness event.** While the visitor has explicitly started camera sharing for the active voice session, the model may use a dedicated, narrow tool to propose that Otto pay attention to a notable environmental observation. The model's visual interpretation remains untrusted and uncertain; it is a proposal, not a fact or an instruction.

@@ -16,7 +16,7 @@
 
 ## D-21 Camera and screen are sent only while the visitor shares them, as still frames, and never kept
 
-**Superseded by D-47 (2026-12-16).** Camera and screen sharing left Otto for its own repository, where these rules still apply; this record stays as the history of how sharing worked here.
+**Superseded by D-48 (2026-12-16).** Camera and screen sharing left Otto for its own repository, where these rules still apply; this record stays as the history of how sharing worked here.
 
 **Amended by D-43 (2026-12-16).** The D-31 hand-control exception no longer applies: Otto has no local-only camera mode, so this rule covers every camera and screen input in Otto.
 
@@ -182,4 +182,17 @@ This refines the outbox contract in D-35 for OUT-01. “Reconnect” means a bro
 **Why:** The result needs to survive a disconnected tab without changing the server's single-writer output path or retaining more conversation data. Stable ids, acknowledgement, bounded payloads and fixed retry/expiry keep re-delivery safe and storage finite. Reissuing pending-item tokens through their existing store avoids reviving an already-used approval or answer.
 
 **Where:** `server/app/voice/outbox.py` stores and retries the owner-scoped rows (after text redaction in `bridge.py`); `privacy.py` declares the outbox data class; `work_db.py` includes them in expiry and forgetting; `TaskEngine.set_listener_hook` writes on completion; `Bridge.outbox_pump` and `outbox_ack` implement the WebSocket side; `web/src/otto/messages.ts` and `useVoiceAssistant.ts` validate, deduplicate and acknowledge; `web/src/lab/fakeServer.ts` mirrors reconnect delivery; `server/tests/test_outbox.py`, `web/src/otto/messages.test.ts` and `web/src/lab/fakeServer.test.ts` cover the contract.
+
+## D-47 Accessibility profiles change the page only by id, for this visit, and are never remembered
+
+**Decision:**
+- **What the model may do.** Two tools: `set_accessibility_profile(profile, optional)` and `clear_accessibility_profile(profile | "all")`. The model names a profile id from the data (`web/src/otto/accessibility/profiles.json`, 26 profiles) and, for optional adaptations, only ids that profile lists. It never sends CSS, colours or selectors. The server checks the ids against its copy of the data; the browser checks them again against its own copy (D-02) and builds everything that changes the page from that copy.
+- **When.** Only when the visitor states a need or asks for the change in their own words. Never inferred from how someone speaks, types or what they ask about; never mentioned unprompted. Otto says what will change and asks first; optional adaptations (all weak-evidence ones are optional) only after the visitor says yes. The panel records each change with an Undo.
+- **What changes.** A class `otto-a11y-<id>` on `<html>` and one `<style id="otto-a11y">`: Otto's own panel tokens, the site's own CSS custom properties for the roles it declared in `site.json` (`accessibility.tokens`: `background`, `text`, `muted`, `link`, `danger`, `success`, `warning`, `info`), and the profile's CSS. The browser refuses data whose CSS reaches outside `html.otto-a11y-<id>`, loads anything (`url(`, `@import`), hides content, or whose token values are not plain values. Colour tokens are skipped while the visitor's system forces its own colours (`forced-colors: active`). Two profiles setting one token: the one turned on later wins, and the clash is reported.
+- **How long, and where.** For this visit only: the active ids are kept in the tab's session storage so a page load in the visit keeps them, never in local storage, cookies, the server's memory or durable work. A visitor's need is health information: the prompt tells the model never to propose it to memory. The server is told what is on only as profile ids in page context.
+- **For site authors.** A site that wants profiles to recolour it builds on CSS custom properties and declares them per role in `site.json`. Roles it does not declare are left alone, and the tool result tells the model so.
+
+**Why:** Otto aims to be an open-source mascot that sites build for. Letting the model write CSS would hand page styling to untrusted model output; naming a reviewed profile keeps every visual change reviewable data with two checks. Disability is special-category personal data, so per-visit, ids-only, never-remembered is the default that needs no consent flow.
+
+**Where:** `web/src/otto/accessibility/` (`profiles.ts` core, `apply.ts`, `bundled.ts`, `profiles.json`, tests); `web/src/otto/messages.ts`, `session/wording.ts`, `Otto.tsx`; `web/src/otto/navigation/` (`loadAccessibilityProfiles`, the `accessibility` option); `server/app/voice/accessibility.py`, `tools.py`, `tool_registry.py`, `app_config.py`, `site_map.py`; `web/src/site.json`, `web/src/app.css`, `web/embed.html`; tests `apply.test.ts`, `profiles.test.ts`, `server/tests/test_accessibility.py`, `web/e2e/accessibility.spec.ts`; [docs/accessibility-profiles.md](../accessibility-profiles.md).
 

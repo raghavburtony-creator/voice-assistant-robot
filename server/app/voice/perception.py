@@ -2,7 +2,7 @@
 
 The gateway is the server-side boundary for page context the browser sends during a live
 session. It keeps only the latest observation in memory for the lifetime of that session and
-never writes anything to disk. Camera and screen frames are not part of Otto (D-47): they moved
+never writes anything to disk. Camera and screen frames are not part of Otto (D-48): they moved
 to their own repository.
 """
 from __future__ import annotations

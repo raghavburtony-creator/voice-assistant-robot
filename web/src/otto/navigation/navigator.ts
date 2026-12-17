@@ -18,6 +18,8 @@ import { findGuideTarget, listGuideTargets } from '../guidance/targets'
 import { isRuntimeId } from '../runtimeId'
 import { capList } from '../contextBudget'
 import { pageAt, parseSiteMap, type SiteMap } from './siteMap'
+import { parseProfiles, type Profiles } from '../accessibility/profiles'
+import type { Accessibility } from '../accessibility/apply'
 
 /** An action this adapter accepted (after its checks). */
 export type NavigatorAction =
@@ -25,6 +27,8 @@ export type NavigatorAction =
   | { action: 'lead'; page: string; section?: string }
   | { action: 'guide'; target: string }
   | { action: 'command'; name: string }
+  | { action: 'accessibility'; apply: string; optional: string[] }
+  | { action: 'accessibility'; clear: string }
 
 /** What the adapter asks Otto to show: the visitor asked (by voice), and the model is already speaking, so Otto says nothing. */
 export type NavigatorShow = { target: string; reason: 'asked'; say: null }
@@ -49,6 +53,9 @@ export type OttoNavigatorOptions = {
   currentPage?: () => string | null
   /** Run a command the site map lists. Without it, commands are dropped. */
   onCommand?: (name: string) => void
+  /** Accessibility profiles (D-47): `createAccessibility({ profiles: await loadAccessibilityProfiles(url), hostTokens:
+   *  checkHostTokens(site.accessibilityTokens) })`. Without it, accessibility actions are dropped. */
+  accessibility?: Accessibility
   /** Prefix for the tab-storage key of a lead waiting for its page. Default 'otto'. */
   storagePrefix?: string
 }
@@ -62,6 +69,13 @@ export type OttoNavigator = {
   attach(bridge: NavigatorReport): void
   /** Stop listening, and take back the markers this adapter put on the page. */
   dispose(): void
+}
+
+/** Fetches and checks the accessibility profiles (web/src/otto/accessibility/profiles.json, served by your site). */
+export async function loadAccessibilityProfiles(url: string | URL, init?: RequestInit): Promise<Profiles> {
+  const response = await fetch(url, { credentials: 'same-origin', ...init })
+  if (!response.ok) throw new Error(`Otto's accessibility profiles could not be loaded from ${String(url)} (${response.status}).`)
+  return parseProfiles(await response.json())
 }
 
 /** Fetches and checks the site's own site map. Throws with the reason when it can't be used. */
@@ -111,10 +125,18 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     sentTargets = targets
     bridge.publish('guide_targets', JSON.parse(targets) as Record<string, unknown>)
   }
+  const a11y = options.accessibility ?? null
+  const reportAccessibility = () => {
+    if (!bridge || !a11y) return
+    const on = a11y.active()
+    bridge.publish('accessibility', on.length ? { active: on.map(a => ({ id: a.id, optional: a.optional })) } : null)
+  }
+  const offAccessibility = a11y?.onChange(reportAccessibility)
   const report = () => {
     if (!bridge) return
     if (page) bridge.setPage(page, site.pages[page]?.title)
     reportTargets()
+    reportAccessibility()
   }
   // A host draws a view after its route changes, and shows or hides parts as the visitor goes: look again then.
   let frame = 0
@@ -190,6 +212,18 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
       otto.showTarget({ target: raw.target, reason: 'asked', say: null })
       return { action: 'guide', target: raw.target }
     }
+    // A profile by id only; optional adaptations only by that profile's own ids. The applier checks both again.
+    if (raw.action === 'accessibility' && a11y) {
+      if (typeof raw.apply === 'string') {
+        // No optional list means none, as in the React kit's check (messages.ts).
+        const optional = raw.optional === undefined ? [] : Array.isArray(raw.optional) && raw.optional.every(o => typeof o === 'string') ? raw.optional as string[] : null
+        if (!optional) return null
+        const done = a11y.apply(raw.apply, optional)
+        return done.ok ? { action: 'accessibility', apply: raw.apply, optional } : null
+      }
+      if (typeof raw.clear === 'string') return a11y.clear(raw.clear).ok ? { action: 'accessibility', clear: raw.clear } : null
+      return null
+    }
     if (raw.action === 'command' && site.isCommand(raw.name) && options.onCommand) {
       options.onCommand(raw.name)
       return { action: 'command', name: raw.name }
@@ -211,6 +245,7 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
       stopLooking()
       unmark()
       observer?.disconnect()
+      offAccessibility?.()
       cancelAnimationFrame(frame)
       if (settle) clearTimeout(settle)
       bridge = null

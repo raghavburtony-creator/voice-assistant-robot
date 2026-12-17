@@ -5,6 +5,7 @@ import { ASSISTANT_NAME, COMMAND_LABELS, PAGES, siteSection } from '../../otto.c
 import { findDestination } from '../context'
 import type { GuideTaskMove } from '../guidance/task'
 import { findGuideTarget, findGuideTask } from '../guidance/targets'
+import { PROFILES } from '../accessibility/bundled'
 import type { AssistantAction } from '../messages'
 
 /** One thing Otto did, in plain words, and the action that takes it back (null when nothing can). */
@@ -26,6 +27,10 @@ export function describeAction(action: AssistantAction, before: string): { label
     const inverse: AssistantAction | null = back && back.id !== action.page ? { action: 'navigate', page: back.id } : null
     const section = action.section ? siteSection(action.page, action.section) : null
     return { label: section ? `Took you to ${section.label}, on ${title}` : `Opened ${title}`, inverse }
+  }
+  if (action.action === 'accessibility') {
+    if ('apply' in action) return { label: `Changed the display for: ${PROFILES.get(action.apply)?.name ?? action.apply}`, inverse: { action: 'accessibility', clear: action.apply } }
+    return { label: action.clear === 'all' ? 'Put the display back to normal' : `Turned off: ${PROFILES.get(action.clear)?.name ?? action.clear}`, inverse: null }
   }
   if (action.action === 'guide') return { label: `Showed you: ${findGuideTarget(action.target)?.info.label ?? action.target}`, inverse: null }
   if (action.action === 'task') return { label: `Started: ${findGuideTask(action.task)?.title ?? action.task}`, inverse: null }
