@@ -124,6 +124,8 @@ export class SpeechGate {
   }
 
   get isSpeaking() { return this.speaking }
+  /** Speech has started and the level is now below the exit line: a pause that the hangover has not yet turned into the end. */
+  get isPausing() { return this.speaking && !this.done && this.quietSince !== null }
   get isDone() { return this.done }
   /** The learned noise floor, to carry into the next gate. */
   get noiseFloor() { return this.floor.value }
@@ -270,6 +272,9 @@ export class BargeInGate {
   }
 }
 
+/** A pause is still sent for this long (50 ms frames, so 300 ms): the ordinary gap between words. Longer ones are held back. */
+export const PAUSE_KEPT_FRAMES = 6
+
 export type OpenMicStep<F> = {
   /** Frames to send to the server now (the kept lead-in first, when a turn has just started). */
   send: F[]
@@ -288,9 +293,12 @@ export class OpenMicGate<F> {
   private floor: number | undefined
   private lead: F[] = []
   private pending: OpenMicStep<F> = { send: [], endOfAudio: false }
-  private readonly settings: Partial<SpeechGateSettings>
+  private settings: Partial<SpeechGateSettings>
   private readonly prerollFrames: number
   private readonly onDiagnostic?: DiagnosticSink
+  private hold = false
+  /** Frames of the current pause that were still sent (a natural gap between words). */
+  private pauseFrames = 0
 
   constructor(settings: Partial<SpeechGateSettings>, prerollFrames: number, onDiagnostic?: DiagnosticSink) {
     this.settings = settings
@@ -300,6 +308,18 @@ export class OpenMicGate<F> {
 
   get isStreaming() { return this.streaming }
   get noiseFloor() { return this.gate?.noiseFloor ?? this.floor ?? 0 }
+
+  /**
+   * Changes the end-of-turn settings from the next turn on (a turn already open keeps the timeouts it started with), and
+   * whether pauses are held back (at once). `holdPauses`: inside a turn, a pause longer than `PAUSE_KEPT_FRAMES` is not
+   * sent, so the server hears no silence it could take for the end of the turn; the turn ends only by this gate's own
+   * (longer) timeout, or `endTurn()`. The held silence is dropped, not sent late: a burst of old silence is still silence.
+   */
+  configure(settings: Partial<SpeechGateSettings>, holdPauses: boolean) {
+    this.settings = settings
+    this.hold = holdPauses
+    if (!holdPauses) this.pauseFrames = 0
+  }
 
   private open(now: number): SpeechGate {
     return this.gate ??= new SpeechGate({ ...this.settings, initialFloor: this.floor }, {
@@ -313,24 +333,33 @@ export class OpenMicGate<F> {
   private close() {
     if (this.gate) this.floor = this.gate.noiseFloor
     this.gate = null
+    this.pauseFrames = 0
     if (this.streaming) { this.streaming = false; this.pending.endOfAudio = true }
   }
 
   /** One frame while Otto is silent and the mic is sending. `rms`: the frame's level. */
   frame(frame: F, rms: number, now: number): OpenMicStep<F> {
     this.pending = { send: [], endOfAudio: false }
-    this.open(now).step(rms, now)
-    if (this.streaming) this.pending.send.push(frame)
-    else { this.lead.push(frame); if (this.lead.length > this.prerollFrames) this.lead.shift() }
+    const gate = this.open(now)
+    gate.step(rms, now)
+    if (this.streaming) {
+      if (this.hold && gate.isPausing) { if (++this.pauseFrames <= PAUSE_KEPT_FRAMES) this.pending.send.push(frame) }
+      else { this.pauseFrames = 0; this.pending.send.push(frame) }
+    } else { this.lead.push(frame); if (this.lead.length > this.prerollFrames) this.lead.shift() }
+    return this.pending
+  }
+
+  /** The visitor ended the turn by hand ("I'm done"). Nothing happens when no turn is streaming. */
+  endTurn(): OpenMicStep<F> {
+    this.pending = { send: [], endOfAudio: false }
+    this.lead = []
+    this.close()
     return this.pending
   }
 
   /** Otto is audible: the visitor's turn is over (he answered it), and nothing is kept. */
   otto(): OpenMicStep<F> {
-    this.pending = { send: [], endOfAudio: false }
-    this.lead = []
-    this.close()
-    return this.pending
+    return this.endTurn()
   }
 
   /** The visitor cut Otto off: the turn is open from now, whatever was held back goes first (`held`). */
@@ -338,6 +367,7 @@ export class OpenMicGate<F> {
     this.pending = { send: [...held], endOfAudio: false }
     this.lead = []
     this.streaming = true
+    this.pauseFrames = 0
     this.open(now).begin(now)
     return this.pending
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BargeInGate, DEFAULT_BARGE, DEFAULT_FLOOR, NoiseFloor, OpenMicGate, SpeechGate, type VoiceDiagnostic } from './speechGate'
+import { BargeInGate, DEFAULT_BARGE, DEFAULT_FLOOR, NoiseFloor, OpenMicGate, PAUSE_KEPT_FRAMES, SpeechGate, type VoiceDiagnostic } from './speechGate'
 
 const FRAME = 50
 
@@ -283,5 +283,89 @@ describe('OpenMicGate: what an open microphone sends', () => {
     m.push([...repeat(0.001, 500), ...repeat(0.2, 600)])
     m.gate.stop()
     expect(m.gate.isStreaming).toBe(false)
+  })
+})
+
+describe('OpenMicGate: a visitor who needs more time (D-47: long-endpoint, no-barge-in)', () => {
+  const PATIENT = { silenceTimeoutMs: 4000, noSpeechTimeoutMs: 15_000 }
+  function mic(hold: boolean, settings: Partial<typeof PATIENT> = PATIENT) {
+    const gate = new OpenMicGate<number>({}, 12)
+    gate.configure(settings, hold)
+    const sent: number[] = []
+    let ends = 0, n = 0, t = 0
+    const push = (levels: number[]) => levels.forEach(level => {
+      const step = gate.frame(n++, level, (t += FRAME))
+      sent.push(...step.send)
+      if (step.endOfAudio) ends++
+    })
+    return { gate, sent, push, ends: () => ends, count: () => n }
+  }
+  const SPEECH = 0.2, QUIET = 0.001
+
+  it('a pause shorter than the long timeout does not end the turn; one longer does', () => {
+    const m = mic(false)
+    m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 3000)) // 3 s pause: under 4 s
+    expect(m.ends()).toBe(0)
+    m.push(repeat(SPEECH, 300)) // and he goes on
+    m.push(repeat(QUIET, 4200))
+    expect(m.ends()).toBe(1)
+  })
+
+  it('the default timeout ends that same pause, which is the difference the profile makes', () => {
+    const m = mic(false, {})
+    m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 1500))
+    expect(m.ends()).toBe(1)
+  })
+
+  it('no-barge-in: a long pause is not sent, so the server hears no silence to answer into; speech after it is', () => {
+    const held = mic(true), open = mic(false)
+    for (const m of [held, open]) { m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 3000)); m.push(repeat(SPEECH, 300)) }
+    const pauseFrames = 3000 / FRAME
+    expect(open.sent.length - held.sent.length).toBe(pauseFrames - PAUSE_KEPT_FRAMES)
+    expect(held.ends()).toBe(0)
+    // The last frames of speech are sent: nothing the visitor said after the pause is lost.
+    expect(held.sent.at(-1)).toBe(held.count() - 1)
+  })
+
+  it('a gap between words (up to 300 ms) is still sent as it was', () => {
+    const held = mic(true), open = mic(false)
+    for (const m of [held, open]) { m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 250)); m.push(repeat(SPEECH, 600)) }
+    expect(held.sent).toEqual(open.sent)
+  })
+
+  it('the turn that ends after a held pause still ends exactly once', () => {
+    const m = mic(true)
+    m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 5000))
+    expect(m.ends()).toBe(1)
+  })
+
+  it('"I\'m done" ends a turn that is streaming, and does nothing when none is', () => {
+    const m = mic(true)
+    expect(m.gate.endTurn()).toEqual({ send: [], endOfAudio: false })
+    m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 1000))
+    expect(m.gate.isStreaming).toBe(true)
+    expect(m.gate.endTurn()).toEqual({ send: [], endOfAudio: true })
+    expect(m.gate.isStreaming).toBe(false)
+    expect(m.gate.endTurn().endOfAudio).toBe(false) // once
+  })
+
+  it('a push-to-talk gate with no timeouts never ends the turn by itself', () => {
+    const never = { silenceTimeoutMs: Infinity, noSpeechTimeoutMs: Infinity, maxTurnDurationMs: Infinity }
+    const m = mic(true, never as typeof PATIENT)
+    m.push(repeat(QUIET, 500)); m.push(repeat(SPEECH, 600)); m.push(repeat(QUIET, 60_000)); m.push(repeat(SPEECH, 300))
+    expect(m.ends()).toBe(0)
+    expect(m.sent.length).toBeLessThan(40 + PAUSE_KEPT_FRAMES + 12 + 12)
+  })
+
+  it('SpeechGate reports a pause only between speech and the end of the turn', () => {
+    const { gate } = makeGate()
+    let t = feed(gate, repeat(QUIET, 500))
+    expect(gate.isPausing).toBe(false)
+    t = feed(gate, repeat(SPEECH, 600), t)
+    expect(gate.isPausing).toBe(false)
+    t = feed(gate, repeat(QUIET, 300), t)
+    expect(gate.isPausing).toBe(true)
+    feed(gate, repeat(SPEECH, 100), t)
+    expect(gate.isPausing).toBe(false)
   })
 })
