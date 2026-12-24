@@ -75,7 +75,7 @@ If two current authoritative documents disagree, do not choose silently. Add a `
 | File or triage an issue: templates, labels, milestones, the issue-to-PR workflow | D-19 |  | [CONTRIBUTING.md](../CONTRIBUTING.md), `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/labels.json`, `.github/milestones.json`, `.github/workflows/sync-labels.yml`, `server/tests/test_docs.py` | [scope-and-process](decisions/scope-and-process.md) | [A1](architecture/overview.md); [A11](architecture/plan.md); [A9](architecture/testing.md) | [UML-01](uml/01-use-case.md) |
 
 ## Record or change a decision
-1. Search the complete [decision index](decisions/README.md) and all topic files before allocating an ID. The next free IDs are **D-42** and **Q-16** unless a newer committed decision has changed that line.
+1. Search the complete [decision index](decisions/README.md) and all topic files before allocating an ID. The next free IDs are on the "Next free" line there.
 2. A decision needs **Decision**, **Why** and **Where**; cite the source/test that enforces it. Choose the appropriate topic file and add exactly one index row. Never reuse, delete or renumber an existing ID.
 3. A question preserves the question, what it blocks, owner and status (`open`, `answered by D-xx` or `dropped`). Resolve it with a new D-record; retain the Q-row and status transition.
 4. If the decision changes user-visible behaviour, update the relevant root README section. Update architecture fragments, UML and the task-routing row in the same change where affected.
