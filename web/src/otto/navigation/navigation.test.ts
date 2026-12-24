@@ -29,9 +29,20 @@ describe('parseSiteMap: the browser refuses what the server refuses (D-45)', () 
     ['an unknown key', file({ home: { title: 'H', path: '/', purpose: 'x', url: '/' } })],
     ['no pages', file({})],
     ['a command twice', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { commands: [{ id: 'go', label: 'Go' }, { id: 'go', label: 'Go' }] })],
+    ['a support place that is not on the site', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { support: { label: 'Help', destination: 'nowhere' } })],
+    ['a support section that is not on the page', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { support: { label: 'Help', destination: 'home.nowhere' } })],
+    ['too many suggestions', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { suggestions: ['1', '2', '3', '4', '5'] })],
     ['another version', { ...file({ home: { title: 'H', path: '/', purpose: 'x' } }), version: 2 }],
   ])('refuses %s', (_, bad) => {
     expect(() => parseSiteMap(bad)).toThrow(/site map is not valid/)
+  })
+
+  it("offers a page's own questions, then the site's, then none", () => {
+    const map = parseSiteMap(file({ home: { title: 'H', path: '/', purpose: 'x' }, shop: { title: 'S', path: '/shop', purpose: 'x', suggestions: ['Is it in stock?'] } },
+      { suggestions: ['What is this?'] }))
+    expect(map.suggestions('shop')).toEqual(['Is it in stock?'])
+    expect(map.suggestions('home')).toEqual(['What is this?'])
+    expect(parseSiteMap(file({ home: { title: 'H', path: '/', purpose: 'x' } })).suggestions('home')).toEqual([])
   })
 })
 

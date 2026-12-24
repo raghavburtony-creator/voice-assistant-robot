@@ -57,6 +57,16 @@
       }
     }
   },
+  "suggestions": [
+    "What can this app do?",
+    "Take me to Features",
+    "Show me a message"
+  ],
+  "support": {
+    "label": "the people who made this demo",
+    "details": "The About page says who made the app.",
+    "destination": "about"
+  },
   "faq": [
     {
       "q": "Is my voice saved?",

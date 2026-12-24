@@ -28,7 +28,7 @@ export type { SitePage, SiteSection } from './otto/navigation/siteMap'
 /** The site map (./site.json): the server checks it at start-up; see server/app/voice/site_map.py. */
 export const SITE_PAGES: Readonly<Record<string, SitePage>> = site.pages
 /** Lookups over the site map; the <otto-mascot> navigation adapter builds the same from the site's own file (D-46). */
-export const SITE_MAP = siteMapOf(SITE_PAGES, site.commands, site.accessibility?.tokens ?? {})
+export const SITE_MAP = siteMapOf(SITE_PAGES, site.commands, site.accessibility?.tokens ?? {}, site.suggestions)
 
 export const PAGES: readonly { id: string; title: string }[] = Object.entries(SITE_PAGES).map(([id, page]) => ({ id, title: page.title }))
 
