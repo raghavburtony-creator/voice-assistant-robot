@@ -7,7 +7,7 @@ import logging
 from app import telemetry
 
 from app.voice.app_config import PAGES, event_prompt
-from app.voice.context import clear_page_context
+from app.voice.context import CHANNELS_CONTEXT_KEY, clear_page_context
 from app.voice.perception import PerceptionRejected
 from app.voice.runtime import is_runtime_id, runtime_title
 from app.voice.session.limits import ANNOUNCE_GAP_SECONDS, CONTEXT_KEY_CHARS, MAX_CONTEXT_BYTES, MAX_CONTEXT_KEYS, context_bytes
@@ -40,7 +40,7 @@ async def update_context(host: SessionHost, event: dict) -> None:
             host.live.state["screens"] = screens
         logger.warning("Refused a context update for %r: not an object or over %d bytes; the key is cleared", key, MAX_CONTEXT_BYTES)
         return
-    if key not in screens and len(screens) >= MAX_CONTEXT_KEYS:
+    if key not in screens and key != CHANNELS_CONTEXT_KEY and len(screens) >= MAX_CONTEXT_KEYS:
         logger.warning("Refused a context update for %r: already %d keys", key, MAX_CONTEXT_KEYS)
         return
     screens[key] = data

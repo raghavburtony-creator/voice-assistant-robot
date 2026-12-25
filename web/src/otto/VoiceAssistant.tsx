@@ -2,9 +2,12 @@
 // Everything Otto says is also written here, so the panel works for people who cannot hear it and with a screen reader.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { ASSISTANT_NAME } from '../otto.config'
+import { ASSISTANT_NAME, SITE_MAP } from '../otto.config'
 import { NO_BEHAVIOUR, type Behaviour } from './accessibility/behaviour'
 import { visualStatus } from './statusView'
+import { COPY_NOTES, copyText } from './clipboard'
+import { cardText } from './navigation/card'
+import { transcriptText } from './session/wording'
 import type { AnswerLength } from './consent'
 import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
@@ -16,8 +19,28 @@ import './voice.css'
 
 type Assistant = ReturnType<typeof useVoiceAssistant>
 
-/** Sample questions shown as chips before the first message. Each one is sent as if typed. */
-const SUGGESTIONS = ['What can this app do?', 'Take me to Features', 'Show me a message']
+/**
+ * Copy buttons, and what came of the last press, as text everyone sees and a screen reader hears. "Copied." goes after a few
+ * seconds, since the conversation it was about goes on; a failure stays until the next press.
+ */
+export function CopyButtons({ items }: { items: readonly { label: string; name?: string; text: string }[] }) {
+  const [note, setNote] = useState<{ id: number; ok: boolean } | null>(null)
+  const press = useRef(0)
+  useEffect(() => {
+    if (!note?.ok) return
+    const timer = window.setTimeout(() => setNote(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [note])
+  const copy = (text: string) => {
+    const id = ++press.current
+    void copyText(text).then(ok => { if (press.current === id) setNote({ id, ok }) })
+  }
+  return <div className="voice-assistant__copy">
+    {items.map(item => <Button key={item.label} variant="text" aria-label={item.name} onClick={() => copy(item.text)}>{item.label}</Button>)}
+    {/* Keyed by press: the same words twice are still announced twice. */}
+    <span role="status" className="voice-assistant__copy-note">{note && <span key={note.id}>{note.ok ? COPY_NOTES.done : COPY_NOTES.failed}</span>}</span>
+  </div>
+}
 
 /**
  * A card from the show_card tool: the visual channel, for what reads better than it sounds. Everything is text (React
@@ -25,18 +48,14 @@ const SUGGESTIONS = ['What can this app do?', 'Take me to Features', 'Show me a 
  * the visitor presses it, as if typed.
  */
 export function VoiceCard({ card, onAsk }: { card: AssistantCard; onAsk: (text: string) => boolean | void }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    if (!card.code || typeof navigator === 'undefined' || !navigator.clipboard) return
-    void navigator.clipboard.writeText(card.code).then(() => setCopied(true), () => {})
-  }
   return <article className="voice-assistant__card" aria-label={`Card: ${card.title}`}>
     <h3 className="voice-assistant__card-title">{card.title}</h3>
     <p className="voice-assistant__card-body">{card.body}</p>
-    {card.code && <div className="voice-assistant__card-code">
-      <pre><code>{card.code}</code></pre>
-      <Button variant="text" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
-    </div>}
+    {card.code && <div className="voice-assistant__card-code"><pre><code>{card.code}</code></pre></div>}
+    <CopyButtons items={[
+      ...(card.code ? [{ label: 'Copy code', name: `Copy code: ${card.title}`, text: card.code }] : []),
+      { label: 'Copy card', name: `Copy card: ${card.title}`, text: cardText(card) },
+    ]} />
     {card.followUps && <ul className="voice-assistant__chips" aria-label="Ask next">
       {card.followUps.map(question => <li key={question}>
         <button type="button" className="voice-assistant__chip" onClick={() => onAsk(question)}>{question}</button>
@@ -123,9 +142,11 @@ function VoiceMemoryProposal({ proposal, onResolve }: {
 
 const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }]
 
-export default function VoiceAssistant({ assistant, onClose, behaviour = NO_BEHAVIOUR }: {
+export default function VoiceAssistant({ assistant, onClose, page = '', behaviour = NO_BEHAVIOUR }: {
   assistant: Assistant
   onClose: () => void
+  /** The page the visitor is on: its own questions are offered (site.json `suggestions`), else the site-wide ones. */
+  page?: string
   /** What the hearing and speech profiles have switched on (accessibility/behaviour.ts). */
   behaviour?: Behaviour
 }) {
@@ -220,6 +241,8 @@ export default function VoiceAssistant({ assistant, onClose, behaviour = NO_BEHA
     error: error || 'The voice guide stopped unexpectedly.',
   }[status]
 
+  // Questions to start with, from the site map. None configured, none shown: a wrong one is worse than none.
+  const suggestions = SITE_MAP.suggestions(page)
   const view = visualStatus(status, turnPhase, { typing: !micReady, fallback: statusText })
   const lastAnswer = [...transcript].reverse().find(entry => entry.role === 'assistant')
 
@@ -329,6 +352,7 @@ export default function VoiceAssistant({ assistant, onClose, behaviour = NO_BEHA
           <span className="ui-visually-hidden">{entry.role === 'user' ? 'You said:' : 'Guide said:'} </span>{entry.text}
         </li>)}
     </ol>
+    {transcript.length > 0 && <CopyButtons items={[{ label: 'Copy conversation', text: transcriptText(transcript) }]} />}
 
     {behaviour.repeat && lastAnswer && <div className="voice-assistant__last" role="group" aria-label="Last answer">
       <p className="voice-assistant__last-text" aria-hidden="true">{lastAnswer.text}</p>
@@ -508,8 +532,8 @@ export default function VoiceAssistant({ assistant, onClose, behaviour = NO_BEHA
       </li>)}
     </ul>}
 
-    {connected && transcript.length === 0 && <ul className="voice-assistant__chips" aria-label="Suggested questions">
-      {SUGGESTIONS.map(question => <li key={question}>
+    {connected && transcript.length === 0 && suggestions.length > 0 && <ul className="voice-assistant__chips" aria-label="Suggested questions">
+      {suggestions.map((question, i) => <li key={i}>
         <button type="button" className="voice-assistant__chip" onClick={() => assistant.sendText(question)}>{question}</button>
       </li>)}
     </ul>}

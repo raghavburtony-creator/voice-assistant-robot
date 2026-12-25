@@ -6,6 +6,7 @@
 //   lead      -> opens the page if needed, then Otto points at the section (lead_to, D-45)
 //   guide     -> Otto points at a data-otto-target on this page (show_target)
 //   command   -> your `onCommand`, only for a command the site map lists
+//   card      -> your `onCard`, only a card that passes the check in card.ts; without one the server is told, so Otto says it aloud
 // Anything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the
 // model's show_target and lead_to have something to choose from.
 //
@@ -18,6 +19,7 @@ import { findGuideTarget, listGuideTargets } from '../guidance/targets'
 import { isRuntimeId } from '../runtimeId'
 import { capList } from '../contextBudget'
 import { pageAt, parseSiteMap, type SiteMap } from './siteMap'
+import { checkCard, type OttoCard } from './card'
 import { parseProfiles, type Profiles } from '../accessibility/profiles'
 import type { Accessibility } from '../accessibility/apply'
 
@@ -29,6 +31,7 @@ export type NavigatorAction =
   | { action: 'command'; name: string }
   | { action: 'accessibility'; apply: string; optional: string[] }
   | { action: 'accessibility'; clear: string }
+  | { action: 'card'; card: OttoCard }
 
 /** What the adapter asks Otto to show: the visitor asked (by voice), and the model is already speaking, so Otto says nothing. */
 export type NavigatorShow = { target: string; reason: 'asked'; say: null }
@@ -53,6 +56,9 @@ export type OttoNavigatorOptions = {
   currentPage?: () => string | null
   /** Run a command the site map lists. Without it, commands are dropped. */
   onCommand?: (name: string) => void
+  /** Show a card (show_card): `createOttoCards(...).show`, or your own. It is checked, plain text: render it as text, never as
+   *  HTML or a link. Without it cards are dropped, and the server is told so that Otto answers aloud instead. */
+  onCard?: (card: OttoCard) => void
   /** Accessibility profiles (D-47): `createAccessibility({ profiles: await loadAccessibilityProfiles(url), hostTokens:
    *  checkHostTokens(site.accessibilityTokens) })`. Without it, accessibility actions are dropped. */
   accessibility?: Accessibility
@@ -132,9 +138,12 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     bridge.publish('accessibility', on.length ? { active: on.map(a => ({ id: a.id, optional: a.optional })) } : null)
   }
   const offAccessibility = a11y?.onChange(reportAccessibility)
+  // Once per bridge: it is about this adapter, not the page. Never sent when cards can be shown, which the server assumes.
+  let toldNoCards = false
   const report = () => {
     if (!bridge) return
     if (page) bridge.setPage(page, site.pages[page]?.title)
+    if (!options.onCard && !toldNoCards) { toldNoCards = true; bridge.publish('channels', { cards: false }) }
     reportTargets()
     reportAccessibility()
   }
@@ -228,6 +237,12 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
       options.onCommand(raw.name)
       return { action: 'command', name: raw.name }
     }
+    if (raw.action === 'card' && options.onCard) {
+      const card = checkCard(raw.card)
+      if (!card) return null
+      options.onCard(card)
+      return { action: 'card', card }
+    }
     return null
   }
 
@@ -238,7 +253,7 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
   return {
     handle,
     refresh,
-    attach(next) { bridge = next; sentTargets = ''; report() },
+    attach(next) { bridge = next; sentTargets = ''; toldNoCards = false; report() },
     dispose() {
       window.removeEventListener('hashchange', refresh)
       window.removeEventListener('popstate', refresh)

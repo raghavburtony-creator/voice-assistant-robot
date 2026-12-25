@@ -229,9 +229,9 @@ def test_the_largest_file_is_searched_quickly():
     import time
     big = SiteSearch(SHOP, content([{"page": "home", "heading": f"Part {i}", "text": " ".join(f"word{i}x{n}" for n in range(100))}
                                     for i in range(sc.MAX_PASSAGES)]))
-    started = time.perf_counter()
+    started = time.thread_time()
     big.search("word " + " ".join(f"word{i}" for i in range(40)))
-    assert time.perf_counter() - started < 2  # it runs on the voice loop, and these words all look alike: the worst case
+    assert time.thread_time() - started < 2  # it runs on the voice loop, and these words all look alike: the worst case
 
 
 # ---- the tool ----

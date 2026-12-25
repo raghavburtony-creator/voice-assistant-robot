@@ -422,6 +422,6 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
       ? <OttoDock status={status} voiceOpen={open} line={line} mouth={mouth} speech={speech} gestures={channel} stage={ottoStage}
           events={otto} idleControls={idleControls} face={guideFace} worn={worn} onIdleState={state => { idleRef.current = state }} onReaction={onReaction} onTalk={open ? () => {} : openPanel} />
       : !open && <button type="button" className="otto-btn otto-btn--filled otto-open" onClick={openPanel}>Talk to {ASSISTANT_NAME}</button>}
-    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} behaviour={behaviour} />}
+    {open && <VoiceAssistant assistant={assistant} onClose={closePanel} page={page} behaviour={behaviour} />}
   </>
 }

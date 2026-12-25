@@ -26,7 +26,7 @@ Phone AR (Android WebXR) was removed from Otto by D-44. The robot is drawn only 
 
 ## Package entry points
 
-The kit publishes the custom element, React adapter, optional Gemini adapter and optional navigation adapter through distinct entry points: `otto-mascot`, `otto-mascot/react`, `otto-mascot/gemini` and `otto-mascot/navigation` (D-12, D-15, D-46). The navigation adapter is the browser's check and runner for actions on a page without React; it loads the site's own site map at runtime, so no package bundle carries this repo's demo site (`check-dist.mjs` asserts it). The `otto-mascot/gemini` adapter connects only to the host backend's Otto-protocol WebSocket; it does not connect directly to Google or accept provider SDK messages (D-40). See [A4](voice-session.md).
+The kit publishes the custom element, React adapter, optional Gemini adapter and optional navigation adapter through distinct entry points: `otto-mascot`, `otto-mascot/react`, `otto-mascot/gemini` and `otto-mascot/navigation` (D-12, D-15, D-46). The navigation adapter is the browser's check and runner for actions on a page without React; it loads the site's own site map at runtime, so no package bundle carries this repo's demo site (`check-dist.mjs` asserts it, and that zod stays out). It also checks cards (`navigation/card.ts`, the same rules as `toAssistantCard`, compared by `card.test.ts`) and has a ready-made place to show them (`navigation/cards.ts`, `createOttoCards`), in a shadow root. The `otto-mascot/gemini` adapter connects only to the host backend's Otto-protocol WebSocket; it does not connect directly to Google or accept provider SDK messages (D-40). See [A4](voice-session.md).
 
 ## Hand control (moved out, D-43)
 

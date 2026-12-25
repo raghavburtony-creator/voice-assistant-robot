@@ -6,7 +6,8 @@ import { findDestination } from '../context'
 import type { GuideTaskMove } from '../guidance/task'
 import { findGuideTarget, findGuideTask } from '../guidance/targets'
 import { PROFILES } from '../accessibility/bundled'
-import type { AssistantAction } from '../messages'
+import type { AssistantAction, AssistantCard } from '../messages'
+import { cardText } from '../navigation/card'
 
 /** One thing Otto did, in plain words, and the action that takes it back (null when nothing can). */
 export type ActionRecord = { id: number; label: string; inverse: AssistantAction | null }
@@ -69,3 +70,8 @@ export const MIC_NOTES = {
   refused: `${ASSISTANT_NAME} cannot use the microphone. You can type your questions.`,
   quiet: 'The microphone was turned off after 60 seconds with no speech. Press Mute microphone again to speak.',
 } as const
+
+/** The conversation as the panel shows it, as plain text with who said what: for the visitor's own clipboard, nowhere else. */
+export function transcriptText(entries: readonly { role: 'user' | 'assistant' | 'card'; text: string; card?: AssistantCard }[]): string {
+  return entries.map(entry => entry.card ? `${ASSISTANT_NAME} showed a card:\n${cardText(entry.card)}` : `${entry.role === 'user' ? 'You' : ASSISTANT_NAME}: ${entry.text.trim()}`).join('\n\n')
+}
