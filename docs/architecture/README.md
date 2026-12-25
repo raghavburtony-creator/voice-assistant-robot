@@ -17,9 +17,9 @@ Load only the fragment relevant to the change. Each fragment names its implement
 | A3 | [backend.md](backend.md) | FastAPI server, service boundaries and dependency direction |
 | A4 | [voice-session.md](voice-session.md) | WebSocket lifecycle, Gemini Live adapter and provider boundary |
 | A5 | [contracts.md](contracts.md) | Wire messages, structured tool outcomes, failures and evidence |
-| A6 | [tools-and-actions.md](tools-and-actions.md) | Runtime authority chain, tools, permissions and environmental proposals |
+| A6 | [tools-and-actions.md](tools-and-actions.md) | Runtime authority chain, tools and permissions |
 | A7 | [memory-and-privacy.md](memory-and-privacy.md) | Consent, memory, privacy classes, retention and forgetting |
-| A8 | [extensions-and-tasks.md](extensions-and-tasks.md) | Long-running tasks, skills, plugins, MCP and perception attachments |
+| A8 | [extensions-and-tasks.md](extensions-and-tasks.md) | Long-running tasks, skills, plugins, MCP and the page-context perception gateway |
 | A9 | [testing.md](testing.md) | Test layers, architecture guards and CI checks |
 | A10 | [deployment.md](deployment.md) | Runtime configuration, hosting and deployment trust boundaries |
 | A11 | [plan.md](plan.md) | Product epics, slices, dependencies and retired roadmap work |

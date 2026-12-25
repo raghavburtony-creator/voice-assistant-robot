@@ -15,7 +15,7 @@ Where the project is going, and how to work on it: [docs/architecture/README.md]
 
 - **Voice and checked actions:** real-time audio/text, server-owned tools and host-controlled page actions ([A4](docs/architecture/voice-session.md), [A6](docs/architecture/tools-and-actions.md)).
 - **Awareness and guidance:** page context, guided tasks, target highlighting and readable cards ([A6](docs/architecture/tools-and-actions.md)).
-- **Robot experiences:** original WebGL 2 mascot and movement ([A2](docs/architecture/frontend.md)).
+- **Robot experiences:** original WebGL 2 mascot and movement ([A2](docs/architecture/frontend.md)). Camera and screen sharing moved to their own repository (D-48), as hand control did (D-43); phone AR was removed (D-44).
 - **Memory and longer-running work:** visitor-controlled memory, privacy rules and durable tasks ([A7](docs/architecture/memory-and-privacy.md), [A8](docs/architecture/extensions-and-tasks.md)).
 - **Accessibility profiles:** 26 needs (colour blindness, low vision, dyslexia, ADHD, epilepsy, motion sensitivity, deaf and hard of hearing, and more). When a visitor tells Otto about one, he adapts the page and how he speaks, for that visit: [docs/accessibility-profiles.md](docs/accessibility-profiles.md) (D-47).
 - **Operations:** privacy-filtered session/turn telemetry and bounded metrics ([A4](docs/architecture/voice-session.md)).

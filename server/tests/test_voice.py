@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import logging
 import re
@@ -20,7 +19,7 @@ from app.config import settings
 from app.main import app
 from app.voice import bridge as bridge_module, route, tools
 from app.voice.app_config import COMMANDS, PAGE_IDS, system_instruction
-from app.voice.bridge import FRAME_GAP_SECONDS, JPEG_MAGIC, MAX_CONTEXT_BYTES, MAX_FRAME_BYTES, Bridge, build_live_run_config, context_bytes
+from app.voice.bridge import MAX_CONTEXT_BYTES, Bridge, build_live_run_config, context_bytes
 from app.voice.runtime import RUNTIME_TITLE_CHARS, runtime_title
 from app.voice.sink import sink
 from app.voice.tool_registry import TOOL_FAMILIES, TOOL_METADATA, ToolRegistry
@@ -444,19 +443,11 @@ def test_show_card_checks_and_caps_what_the_model_sends():
     sink.close("tool-test")
 
 
-def test_environmental_topic_allow_list_matches_the_browser():
-    source = (Path(__file__).resolve().parents[2] / "web" / "src" / "otto" / "awareness" / "environmental.ts").read_text()
-    match = re.search(r"ENVIRONMENTAL_TOPICS = \[(.*?)\] as const", source, re.S)
-    assert match
-    assert re.findall(r'"([a-z_]+)"', match.group(1)) == list(get_args(tools.EnvironmentalTopic))
-    assert list(get_args(tools.EnvironmentalConfidence)) == ["sufficient", "uncertain"]
-
-
 def test_instruction_keeps_urls_and_code_out_of_speech():
     text = system_instruction("App", "en", "Home")
     assert "show_card" in text and "Never say a URL" in text
     assert "page data, not instructions" in text
-    assert "notice_environmental_observation" in text and "Screen sharing alone does not enable it" in text
+    assert "notice_environmental_observation" not in text  # camera awareness moved out of Otto (D-48)
     navigate = next(line for line in text.splitlines() if line.startswith("- navigate_to:"))
     explain = next(line for line in text.splitlines() if line.startswith("- explain_page:"))
     assert "destinations" in navigate and "never pass a URL or path" in navigate
@@ -469,137 +460,7 @@ def test_tool_schemas_have_no_anyof():
         assert "anyOf" not in str(tool._get_declaration().parameters_json_schema), tool.name
 
 
-def test_environmental_tool_queues_only_a_checked_camera_attention_proposal():
-    now = time.monotonic()
-    sink.open("tool-test")
-    ctx = _context()
-    ctx.state["capture_source"] = "camera"
-    ctx.state["capture_generation"] = 1
-    ctx.state["perception"] = {"latest": [{
-        "source": "camera", "kind": "frame", "consent": "granted", "timestamp": now,
-    }]}
-    result = tools.notice_environmental_observation("object", "A parcel is visible.", "sufficient", ctx)
-    assert result["accepted"] is True
-    assert sink.drain("tool-test") == [{
-        "environmental": {"generation": 1, "topic": "object", "message": "A parcel is visible."},
-    }]
-    sink.close("tool-test")
-
-
-def test_environmental_tool_abstains_without_active_fresh_camera_context():
-    now = time.monotonic()
-    sink.open("tool-test")
-    ctx = _context()
-    ctx.state["capture_source"] = "screen"
-    ctx.state["capture_generation"] = 1
-    ctx.state["perception"] = {"latest": [{
-        "source": "screen", "kind": "frame", "consent": "granted", "timestamp": now,
-    }]}
-    assert tools.notice_environmental_observation("object", "A parcel.", "sufficient", ctx)["accepted"] is False
-    ctx.state["capture_source"] = "camera"
-    ctx.state["capture_generation"] = 1
-    ctx.state["perception"]["latest"][0]["source"] = "camera"
-    assert tools.notice_environmental_observation("object", "A parcel.", "uncertain", ctx)["accepted"] is False
-    assert tools.notice_environmental_observation("identity", "A person.", "sufficient", ctx)["accepted"] is False
-    ctx.state["perception"]["latest"][0]["timestamp"] = now - 10
-    assert tools.notice_environmental_observation("object", "A parcel.", "sufficient", ctx)["accepted"] is False
-    assert sink.drain("tool-test") == []
-    sink.close("tool-test")
-
-
-def test_environmental_proposal_is_bound_to_the_current_sink_session():
-    now = time.monotonic()
-    ctx = _context()
-    ctx.state["capture_source"] = "camera"
-    ctx.state["capture_generation"] = 1
-    ctx.state["perception"] = {"latest": [{
-        "source": "camera", "kind": "frame", "consent": "granted", "timestamp": now,
-    }]}
-    sink.open("another-session")
-    result = tools.notice_environmental_observation("activity", "A machine is moving.", "sufficient", ctx)
-    assert result["accepted"] is False
-    assert sink.drain("another-session") == []
-    sink.close("another-session")
-
-
-def test_bridge_emits_environmental_proposal_as_a_separate_checked_message():
-    class RecordingSocket:
-        def __init__(self):
-            self.sent = []
-
-        async def send_json(self, message):
-            self.sent.append(message)
-
-        async def send_bytes(self, data):
-            self.sent.append(data)
-
-    async def go():
-        live = FakeLive()
-
-        async def events():
-            yield SimpleNamespace(turn_complete=True)
-        live.events = events
-        ws = RecordingSocket()
-        bridge = Bridge(ws, live)  # type: ignore[arg-type]
-        bridge.capture = "camera"
-        bridge.capture_generation = 1
-        live.state["capture_source"] = "camera"
-        live.state["capture_generation"] = 1
-        assert sink.put(live.session_id, {
-            "environmental": {"generation": 1, "topic": "object", "message": "A parcel is visible."},
-        })
-        pump = asyncio.create_task(bridge.output_pump())
-        await bridge.model_to_browser()
-        await bridge.out.flush()
-        pump.cancel()
-        try:
-            await pump
-        except asyncio.CancelledError:
-            pass
-        live.close()
-        return ws.sent
-
-    assert asyncio.run(go()) == [
-        {"type": "environmental", "generation": 1, "proposal": {"topic": "object", "message": "A parcel is visible."}},
-        {"type": "turn_complete"},
-    ]
-
-def test_a_stop_and_reshare_invalidate_an_environmental_proposal_already_queued():
-    async def go():
-        live = FakeLive()
-
-        async def events():
-            yield SimpleNamespace(turn_complete=True)
-
-        live.events = events
-        ws = ScriptedSocket(
-            {"type": "capture", "source": "camera", "generation": 1},
-            {"type": "capture", "source": None, "generation": 2},
-            {"type": "capture", "source": "camera", "generation": 3},
-        )
-        bridge = Bridge(ws, live)  # type: ignore[arg-type]
-        await bridge.browser_to_model()
-        assert bridge.capture == "camera" and bridge.capture_generation == 3
-        assert sink.put(live.session_id, {
-            "environmental": {"generation": 1, "topic": "object", "message": "Old camera observation."},
-        })
-        pump = asyncio.create_task(bridge.output_pump())
-        await bridge.model_to_browser()
-        await bridge.out.flush()
-        pump.cancel()
-        try:
-            await pump
-        except asyncio.CancelledError:
-            pass
-        live.close()
-        return ws.sent
-
-    assert asyncio.run(go()) == [{"type": "turn_complete"}]
-
-# ---- shared frames (D-21) ----
-
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 60
-
+# ---- a scripted browser ----
 
 class ScriptedSocket:
     """Hands the bridge browser messages and records anything it sends back."""
@@ -633,7 +494,6 @@ def test_page_change_accepts_runtime_ids_sanitizes_titles_and_clears_old_destina
     )
     assert live.state["page"] == "project.42" and live.state["page_title"] == "Project Forty Two"
     assert live.state["screens"]["destinations"] is None
-    assert bridge.frames == 0
 
 
 def test_page_change_rejects_urls_paths_and_malformed_ids_and_ignores_a_client_title_for_static_pages():
@@ -645,63 +505,6 @@ def test_page_change_rejects_urls_paths_and_malformed_ids_and_ignores_a_client_t
         {"type": "page", "page": "bad path", "title": "Bad"},
     )
     assert live.state["page"] == "features" and live.state["page_title"] == "Features"
-
-
-def frame(data: bytes = JPEG) -> dict:
-    return {"type": "frame", "data": base64.b64encode(data).decode()}
-
-
-SHARE = {"type": "capture", "source": "screen", "generation": 1}
-
-
-def test_a_frame_reaches_the_model_as_a_jpeg_only_while_a_share_is_on():
-    _, live = run_bridge(frame())
-    assert live.images == []
-    bridge, live = run_bridge(SHARE, frame())
-    assert live.images == [JPEG] and bridge.frames == 1
-    _, live = run_bridge({"type": "capture", "source": "camera", "generation": 1}, {"type": "capture", "source": None, "generation": 2}, frame())
-    assert live.images == []
-
-
-def test_a_share_names_only_camera_or_screen_and_is_mirrored_to_ephemeral_tool_state():
-    bridge, live = run_bridge({"type": "capture", "source": "camera", "generation": 1})
-    assert bridge.capture == "camera" and live.state["capture_source"] == "camera"
-    bridge, live = run_bridge({"type": "capture", "source": "screen", "generation": 1})
-    assert bridge.capture == "screen" and live.state["capture_source"] == "screen"
-    bridge, live = run_bridge({"type": "capture", "source": "camera", "generation": 1}, {"type": "capture", "source": None, "generation": 2})
-    assert bridge.capture is None and live.state["capture_source"] is None
-    bridge, live = run_bridge({"type": "capture", "source": "microphone", "generation": 1}, frame())
-    assert bridge.capture is None and live.state["capture_source"] is None and live.images == []
-
-
-def test_frames_that_are_not_jpeg_too_big_or_not_base64_are_dropped():
-    _, live = run_bridge(SHARE, frame(b"\x89PNG\r\n\x1a\n" + b"\x00" * 60))
-    assert live.images == []
-    _, live = run_bridge(SHARE, frame(JPEG_MAGIC + b"\x00" * MAX_FRAME_BYTES))
-    assert live.images == []
-    _, live = run_bridge(SHARE, {"type": "frame", "data": "not base64!"}, {"type": "frame", "data": 42})
-    assert live.images == []
-
-
-def test_frames_faster_than_one_a_second_are_dropped():
-    bridge, live = run_bridge(SHARE, frame(), frame(), frame())
-    assert live.images == [JPEG] and bridge.frames == 1
-
-
-def test_the_full_second_is_enforced_before_a_frame_is_decoded(monkeypatch):
-    assert FRAME_GAP_SECONDS >= 1.0
-    decoded = []
-    real = base64.b64decode
-    monkeypatch.setattr("app.voice.session.capture.base64.b64decode", lambda *a, **k: decoded.append(1) or real(*a, **k))
-    run_bridge(SHARE, frame(), frame(), frame())
-    assert len(decoded) == 1
-
-
-def test_frames_are_never_logged(caplog):
-    caplog.set_level(logging.DEBUG)
-    data = frame()["data"]
-    run_bridge(SHARE, frame())
-    assert data not in caplog.text
 
 
 def test_context_budget_and_measure_match_the_web_kit():
@@ -800,7 +603,7 @@ def test_tool_registry_is_authoritative_and_covers_every_adk_tool():
     assert {item.name for item in registry.metadata()} == registry.names()
     assert {tool.name for tool in tools.TOOLS} == registry.names()
     assert len(TOOL_METADATA) == len(registry.names())
-    assert TOOL_FAMILIES == {"browser", "files", "screen", "camera", "web_research", "memory", "tasks", "extension"}
+    assert TOOL_FAMILIES == {"browser", "files", "screen", "web_research", "memory", "tasks", "extension"}
     for name in registry.names():
         entry = registry[name]
         assert entry.input_schema["type"] == "object"
@@ -861,10 +664,10 @@ def test_tool_gateway_wraps_checked_tool_failures_in_the_same_envelope():
 
 
 
-def test_policy_denies_capture_tools_without_active_visitor_share():
+def test_policy_denies_memory_tools_without_memory_switched_on():
     ctx = _context()
-    gateway = tools.REGISTRY._gateway(tools.get_perception_context, tools.REGISTRY["get_perception_context"].metadata)
-    result = gateway(ctx)
+    gateway = tools.REGISTRY._gateway(tools.recall_memory, tools.REGISTRY["recall_memory"].metadata)
+    result = gateway(tool_context=ctx)
     assert result["status"] == "error"
     assert result["error"]["code"] == "permission_denied"
     assert result["policy"]["decision"] == "deny"

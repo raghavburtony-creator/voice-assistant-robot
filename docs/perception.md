@@ -1,38 +1,32 @@
 # Otto Perception Gateway
 
-Issue #51 introduces a provider-independent perception boundary for Otto's live sessions.
+Issue #51 introduced a provider-independent perception boundary for Otto's live sessions. Since D-48 it covers page context only: camera and screen sharing moved out of Otto, so the gateway no longer takes frames.
 
 ## Flow
 
 ```
-camera / screen / page context
+page context (DOM snapshot from the host page)
             |
             v
     PerceptionGateway
-    - consent
     - validation
-    - rate limits
     - normalization
     - transient in-memory latest observation
             |
-            +----> ADK live multimodal input (frames)
-            |
-            +----> get_perception_context tool (metadata)
+            +----> get_screen_context / page_context (metadata)
 ```
 
 The gateway is not an agent and does not make decisions. The ADK orchestrator remains the only decision authority.
 
 ## Privacy boundary
 
-Camera and screen frames require explicit capture consent. Revoking consent removes the corresponding in-memory observation immediately. Frames are never written to disk by this gateway.
-
-The `get_perception_context` tool returns metadata only. Live frame bytes are delivered through the existing multimodal session and are not copied into tool responses.
+Observations are kept in memory only and are never written to disk by this gateway. Otto takes no screenshots or camera frames (D-48).
 
 ## Supported sources
 
-- `camera` — user-approved camera frames
-- `screen` — user-approved screen frames
 - `browser` — page context published by the host application
 - `document` / `image` — reserved provider-independent observation types for later document/image adapters
+
+`camera` and `screen` are rejected.
 
 Adding a provider must not add another router or agent. Providers produce observations; Otto decides what to do with them.

@@ -8,19 +8,19 @@ Otto's product epics, how they depend on each other, and what is filed for the f
 |---|---|---|---|
 | **E1 Task-aware Otto** ([#7](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/7)) | The model knows which guided task is running, which step it is on and what the app is busy with. Later, a task survives a reload. | none (the reload slice follows D-20) | 0.2, 0.3 |
 | **E2 Continuity across interfaces** ([#8](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/8)) | A task started in one session, device or app can be picked up in another. | E1; Q-03 (Q-04 answered by D-22, Q-08 by D-23) | not scheduled |
-| **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Otto can take camera or screen input, with consent and a visible indicator. | none (Q-07 answered by D-21) | not scheduled |
-| **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Otto reacts to what is around the visitor, through the existing awareness vocabulary. | E3 (Q-07 answered by D-21); Q-10 answered by D-30 | not scheduled |
+| **E3 Multimodal input** ([#9](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/9)) | Moved out of Otto (D-48): camera and screen sharing continue in the separate `hand-control` repository. | n/a | not in Otto |
+| **E5 Environmental intelligence** ([#11](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/11)) | Moved out of Otto (D-48) with camera sharing, which it needs. | n/a | not in Otto |
 | **E6 Spatial / AR presence** ([#12](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/12)) | Retired: phone AR was removed from Otto by D-44 (2026-12-16). See the archive note below. | | |
 | **Memory and durable work** | Otto remembers what a web visitor asks it to, keeps long work across a restart, and gains tools through skills and MCP. Source mechanisms are recorded in [source attribution register](../source-attribution.md). | Q-12, Q-14, Q-15 answered by D-34 and D-35 | 0.6, 0.7, 0.9 |
 
 ```
 E1 Task-aware ──► E2 Continuity across interfaces
-E3 Multimodal ──► E5 Environmental intelligence (D-30)
+E3 Multimodal, E5 Environmental intelligence: moved out of Otto (D-48)
 Memory and durable work: 0.6 personal memory (D-34) ──► 0.9 durable tasks, approvals and delivery
                          0.7 extensions and MCP (independent)
 ```
 
-Each later epic gets its tasks once its blocking questions are answered. Sign-language support (E4) was retired on 2026-11-27 and is no longer an active roadmap capability; see the archive note below. For E6, Q-06 is answered by D-28, and issue #12 now names the target and user-facing requirements; the slices are listed below.
+Each later epic gets its tasks once its blocking questions are answered. Sign-language support (E4) was retired on 2026-11-27 and is no longer an active roadmap capability; see the archive note below. E3 and E5 left Otto with D-48 and E6 was retired by D-44; see the notes below.
 
 ## E1 Task-aware Otto: the first slices
 
@@ -63,13 +63,9 @@ E4 and its unresolved product question Q-09 were retired on 2026-11-27 after the
 - Completed records remain for reference: [SIG-01 #90](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/90), [SIG-02 #92](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/92) and [SIG-03 #123](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/123).
 - D-29 remains historical safety guidance; the dormant source implementation was removed by D-41. Any future revival needs a new roadmap issue and renewed privacy, rights and community review.
 
-## E5 Environmental intelligence: first slice
+## E3 and E5: moved out of Otto (D-48)
 
-D-30 answers Q-10. Environmental observations may propose only a bounded `attention` event while the visitor's camera share is active in the current voice session. The server and browser validate the proposal; accepted events reuse `createOttoEvents` and Otto's existing reaction policy. No speech-triggered events, ambient capture, new event bus or direct action path.
-
-| Slice | Outcome | Blocked by | Decisions |
-|---|---|---|---|
-| **ENV-01** ([#98](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/98)) | Add a provider-neutral, typed environmental proposal contract and deterministic adapter; validate session/camera lifecycle generations, allow-listed topics, rate and duplicates on server and browser; map accepted proposals to the existing `attention` event | none | D-02, D-18, D-19, D-21, D-22, D-30 |
+Camera and screen sharing (E3) and the camera awareness built on it (E5, D-30) left Otto on 2026-12-16 (D-48). Their code and tests continue in the separate private `hand-control` repository, beside hand control (D-43). ENV-01 ([#98](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/98)) stays as the record of the work done here.
 
 ## Retired work: phone AR (E6)
 
