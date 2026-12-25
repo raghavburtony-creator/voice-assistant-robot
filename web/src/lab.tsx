@@ -144,8 +144,9 @@ const describeReaction = (e: OttoEvent, r: Reaction) => {
 function Lab() {
   const [theme, setTheme] = useState<ThemeName>('default')
   // Proactive help is off by default in the kit; on here, with short waits, so friction can be tried at once.
+  // So is the list of fields still to fill in.
   const [proactive, setProactive] = useState(true)
-  const config = useMemo(() => defineOttoConfig({ theme, guidance: { proactiveHelpEnabled: proactive, frictionCooldownMs: 5000, stallMs: 6000 } }), [theme, proactive])
+  const config = useMemo(() => defineOttoConfig({ theme, guidance: { proactiveHelpEnabled: proactive, frictionCooldownMs: 5000, stallMs: 6000 }, pageContext: { includeFields: true } }), [theme, proactive])
   return <OttoConfigProvider config={config}><LabInner theme={theme} setTheme={setTheme} proactive={proactive} setProactive={setProactive} /></OttoConfigProvider>
 }
 
