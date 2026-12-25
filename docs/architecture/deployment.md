@@ -23,6 +23,7 @@ The project has two deployable surfaces: a WebSocket-capable FastAPI server and 
 - `OWNER_COOKIE_SECRET` is separately used for anonymous per-browser owner identity; an empty secret leaves that owner-cookie feature disabled (D-34).
 - `WORK_STORE_PATH` is the SQLite file for durable background work (tasks and their inputs, kept 30 days; D-35). It must be on storage that survives a restart, or recovery has nothing to read.
 - `OTTO_SITE_FILE` names the site map the server loads (D-45). The default is `web/src/site.json` in this repository; a server deployed without the `web/` folder must set it, or it refuses to start. Deploy the web build and the server from the same commit: each end checks Otto's actions against its own copy of the file, so two different copies reject each other's ids.
+- `OTTO_SITE_CONTENT_FILE` names the reviewed passages `search_site` answers from. The default is `site.content.json` in the site map's folder. Without the file the server starts with no passages; a file that is not valid, or names a page the site map lacks, stops it.
 - `OTTO_ENABLED_EXTENSIONS` and `OTTO_MCP_SERVERS` are deployment-controlled opt-in capabilities; the default configuration enables none.
 
 ## Single process
