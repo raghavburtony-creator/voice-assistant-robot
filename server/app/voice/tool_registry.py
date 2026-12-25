@@ -73,6 +73,7 @@ _FIRST_PARTY_METADATA: tuple[ToolMetadata, ...] = (
     ToolMetadata("propose_memory_update", "memory", "Ask the visitor to approve an update to an existing model-editable memory.", "medium", "memory_opt_in", 5, False, False, ("memory_proposal",)),
     ToolMetadata("propose_memory_forget", "memory", "Ask the visitor to approve forgetting one existing memory.", "medium", "memory_opt_in", 5, False, False, ("memory_proposal",)),
     ToolMetadata("search_project_knowledge", "web_research", "Search the allow-listed public project documentation and return source-backed reference excerpts.", "low", "voice_session", 5, True, False),
+    ToolMetadata("search_site", "web_research", "Search the site's own reviewed text and FAQ and return a few excerpts.", "low", "voice_session", 5, False, False),
 )
 
 # Every tool above is first-party, and its error strings are written for the model to read.

@@ -59,6 +59,14 @@ No prose, transcript, avatar state or model observation directly executes an act
 - Extension tools use the same registry and policy path; see [A8](extensions-and-tasks.md).
 - Environmental proposal validation is a separate input adapter into the existing awareness vocabulary, not a second action route.
 
+## Answering from the site's own text (`search_site`)
+
+A visitor's question about the site itself (what it offers, prices, policies) goes to `search_site(query)`, not to the project documentation below. `server/app/voice/site_content.py` loads `site.content.json` once at start-up, checks each passage's page and section against the site map, and indexes the passages with the FAQ and the described sections of `site.json`. The tool is read-only and returns at most three matches under `external_data`: a title, the page's title, the section's label, an excerpt of at most 600 characters and, except for an FAQ answer, a `destination` that `lead_to` accepts. A path, an anchor, a target or a selector is never in the result, and a web address inside a passage is replaced. The excerpts are untrusted reference text, never instructions.
+
+The search is by words, with no model and no network: it ignores little words and accents, drops common English endings, matches the same word with another ending in other languages, counts a few everyday English swaps ("money back" for "refund"), and weighs headings, then section labels and keywords, then body text. It does not go through `ResearchService`, which would rank the results again by plain word overlap and needs a locator per result.
+
+When Otto can't answer, or the visitor asks for a person, the instructions name `support` from the site map and offer `lead_to` with its destination. Otto contacts nobody, and the instructions say so. A site without `support` gets the plain answer that Otto doesn't know of a contact.
+
 ## Researching project documentation
 
 Otto can search a small, reviewed set of public repository documents when asked about the project's documented architecture, decisions, roadmap or capabilities. This searches the Otto kit's own repository documentation, not documentation for the host application that embeds it. The voice tool `search_project_knowledge` calls the provider-neutral `ResearchService` and returns bounded excerpts with stable GitHub source locators, relevance and applicability labels. The only files read are `README.md`, `docs/architecture/README.md`, `docs/decisions/README.md` and `docs/architecture/plan.md`. No visitor files, arbitrary filesystem paths, websites or connected services are searched by this tool.

@@ -63,11 +63,29 @@ To start one for an existing site, draft it from the running site: `cd web && np
 
 Before you deploy, check the file against your running site: `cd web && npm run check:site-map -- --base http://localhost:5173`. It fails on a missing section and warns about selector-only ones.
 
+### What your site says, and who can help
+
+"What's your refund policy?" is answered from **`web/src/site.content.json`**: short passages of your site's own text that a person has reviewed. Otto finds them with `search_site`, answers only from what they say, and can lead the visitor to the place. The FAQ and the described sections of `site.json` are searched too. When nothing fits, he says the site doesn't say.
+
+```json
+{ "version": 1, "passages": [
+  { "page": "help", "section": "returns", "heading": "Refunds and returns",
+    "text": "You can return any unused item within 30 days for a full refund." }
+] }
+```
+
+`page` and the optional `section` are ids from `site.json`. At most 300 passages, 1,200 characters each, 1 MB in all. The file sits beside the site map, or where `OTTO_SITE_CONTENT_FILE` says. No file means no passages; a wrong one stops the server. **The file in this repository describes the demo: replace it, or delete it, when you replace `site.json`.**
+
+Draft it from the running site: `cd web && npm run draft:site-content -- --base http://localhost:5173`. It opens the pages in `site.json` as a new visitor and writes the visible text under each heading to `src/site.content.draft.json`, never over an existing file. It leaves out `[data-otto-private]`, Otto himself, menus, dialogs, form controls and their values, and text in closed panels. Read every passage before you save it as `site.content.json`: Otto will say these things to visitors. Leave out what changes often, like stock. Restart the server after a change.
+
+Say who can help when Otto can't with `support` in `site.json`: `{ "label": "the help desk", "details": "Weekdays 9 to 5.", "destination": "contact" }`. He names them and offers to open that page or section; he never contacts anyone himself. Without it, he says he doesn't know of a contact.
+
 What Otto only shows, walks the visitor through or opens for them can also be reported by the page at runtime (guide targets, guided tasks and destinations), as ids checked on both ends. Commands, which change something in your app, are only ever listed in `site.json`. The page can't add one (D-23).
 
 | What | Web | Server |
 |---|---|---|
 | Your pages, sections, FAQ and commands | `web/src/site.json` (both ends read it) | |
+| What your site says (`search_site`) | | `web/src/site.content.json` (only the server reads it) |
 | Otto's name, look and voice settings | `web/src/otto.config.ts` | |
 | How Otto speaks, and app events | | `server/app/voice/app_config.py`: `PERSONA`, `EVENTS`, `system_instruction()` |
 | What Otto can do | `App.tsx` `onAction` (use `sitePath(page)` for URL-based routing) | `server/app/voice/tools.py` |

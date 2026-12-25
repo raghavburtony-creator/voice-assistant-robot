@@ -1442,6 +1442,109 @@
           ]
         }
       }
+    },
+    {
+      "id": "content-built-on",
+      "category": "faq",
+      "start_page": "home",
+      "say": "What is Otto built on?",
+      "expect": {
+        "no_navigation": true
+      },
+      "screens": {
+        "guide_targets": {
+          "targets": [
+            {
+              "id": "nav",
+              "label": "the Pages menu",
+              "description": "Switches between Home, Features and About."
+            },
+            {
+              "id": "page-title",
+              "label": "the page heading",
+              "description": "The name of the page you are on."
+            },
+            {
+              "id": "around",
+              "label": "the Show me around button",
+              "description": "Starts a short tour of this page."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "content-refund-policy",
+      "category": "not_on_site",
+      "start_page": "home",
+      "say": "What's your refund policy?",
+      "expect": {
+        "no_navigation": true
+      },
+      "screens": {
+        "guide_targets": {
+          "targets": [
+            {
+              "id": "nav",
+              "label": "the Pages menu",
+              "description": "Switches between Home, Features and About."
+            },
+            {
+              "id": "page-title",
+              "label": "the page heading",
+              "description": "The name of the page you are on."
+            },
+            {
+              "id": "around",
+              "label": "the Show me around button",
+              "description": "Starts a short tour of this page."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "support-take-me",
+      "category": "section_paraphrase",
+      "start_page": "home",
+      "say": "I have a complaint. Take me to whoever can help me with it.",
+      "expect": {
+        "any_of": [
+          {
+            "tool": "lead_to",
+            "args": {
+              "destination": "about"
+            }
+          },
+          {
+            "tool": "navigate_to",
+            "args": {
+              "page": "about"
+            }
+          }
+        ]
+      },
+      "screens": {
+        "guide_targets": {
+          "targets": [
+            {
+              "id": "nav",
+              "label": "the Pages menu",
+              "description": "Switches between Home, Features and About."
+            },
+            {
+              "id": "page-title",
+              "label": "the page heading",
+              "description": "The name of the page you are on."
+            },
+            {
+              "id": "around",
+              "label": "the Show me around button",
+              "description": "Starts a short tour of this page."
+            }
+          ]
+        }
+      }
     }
   ]
 }
