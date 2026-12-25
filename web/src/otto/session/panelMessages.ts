@@ -1,12 +1,9 @@
-// The server messages that only update the panel: Otto's avatar state, camera proposals, memory, durable work, handoff,
+// The server messages that only update the panel: Otto's avatar state, memory, durable work, handoff,
 // background tasks, pending cards and approvals, and the outbox. None of them touches audio, timers or the socket's
 // lifecycle; those stay in useVoiceAssistant.ts. Every message here was already checked by `parseServerMessage` (D-02).
 
 import type { Dispatch, SetStateAction } from 'react'
 import { parseAvatarEvent, type AvatarEvent } from '../awareness/avatar'
-import { toEnvironmentalAttention } from '../awareness/environmental'
-import type { OttoEvent } from '../awareness/events'
-import type { CaptureSource } from '../capture'
 import {
   toAssistantCard, type AssistantCard, type ContextUsage, type HandoffOptions, type HandoffResult, type MemoryItem,
   type MemoryManageResult, type ServerMessage,
@@ -17,7 +14,7 @@ import {
 } from './panelState'
 
 export const PANEL_MESSAGE_TYPES = [
-  'avatar', 'environmental', 'memory_proposal', 'memory_result', 'memory_state', 'memory_items', 'memory_manage_result',
+  'avatar', 'memory_proposal', 'memory_result', 'memory_state', 'memory_items', 'memory_manage_result',
   'work_state', 'context_usage', 'handoff_options', 'handoff_result', 'task_list', 'pending_items', 'outbox_event',
   'approval_request',
 ] as const
@@ -49,9 +46,6 @@ export type PanelDeps = {
   setPendingCards: Set_<PendingCard[]>
   addCard: (card: AssistantCard) => void
   onAvatar?: (event: AvatarEvent) => void
-  onEnvironmental?: (event: Pick<OttoEvent, 'type' | 'topic' | 'message' | 'importance'>) => void
-  /** What the visitor is sharing now, and its generation (D-21): a proposal from an earlier share is dropped. */
-  sharing: () => { source: CaptureSource | null; generation: number }
   /** Outbox ids already shown on this page, so a redelivery is acknowledged but not shown twice. */
   seenOutboxEvents: Set<string>
   /** Sends a message on this conversation's socket, if it is still open. */
@@ -71,13 +65,6 @@ export function applyPanelMessage(message: PanelMessage, deps: PanelDeps): void 
         deps.setBackgroundTasks(current => applyBackgroundTask(current, avatar))
         deps.onAvatar?.(avatar)
       }
-      return
-    }
-    case 'environmental': {
-      // Stop/hidden-tab/session teardown clears the share before any late proposal can reach Otto.
-      const { source, generation } = deps.sharing()
-      const event = toEnvironmentalAttention(source, generation, message.generation, message.proposal)
-      if (event) deps.onEnvironmental?.(event)
       return
     }
     case 'memory_proposal':

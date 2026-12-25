@@ -114,16 +114,6 @@ class PermissionPolicy:
                 return "allow", "The trusted host identity has enabled identity-scoped memory for this session."
             return "deny", "Persistent memory is not enabled for this session."
 
-        if permission == "active_capture":
-            if state.get("capture_source") in {"camera", "screen"}:
-                return "allow", "The visitor is actively sharing a capture source."
-            return "deny", "An active camera or screen share is required."
-
-        if permission == "active_camera_share":
-            if state.get("capture_source") == "camera":
-                return "allow", "The visitor is actively sharing the camera."
-            return "deny", "An active camera share is required."
-
         return "deny", "The tool declares an unrecognized permission."
 
 

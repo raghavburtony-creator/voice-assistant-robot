@@ -47,8 +47,6 @@ Findings, not a plan: the roadmap stays in [architecture/plan.md](architecture/p
 6. **Filling in form fields by voice** (Q-17). Deliberately not built: it changes the visitor's data on the word of a model that can mishear, and sends what they say to a third party.
 7. **One server for several sites** (Q-16, [issue 272](https://github.com/raghavburtony-creator/voice-assistant-robot/issues/272)).
 
-[Pull request 265](https://github.com/raghavburtony-creator/voice-assistant-robot/pull/265) reserves D-48. Merging it with this work conflicts in two files: `docs/decisions/README.md` and `server/tests/test_voice.py`.
-
 ## Draft decisions awaiting sign-off
 
 **A. Otto answers from reviewed site text, and names who can help.** `site.content.json` holds bounded passages, each tied to a page or section of the site map. No file means no passages; an invalid one stops the server. `search_site` is read-only and returns at most three excerpts with a `lead_to` id, never a path, selector or web address. Results are untrusted data. The draft script only proposes; a person reviews. `support` is the only contact Otto may name, and he never claims to have contacted anyone. *Why:* he could move around a site but not answer what it says. *Where:* `server/app/voice/site_content.py`, `tools.py`, `app_config.py`, `web/scripts/draft-site-content.mjs`.

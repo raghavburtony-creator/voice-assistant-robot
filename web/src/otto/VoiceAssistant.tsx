@@ -11,7 +11,6 @@ import { transcriptText } from './session/wording'
 import type { AnswerLength } from './consent'
 import { memoryProposalCopy, pendingCopy, type AssistantCard, type MemoryProposal, type MemoryProposalStatus } from './messages'
 import type { MemoryProposalEntry, PendingCard } from './useVoiceAssistant'
-import ScreenShare, { canShare } from './ScreenShare'
 import { Button, Icon, IconButton, Notice } from './ui'
 import { NO_RETRY_CODES, type useVoiceAssistant } from './useVoiceAssistant'
 import { recognitionCtor, useWakeSetting } from './wakeWord'
@@ -340,8 +339,6 @@ export default function VoiceAssistant({ assistant, onClose, page = '', behaviou
     {micSilent && status === 'listening' && micSending && <Notice variant="warning">
       We cannot hear your microphone. Check which microphone your computer is using in its sound settings, or type your question below.
     </Notice>}
-
-    {canShare() && <ScreenShare open={connected} sendCapture={assistant.sendCapture} sendFrame={assistant.sendFrame} />}
 
     <ol className={behaviour.captions ? 'voice-assistant__log voice-assistant__log--captions' : 'voice-assistant__log'} ref={log} aria-label="Conversation"
       onScroll={onLogScroll} tabIndex={behaviour.captions ? 0 : undefined}>

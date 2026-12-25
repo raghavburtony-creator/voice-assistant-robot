@@ -2,7 +2,7 @@
 
 `LiveSession` is the seam: `connect_adk` is the real one; tests replace it with a fake that yields scripted events.
 `Bridge` turns browser messages into calls on a `LiveSession`, and its events back into browser messages (protocol: route.py).
-It is the one entry point and holds each session's state; the behaviour of each area (page context, capture, continuity,
+It is the one entry point and holds each session's state; the behaviour of each area (page context, continuity,
 the Memory panel, pending items and approvals, handoffs, background tasks) lives in `app/voice/session/`, which it calls.
 Nothing here logs user text or the API key.
 """
@@ -47,11 +47,11 @@ from app.voice.task_workers import MAX_QUERY_CHARS, project_research_kind
 from app.voice.memory_service import bind_memory_session, unbind_memory_session
 from app.voice.memory_runtime import memory_service
 from app.voice.memory_consent import pending_memory_proposal
-from app.voice.perception import JPEG_MAGIC, PerceptionGateway  # noqa: F401 - JPEG_MAGIC is re-exported for tests
-from app.voice.session import background, capture, continuity_flow, handoff_flow, inbox, memory_panel, page_context
-from app.voice.session.limits import CAPTURE_SOURCES, MAX_AUDIO_FRAME_BYTES, MAX_TEXT_CHARS
+from app.voice.perception import PerceptionGateway
+from app.voice.session import background, continuity_flow, handoff_flow, inbox, memory_panel, page_context
+from app.voice.session.limits import MAX_AUDIO_FRAME_BYTES, MAX_TEXT_CHARS
 # Re-exported: tests and older callers import these from the bridge.
-from app.voice.session.limits import FRAME_GAP_SECONDS, MAX_CONTEXT_BYTES, MAX_FRAME_BYTES, TASK_UPDATE_GAP_SECONDS  # noqa: F401
+from app.voice.session.limits import MAX_CONTEXT_BYTES, TASK_UPDATE_GAP_SECONDS  # noqa: F401
 from app.voice.session.limits import context_bytes, task_specs as _task_specs  # noqa: F401
 from app.voice.session.page_context import set_page as _set_page
 
@@ -221,7 +221,6 @@ class LiveSession(Protocol):
     def events(self) -> AsyncIterator[Any]: ...
     async def send_audio(self, pcm: bytes) -> None: ...  # 16 kHz PCM16
     async def send_text(self, text: str) -> None: ...
-    async def send_image(self, jpeg: bytes) -> None: ...
     async def audio_end(self) -> None: ...
     def close(self) -> None: ...
 
@@ -251,11 +250,6 @@ class _AdkLiveSession:
         from google.genai import types
         self._queue.send_content(types.Content(role="user", parts=[types.Part(text=text)]))
 
-    async def send_image(self, jpeg: bytes) -> None:
-        from google.genai import types
-        # [verify] (Q-01): ADK 2.13 sends an image/* blob as Live video input; the endpoint's limits are unchecked.
-        self._queue.send_realtime(types.Blob(data=jpeg, mime_type="image/jpeg"))
-
     async def audio_end(self) -> None:
         self._queue.send_audio_stream_end()
 
@@ -278,7 +272,7 @@ def build_live_run_config():
             trigger_tokens=COMPRESSION_TRIGGER_TOKENS,
             sliding_window=types.SlidingWindow(target_tokens=COMPRESSION_TARGET_TOKENS),
         ),
-        # D-21: nothing the visitor shares is kept, so live audio and frames are never saved as artifacts.
+        # Live audio is never saved as an artifact.
         save_live_blob=False,
     )
 
@@ -411,20 +405,13 @@ class Bridge:
             # Owner scope stays in this server-only registry, never ADK state. Bound last so a failed context load leaks nothing.
             bind_memory_session(live.session_id, live.continuity.scope, live.continuity.identity)
         self.last_announce = 0.0
-        # What the visitor is sharing (D-21), when the last frame went to the model, and how many did: a count, never the data.
-        self.capture: str | None = None
-        self.capture_generation = 0
         # Visitor turns so far, and why this bridge ended the session itself ("turn_limit"). D-04.
         self.turns = 0
         self.end_reason: str | None = None
         self._user_turn_open = False
-        self.live.state["capture_source"] = None
-        self.live.state["capture_generation"] = 0
         self.perception = PerceptionGateway()
-        # Browser/page context is an explicit conversation input, not camera/screen capture.
+        # Browser/page context is an explicit conversation input.
         self.perception.set_consent("browser", True)
-        self.last_frame = float("-inf")
-        self.frames = 0
         # The model side only queues on `out`; `output_pump` is its one writer (output.py), so a slow browser never stalls
         # the model's events. `translator` names what each ADK event means (events.py).
         self.out = OutputChannel(ws)
@@ -544,9 +531,6 @@ class Bridge:
     async def forget_panel_memory(self, event: object) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
         return await memory_panel.forget_panel_memory(self, memory_service, event)
 
-    async def send_frame(self, data: Any) -> None:
-        await capture.send_frame(self, data)
-
     def _task_event(self, event: TaskEvent) -> None:
         background.task_event(self, event)
 
@@ -634,10 +618,6 @@ class Bridge:
                 self._open_turn("text")
                 visitor_text = event["text"][:MAX_TEXT_CHARS]
                 await self.live.send_text(visitor_text)
-            elif kind == "capture" and (event.get("source") in CAPTURE_SOURCES or event.get("source") is None):
-                capture.set_capture(self, event)
-            elif kind == "frame":
-                await self.send_frame(event.get("data"))
             elif kind == "mic_off":
                 await self.live.audio_end()
             elif kind == "continuity_clear":
@@ -762,19 +742,7 @@ class Bridge:
                 if isinstance(action, dict) and "task_request" in action:
                     self._start_task(action.get("task_request"))
                     continue
-                environmental = action.get("environmental") if isinstance(action, dict) else None
-                if isinstance(environmental, dict):
-                    generation = environmental.get("generation")
-                    if (self.capture == "camera" and type(generation) is int
-                            and generation == self.capture_generation
-                            and self.live.state.get("capture_source") == "camera"):
-                        self.out.control({
-                            "type": "environmental",
-                            "generation": generation,
-                            "proposal": {"topic": environmental.get("topic"), "message": environmental.get("message")},
-                        })
-                else:
-                    self._deliver(Action(action))
+                self._deliver(Action(action))
             for item in self.translator.translate(event):
                 # ASSUMPTION: a spoken turn starts at the first user transcript chunk after the model's last turn_complete
                 # (Gemini sends input transcription per turn, with no separate end-of-user-turn event).

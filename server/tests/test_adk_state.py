@@ -44,7 +44,7 @@ def test_a_voice_session_tool_is_allowed_on_a_real_state_and_a_denied_one_is_sti
     background = tools.REGISTRY._gateway(tools.get_background_tasks, tools.REGISTRY["get_background_tasks"].metadata)(ctx)
     assert background["status"] == "success"
 
-    denied = tools.REGISTRY._gateway(tools.get_perception_context, tools.REGISTRY["get_perception_context"].metadata)(ctx)
+    denied = tools.REGISTRY._gateway(tools.recall_memory, tools.REGISTRY["recall_memory"].metadata)(tool_context=ctx)
     assert denied["status"] == "error" and denied["error"]["code"] == "permission_denied"
     # The audit row reached the session's own dict, where the bridge and the forget path read it.
     assert [row["execution_status"] for row in session.state[AUDIT_STATE_KEY]][-1] == "denied"

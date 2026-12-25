@@ -575,7 +575,6 @@ function LabInner({ theme, setTheme, proactive, setProactive }: LabProps) {
             <button type="button" className={btn} disabled={!full} onClick={() => { if (!server.avatar({ kind: 'permission', id: 'lab-ask', state: 'denied' })) addServer('not connected') }}>Server: permission denied</button>
             <button type="button" className={btn} disabled={!full} onClick={() => addServer(`running task: ${JSON.stringify(server.context('guide_task_running') ?? null)}`)}>What the server knows of the running task</button>
             <button type="button" className={btn} disabled={!full} onClick={() => addServer(`app tasks: ${JSON.stringify(server.context('app_tasks') ?? null)}`)}>What the server knows of the app's tasks</button>
-            <button type="button" className={btn} disabled={!full} onClick={() => addServer(`sharing: ${server.capture ?? 'nothing'}, ${server.imageFrames} frames`)}>What the server has of a share</button>
           </div>
           <p className="lab-hint">To cut Otto off from this page instead, use the panel's Stop talking while he talks.</p>
         </fieldset>
