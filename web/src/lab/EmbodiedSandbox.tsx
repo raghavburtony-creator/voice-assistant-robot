@@ -18,6 +18,14 @@ import type { FakeVoiceServer } from './fakeServer'
 const SAMPLE_REPLY = 'Sure! To install it, run:\n```bash\nnpm ci\nnpm run dev\n```\nThen open **the lab** at http://localhost:5173/lab.html, '
   + 'or read [the README](https://github.com/example/otto#readme) for more.'
 const SAMPLE_CARD = { title: 'Fix the email', body: 'An email address needs an @ and a domain, like name@example.com.', code: 'name@example.com', follow_ups: ['Why do you need my email?'] }
+// A passage longer than one snapshot takes, so "there's more" and scrolling on can be tried.
+const NEXT_STEPS = [
+  'We send a receipt to your email within a few minutes. If it does not arrive, look in your spam folder first.',
+  ...['your name', 'your email', 'your plan', 'your address', 'your order', 'your delivery', 'your invoice', 'your refund', 'your account']
+    .map((what, i) => `Step ${i + 1}. A person checks ${what} by hand. This usually takes one working day, and longer around public holidays. `
+      + 'You do not need to do anything while we check. If something is unclear we write to you once, and wait up to two weeks for your answer.'),
+  'That is all. You can close this page now.',
+]
 
 type Props = {
   guide: OttoGuide
@@ -124,13 +132,17 @@ export function EmbodiedSandbox({ guide, full, server, config, proactive, setPro
     <form id="lab-form" className="lab-form" noValidate aria-label="Sample sign-up" onSubmit={onSubmit}>
       <div data-otto-target="lab-name" data-otto-label="the Name field">
         <label htmlFor="lab-name-input">Name</label>
-        <input id="lab-name-input" name="name" autoComplete="off" aria-invalid={errors.name ? 'true' : undefined} aria-errormessage="lab-name-error" />
+        <input id="lab-name-input" name="name" autoComplete="off" aria-required="true" aria-invalid={errors.name ? 'true' : undefined} aria-errormessage="lab-name-error" />
         {errors.name && <span id="lab-name-error" className="lab-error">{errors.name}</span>}
       </div>
       <div data-otto-target="lab-email" data-otto-label="the Email field" data-otto-description="Where we send the receipt.">
         <label htmlFor="lab-email-input">Email</label>
-        <input id="lab-email-input" name="email" type="email" autoComplete="off" aria-invalid={errors.email ? 'true' : undefined} aria-errormessage="lab-email-error" />
+        <input id="lab-email-input" name="email" type="email" autoComplete="off" aria-required="true" aria-invalid={errors.email ? 'true' : undefined} aria-errormessage="lab-email-error" />
         {errors.email && <span id="lab-email-error" className="lab-error">{errors.email}</span>}
+      </div>
+      <div>
+        <label htmlFor="lab-phone">Phone (optional)</label>
+        <input id="lab-phone" name="phone" type="tel" autoComplete="off" />
       </div>
       <div>
         <label htmlFor="lab-password">Password (never read)</label>
@@ -152,6 +164,12 @@ export function EmbodiedSandbox({ guide, full, server, config, proactive, setPro
         <span className="lab-hint" role="status">{submits ? `${submits} submit(s)` : ''}</span>
       </div>
     </form>
+
+    <div className="lab-passage" data-otto-readable="What happens next" tabIndex={0} role="region" aria-label="What happens next">
+      {NEXT_STEPS.map(text => <p key={text}>{text}</p>)}
+      <p data-otto-private="">Reference for this visitor only: REF-20417 (data-otto-private: never read).</p>
+    </div>
+    <p className="lab-hint">The box above is marked data-otto-readable. With the real Otto, ask "What do I still need to fill in?" or "Read this to me".</p>
 
     <div className="lab-row"><span className="lab-hint">Page context:</span>
       <button type="button" className={btn} onClick={takeSnapshot}>Snapshot what the model sees</button>

@@ -138,10 +138,13 @@ export type OttoConfig = {
     enabled: boolean
     /** The snapshot, as JSON, is cut to at most this many characters... */
     maxChars: number
-    /** ...and this many items (headings, landmarks, errors, targets) in all. */
+    /** ...and this many items (headings, landmarks, errors, targets, fields) in all. */
     maxNodes: number
     /** Include the text the visitor has selected. Off by default: it can be anything, and it goes to the model. */
     includeSelection: boolean
+    /** List the fields the visitor can fill in: label, kind, whether it is required, and which required ones are still
+     *  empty, so Otto can answer "what's left?". Never a value, nor whether an optional field was filled. Off by default. */
+    includeFields: boolean
   }
 }
 
@@ -191,7 +194,7 @@ const BASE: OttoConfig = {
     proactiveHelpEnabled: false, frictionCooldownMs: 60_000, stallMs: 20_000,
   },
   discoverControls: { enabled: false, max: 60 },
-  pageContext: { enabled: true, maxChars: 3000, maxNodes: 60, includeSelection: false },
+  pageContext: { enabled: true, maxChars: 3000, maxNodes: 60, includeSelection: false, includeFields: false },
 }
 
 export type DeepPartial<T> = T extends readonly unknown[] ? T : T extends (...args: never[]) => unknown ? T

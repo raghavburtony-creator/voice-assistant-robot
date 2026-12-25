@@ -290,7 +290,19 @@ What it never reads, whatever the options:
 - any typed value: a field is only its label and its error text;
 - the query string, or a hash that isn't route-shaped (`#access_token=...`).
 
-The visitor's selected text is left out unless `pageContext.includeSelection` (off by default: it can be anything, and it goes to Google). The snapshot is cut to `pageContext.maxChars` (3000) and `pageContext.maxNodes` (60), keeping errors first, then open dialogs, targets, headings and landmarks; a cut one says `truncated`. `pageContext.enabled: false` sends nothing. Outside `<Otto>`, call `collectPageContext(options)` or `watchPageContext(onSnapshot, options)` yourself.
+The visitor's selected text is left out unless `pageContext.includeSelection` (off by default: it can be anything, and it goes to Google).
+
+Two more parts are there only when the site opts in; without them the snapshot is exactly the one above:
+
+```json
+{ "fields": [{ "label": "Full name", "kind": "text", "required": true, "missing": true, "target": "name-row" }, { "label": "Phone", "kind": "phone number" }],
+  "passages": [{ "label": "Delivery times", "text": "Delivery\nIt takes three to five days.", "visible": true, "cut": true }] }
+```
+
+- **Fields still to fill in** (`awareness/fields.ts`; `pageContext.includeFields`, off by default). Each visible native field in page order: label, kind in plain words, `required`, and `missing` only when it is required and empty; `target` as for errors, and `form` when the page shows fields of several forms. A radio group is one field. Never a value, its length, the option chosen, a file's name, or that an optional field was filled. A value quoted in the field's own label is taken out ("Email (…)"), and hints (`aria-describedby`) are not read. Left out whole: private, password, payment and one-time-code fields, hidden and disabled ones, read-only ones unless required (a date picker fills those), and custom widgets, whose state can't be told.
+- **Readable passages** (`awareness/passages.ts`). The markup is the opt-in: `data-otto-readable`, with an optional name as its value; `="false"` leaves a part out. Only marked, visible text goes, a line per block, less everything above, form controls, buttons, editable regions, and a sensitive field's label, hint and error. The passages on screen are sent, or the nearest one with `visible: false`. A long one starts at the first part on screen (`earlier`: there is text above) and stops at a sentence (`cut`: there is more), so scrolling on moves through it. One passage takes at most 60% of `maxChars` and all of them 80%: raise `maxChars` to read more at a time. Text the page writes back from a form elsewhere ("Hello Ada") can't be told from your own words: mark it `data-otto-private`.
+
+The snapshot is cut to `pageContext.maxChars` (3000) and `pageContext.maxNodes` (60). What is kept longest, in order: errors, missing required fields, open dialogs, targets, headings, landmarks, the selection, the other fields, passages (shortened before they are dropped). A cut one says `truncated`. With fields or passages in it, it also stays under the server's `MAX_CONTEXT_BYTES`. `<Otto>` sends a snapshot only when it differs from the last one, and a scroll gives one once it stops. `pageContext.enabled: false` sends nothing. Outside `<Otto>`, call `collectPageContext(options)` or `watchPageContext(onSnapshot, options)` yourself.
 
 **Two channels.** Otto's voice is the model's own audio, so it can't be filtered after the fact. Instead:
 - The model is told that speech is heard, not read: short sentences, and never a URL, code or markdown aloud (`system_instruction` in `app_config.py`).
@@ -310,7 +322,8 @@ Either gets a quiet offer on the first invalid field's target: a curious look an
 - No `celebrate` tool: Otto celebrates a finished task himself (excited face, `celebrate`, `chirpCelebration`), because he saw it (D-16). The model can't see the screen, so it can't know a step is done.
 - No sound on a friction offer: cues follow gestures (D-11), and an unasked chirp is the interruption this is meant to avoid.
 
-**Lab:** the Embodied Assistant sandbox in `/lab.html` has a sample form, with a password, a card number, private notes and a hidden field the snapshot must never read. It can:
+**Lab:** the Embodied Assistant sandbox in `/lab.html` has a sample form, with a password, a card number, private notes and a hidden field the snapshot must never read, and a passage marked `data-otto-readable`. It can:
+- answer "What do I still need to fill in?" and "Read this to me" from what the page sent (with the real Otto; simulated);
 - show the snapshot the model would see (with the real Otto, what the simulated server received);
 - simulate `show_target` (with the spotlight) and `show_card`;
 - finish a step, so Otto celebrates;

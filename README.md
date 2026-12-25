@@ -80,6 +80,20 @@ Draft it from the running site: `cd web && npm run draft:site-content -- --base 
 
 Say who can help when Otto can't with `support` in `site.json`: `{ "label": "the help desk", "details": "Weekdays 9 to 5.", "destination": "contact" }`. He names them and offers to open that page or section; he never contacts anyone himself. Without it, he says he doesn't know of a contact.
 
+### Help with forms and long text
+
+Two things Otto can do only when your site says so ([A6](docs/architecture/tools-and-actions.md#embodied-assistance-page-context-cards-friction)):
+
+- **"What do I still need to fill in?"** Set `pageContext: { includeFields: true }` in `web/src/otto.config.ts`. He is told each field's label, kind, whether it is required, and which required ones are still empty. He is never told what was typed or chosen, whether an optional field was filled, or anything about password, payment and `data-otto-private` fields. He can't fill or submit anything.
+- **"Read this to me."** Mark what he may read: `<article data-otto-readable="Delivery times">`. Only marked, visible text is sent to the voice model, without anything private, hidden or editable inside it. If your page writes back what the visitor typed ("Hello Ada") inside a marked passage, put `data-otto-private` on that part.
+
+`<Otto>` sends these by itself while a conversation is open. A page without React sends nothing about its content unless you add this once the bridge is made (call `stop()` when the conversation closes):
+
+```js
+import { watchPageContext } from 'otto-mascot'
+const stop = watchPageContext(page => bridge.publish('page', page), () => ({ includeFields: true, includeTargets: false }))
+```
+
 What Otto only shows, walks the visitor through or opens for them can also be reported by the page at runtime (guide targets, guided tasks and destinations), as ids checked on both ends. Commands, which change something in your app, are only ever listed in `site.json`. The page can't add one (D-23).
 
 | What | Web | Server |
