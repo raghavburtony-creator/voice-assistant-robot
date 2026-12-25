@@ -2,7 +2,7 @@
 // In a real site these three imports are 'otto-mascot', 'otto-mascot/gemini' and 'otto-mascot/navigation'.
 import './otto/element/index'
 import { createGeminiVoiceBridge } from './otto/gemini/index'
-import { checkHostTokens, createAccessibility, createOttoNavigator, loadAccessibilityProfiles, loadSiteMap } from './otto/navigation/index'
+import { checkHostTokens, createAccessibility, createOttoCards, createOttoNavigator, loadAccessibilityProfiles, loadSiteMap } from './otto/navigation/index'
 import type { OttoMascotElement } from './otto/element/element'
 
 // The site's own pages: show the section whose data-page matches the hash.
@@ -25,8 +25,10 @@ const accessibility = createAccessibility({
   profiles: await loadAccessibilityProfiles(new URL('./otto/accessibility/profiles.json', import.meta.url)),
   hostTokens: checkHostTokens(site.accessibilityTokens),
 })
+// Cards (D-18): what is better read than heard. A follow-up is sent only when the visitor presses it, as if typed.
+const cards = createOttoCards($('cards'), { onAsk: text => { if (bridge.state !== 'open') return false; bridge.sendText(text) } })
 const navigator = createOttoNavigator({
-  otto: mascot, site, accessibility,
+  otto: mascot, site, accessibility, onCard: cards.show,
   onCommand: name => { if (name === 'show_message') message(); else if (name === 'toggle_theme') document.body.classList.toggle('dark') },
 })
 

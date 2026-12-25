@@ -52,6 +52,42 @@ test('lead_to on a plain page opens the page and Otto points at the section', as
   await expect.poll(() => sent.filter(m => m.type === 'page').at(-1)).toEqual({ type: 'page', page: 'about', title: 'About' })
 })
 
+test('on a plain page, a card shows as text; its follow-up is sent only when pressed, and it copies and goes away', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const { server, sent } = await connect(page)
+  server().send(action({ action: 'card', card: { title: 'Install <b>it</b>', body: '<img src=x onerror=alert(1)> Run this.', code: 'npm ci', follow_ups: ['What does it do?'] } }))
+  server().send(action({ action: 'card', card: { title: 'No body' } })) // fails the check: dropped
+  const card = page.getByRole('region', { name: 'Cards from Otto' }).getByRole('article')
+  await expect(card).toHaveCount(1)
+  await expect(card.getByRole('heading')).toHaveText('Install <b>it</b>')
+  await expect(card).toContainText('<img src=x onerror=alert(1)> Run this.')
+  await expect(card.locator('img, a')).toHaveCount(0)
+  // Its style is on, and only on it.
+  await expect(card).toHaveCSS('border-top-width', '1px')
+  expect(await page.locator('#talk').evaluate(b => getComputedStyle(b).minHeight)).not.toBe('44px')
+  expect((await card.getByRole('button', { name: /^Copy card/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await card.getByRole('button', { name: /^Copy code/ }).click()
+  await expect(page.getByText('Copied.')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm ci')
+
+  expect(sent.filter(m => m.type === 'text')).toEqual([])
+  await card.getByRole('button', { name: 'What does it do?' }).click()
+  await expect.poll(() => sent.filter(m => m.type === 'text')).toEqual([{ type: 'text', text: 'What does it do?' }])
+  await card.getByRole('button', { name: /^Dismiss/ }).click()
+  await expect(card).toHaveCount(0)
+  // The server was never told that cards can't be shown.
+  expect(sent.filter(m => m.key === 'channels')).toEqual([])
+})
+
+test('the cards keep their style under a strict Content-Security-Policy, with no nonce', async ({ page }) => {
+  await page.route('**/csp.html', route => route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'; script-src 'self'; connect-src 'self' ws:; style-src 'self'" },
+    body: '<!doctype html><title>csp</title><div id="cards"></div><script type="module" src="/csp-test.js"></script>' }))
+  await page.route('**/csp-test.js', route => route.fulfill({ contentType: 'text/javascript',
+    body: "import { createOttoCards } from '/src/otto/navigation/cards.ts'; createOttoCards(document.querySelector('#cards')).show({ title: 'T', body: 'b' })" }))
+  await page.goto('/csp.html')
+  await expect(page.getByRole('article', { name: 'Card: T' })).toHaveCSS('border-top-left-radius', '14px')
+})
+
 test('on a plain page, show_target points, a listed command runs, and anything else is dropped', async ({ page }) => {
   const { server } = await connect(page)
   server().send(action({ action: 'guide', target: 'nav' }))

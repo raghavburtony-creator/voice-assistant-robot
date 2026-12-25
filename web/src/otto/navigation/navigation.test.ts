@@ -82,7 +82,36 @@ describe('createOttoNavigator', () => {
 
   it('reports the page and its targets when it starts', () => {
     const nav = make()
+    // With nowhere to show a card, that too: the server then has Otto say it aloud.
+    expect(reports).toEqual([['page', 'home', 'Home'], ['context', 'channels', { cards: false }], ['context', 'guide_targets', { targets: [{ id: 'nav', label: 'Pages' }] }]])
+    nav.dispose()
+    reports = []
+    make({ onCard: () => {} }).dispose()
     expect(reports).toEqual([['page', 'home', 'Home'], ['context', 'guide_targets', { targets: [{ id: 'nav', label: 'Pages' }] }]])
+  })
+
+  it('says once per bridge that cards cannot be shown, whatever page the visitor goes to', () => {
+    const channels = () => reports.filter(r => r[1] === 'channels')
+    const nav = make()
+    location.hash = '#about'
+    nav.refresh()
+    expect(reports.some(r => r[0] === 'page' && r[1] === 'about')).toBe(true)
+    expect(channels()).toHaveLength(1)
+    nav.attach({ ...bridge }) // a new session knows nothing yet
+    expect(channels()).toEqual([['context', 'channels', { cards: false }], ['context', 'channels', { cards: false }]])
+    nav.dispose()
+  })
+
+  it('hands a checked, capped card to onCard, and nothing that fails the check', () => {
+    const onCard = vi.fn()
+    const nav = make({ onCard })
+    expect(nav.handle({ action: 'card', card: { title: 'T\u0000', body: 'x'.repeat(900), href: 'https://evil.example', follow_ups: ['a', 5, 'b', 'c', 'd'] } }))
+      .toEqual({ action: 'card', card: { title: 'T', body: 'x'.repeat(600), followUps: ['a', 'b', 'c'] } })
+    expect(onCard).toHaveBeenCalledTimes(1)
+    for (const bad of [undefined, null, 'card', { title: 't' }, { title: 5, body: 'b' }, { title: 't', body: 'b', code: {} }]) {
+      expect(nav.handle({ action: 'card', card: bad })).toBeNull()
+    }
+    expect(onCard).toHaveBeenCalledTimes(1)
     nav.dispose()
   })
 
