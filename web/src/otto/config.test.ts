@@ -28,6 +28,11 @@ describe('defineOttoConfig', () => {
     expect(defineOttoConfig({ theme: 'neon' as never }).theme).toBe('default')
   })
 
+  it("finding the page's own controls is off until it is asked for", () => {
+    expect(defineOttoConfig().discoverControls).toEqual({ enabled: false, max: 60 })
+    expect(defineOttoConfig({ discoverControls: { enabled: true } }).discoverControls).toEqual({ enabled: true, max: 60 })
+  })
+
   it('deepMerge skips undefined', () => {
     expect(deepMerge({ a: 1, b: { c: 2 } }, { a: undefined, b: { c: 3 } })).toEqual({ a: 1, b: { c: 3 } })
   })

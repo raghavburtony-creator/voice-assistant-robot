@@ -258,6 +258,57 @@ describe('createOttoNavigator', () => {
     without.dispose()
   })
 
+  describe('discoverControls: the page\'s own controls', () => {
+    // As in discover.test.ts: on screen, with a size.
+    beforeEach(() => { vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 90, bottom: 20, width: 90, height: 20 } as DOMRect) })
+    afterEach(() => vi.restoreAllMocks())
+    const last = () => (reports.filter(r => r[1] === 'guide_targets').at(-1)![2] as { targets: { id: string; label: string }[] }).targets
+
+    it('are left alone unless it is on', () => {
+      document.body.innerHTML = '<button data-otto-target="nav">Pages</button><button>Download</button>'
+      const nav = make()
+      expect(last().map(t => t.id)).toEqual(['nav'])
+      nav.dispose()
+    })
+
+    it('are pointed at through a mark that is taken back, and that changes nothing in the report', async () => {
+      vi.useFakeTimers()
+      document.body.innerHTML = '<button data-otto-target="nav">Pages</button><button id="d">Download</button>'
+      const nav = make({ discoverControls: { max: 5 } })
+      const [, { id, label }] = last()
+      expect(label).toBe('Download')
+      const d = document.getElementById('d')!
+      const before = reports.length
+      expect(nav.handle({ action: 'guide', target: id })).toEqual({ action: 'guide', target: id })
+      expect(shown).toEqual([id])
+      expect(d.getAttribute('data-otto-target')).toBe(id) // for the element's own registry to find it by
+      document.body.prepend(d.cloneNode(true)) // the page copies it meanwhile
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(document.querySelectorAll('[data-otto-target]')).toHaveLength(1)
+      expect(reports.length).toBe(before)
+      expect(nav.handle({ action: 'guide', target: id })).not.toBeNull()
+      nav.dispose()
+      expect(d.hasAttribute('data-otto-target')).toBe(false)
+      expect(nav.handle({ action: 'guide', target: id })).toBeNull()
+    })
+
+    it('are refused once hidden or gone, and never answered for by another element', () => {
+      document.body.innerHTML = '<button id="a">Download</button><button id="b">Upload</button>'
+      const nav = make({ discoverControls: true })
+      const [a, b] = last()
+      document.getElementById('a')!.hidden = true
+      expect(nav.handle({ action: 'guide', target: a.id })).toBeNull()
+      // The host tags it since: its own id is used, and only if that id finds this element.
+      document.getElementById('b')!.setAttribute('data-otto-target', 'up')
+      expect(nav.handle({ action: 'guide', target: b.id })).not.toBeNull()
+      document.body.insertAdjacentHTML('afterbegin', '<p data-otto-target="up">other</p>')
+      expect(nav.handle({ action: 'guide', target: b.id })).toBeNull()
+      expect(shown).toEqual(['up'])
+      nav.dispose()
+      expect(document.getElementById('b')!.getAttribute('data-otto-target')).toBe('up')
+    })
+  })
+
   it('a bridge attached later gets the page and targets at once', () => {
     const nav = createOttoNavigator({ otto, site: SITE })
     expect(reports).toEqual([])

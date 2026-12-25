@@ -42,7 +42,8 @@ import { readStored, readStoredText, writeStoredText } from './storage'
 import { createSpotlight } from './guidance/spotlight'
 import { watchPageContext } from './awareness/collectPage'
 import { toSpoken } from './gemini/channels'
-import { findGuideTask, listGuideTargets, listGuideTasks, onGuideTargetsChange, onGuideTasksChange, registerGuideTarget } from './guidance/targets'
+import { findGuideTask, guideTargetsContext, listGuideTasks, onGuideTargetsChange, onGuideTasksChange, registerGuideTarget } from './guidance/targets'
+import { discoverGuideControls } from './guidance/discover'
 import { findSection, isLeadFresh, LEAD_FIND_MS, LEAD_STORAGE_SUFFIX, parseLead, sectionAbsence, sectionTargetId } from './guidance/lead'
 import { observeGuidance } from './guidance/observe'
 import { createGestureChannel, type GestureChannel } from './robot/gestures'
@@ -287,12 +288,18 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
     else setGuideSay('')
     setOffer(null)
   }
+  const discovering = useRef(false)
   // Tell the server which targets exist (it only lets the model show these), capped to the context budget (D-23).
   useEffect(() => {
-    const publish = () => publishContext('guide_targets', capList('targets', listGuideTargets()))
+    const publish = () => publishContext('guide_targets', guideTargetsContext())
     const frame = requestAnimationFrame(publish) // after the page has rendered
-    const off = onGuideTargetsChange(publish)
-    return () => { cancelAnimationFrame(frame); off() }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // While the page's own controls are looked for too, a burst of registrations is one look.
+    const off = onGuideTargetsChange(() => {
+      clearTimeout(timer)
+      if (discovering.current) timer = setTimeout(publish, 50); else publish()
+    })
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); off() }
   }, [page])
   useEffect(() => () => publishContext('guide_targets', null), [])
   // And which guided tasks the page offers (the voice can start only these).
@@ -339,12 +346,20 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   // While a conversation is open: what the page shows, privacy-filtered and budgeted (awareness/collectPage.ts), and the
   // targets' current state (hidden, disabled), refreshed as the visitor works. Nothing is read or sent otherwise.
   const pageContext = config.pageContext
+  // Opt-in: the page's own links and buttons too (guidance/discover.ts), under the same rule. Taken away when it ends.
+  const { enabled: discover, max: maxControls } = config.discoverControls
+  useEffect(() => {
+    if (!conversing || !pageContext.enabled || discover !== true) return
+    discovering.current = true
+    const off = discoverGuideControls({ max: maxControls })
+    return () => { discovering.current = false; off() }
+  }, [conversing, pageContext.enabled, discover, maxControls])
   useEffect(() => {
     if (!conversing || !pageContext.enabled) return
     let sentTargets = ''
     const stop = watchPageContext(snapshot => {
       publishContext('page', snapshot)
-      const targets = JSON.stringify(capList('targets', listGuideTargets()))
+      const targets = JSON.stringify(guideTargetsContext())
       if (targets !== sentTargets) { sentTargets = targets; publishContext('guide_targets', JSON.parse(targets)) }
     }, () => ({ maxChars: pageContext.maxChars, maxNodes: pageContext.maxNodes, includeSelection: pageContext.includeSelection, includeTargets: false }))
     return () => { stop(); publishContext('page', null) }

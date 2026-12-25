@@ -12,14 +12,36 @@ import type { GuideTargetInfo } from './guide'
 import type { GuideTaskSpec } from './task'
 import { isElementHidden, isPrivateElement } from './hidden'
 import { isRuntimeId } from '../runtimeId'
+import { capList, MAX_CONTEXT_BYTES } from '../contextBudget'
 
 type Entry = { place: Element | string; info?: { label?: string; description?: string } }
 
 const registry = new Map<string, Entry>()
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach(l => l())
+/** Tells every onGuideTargetsChange listener to look again. */
+export const guideTargetsChanged = changed
 
 const ATTR = 'data-otto-target'
+
+/** A registered or tagged target, as a source sees it. */
+export type RealTarget = { element: Element; label: string }
+/** More targets, offered after the registered and tagged ones: the page's own controls (discover.ts), while that is on. */
+export type GuideTargetSource = {
+  list(real: ReadonlyMap<string, RealTarget>): { element: Element; info: GuideTargetInfo }[]
+  /** An id this source gave out, live or not. */
+  owns(id: string): boolean
+  find(id: string): { element: Element; info: GuideTargetInfo } | null
+  /** How many the last list() left out. */
+  readonly omitted: number
+}
+let source: GuideTargetSource | null = null
+/** Adds a source (one at a time). Returns the function that takes it away. */
+export function setGuideTargetSource(next: GuideTargetSource): () => void {
+  source = next
+  changed()
+  return () => { if (source === next) { source = null; changed() } }
+}
 
 // An id that breaks the runtime id rule (D-23) is never reported to the model. Its page hears why, once per id.
 const warned = new Set<string>()
@@ -63,9 +85,14 @@ export function registerGuideTarget(id: string, elementOrSelector: Element | str
 /** The target's element (connected) and what to call it, or null. */
 export function findGuideTarget(id: string): { element: Element; info: GuideTargetInfo } | null {
   const entry = registry.get(id)
+  // Its own check, not the markup: a copy of an element Otto has marked must not answer for it.
+  if (!entry && source?.owns(id)) return source.find(id)
   const element = entry ? resolve(entry.place) : marked().find(e => e.getAttribute(ATTR) === id && e.isConnected) ?? null
   return element ? { element, info: infoFor(id, element, entry?.info) } : null
 }
+
+/** Whether `id` was given to one of the page's own controls (discover.ts), not to a target the host named. */
+export const isDiscoveredTarget = (id: string): boolean => !registry.has(id) && (source?.owns(id) ?? false)
 
 /** A target as the voice model is told about it: `hidden` (not drawn: Otto can't show it), `disabled` (shown, but it can't be used now). */
 export type ListedGuideTarget = GuideTargetInfo & { hidden?: true; disabled?: true }
@@ -80,24 +107,37 @@ const withState = (info: GuideTargetInfo, e: Element): ListedGuideTarget => {
   return out
 }
 
-/** Every target: registered first (in order), then marked-up ones, one per id, with whether it is hidden or disabled now. */
+/** Every target: registered first (in order), then marked-up ones, one per id, with whether it is hidden or disabled now.
+ *  Last, the page's own controls, while they are being discovered (discover.ts). */
 export function listGuideTargets(): ListedGuideTarget[] {
   const out = new Map<string, ListedGuideTarget>()
   // A target inside a private area is left out: its label would tell the model what is there.
   const skip = new Set<string>()
+  const real = new Map<string, RealTarget>()
+  const add = (id: string, info: GuideTargetInfo, element: Element) => { out.set(id, withState(info, element)); real.set(id, { element, label: info.label }) }
   for (const [id, entry] of registry) {
     if (!fitsRule(id, 'target')) { skip.add(id); continue }
     const element = resolve(entry.place)
     if (element && isPrivateElement(element)) skip.add(id)
-    else if (element) out.set(id, withState(infoFor(id, element, entry.info), element))
+    else if (element) add(id, infoFor(id, element, entry.info), element)
   }
   for (const e of marked()) {
     const id = e.getAttribute(ATTR)
-    if (!id || out.has(id) || skip.has(id) || !e.isConnected || !fitsRule(id, 'target')) continue
+    if (!id || source?.owns(id)) continue // a discovered control the adapter has marked is still only that
+    if (out.has(id) || skip.has(id) || !e.isConnected || !fitsRule(id, 'target')) continue
     if (isPrivateElement(e)) skip.add(id)
-    else out.set(id, withState(infoFor(id, e), e))
+    else add(id, infoFor(id, e), e)
   }
+  for (const { element, info } of source?.list(real) ?? []) if (!out.has(info.id)) out.set(info.id, withState(info, element))
   return [...out.values()]
+}
+
+/** The targets as they are reported to the server: capped to the context budget (D-23), with how many were left out. */
+export function guideTargetsContext(): Record<string, unknown> {
+  const targets = listGuideTargets()
+  if (!source?.omitted) return capList('targets', targets)
+  const list = capList('targets', targets, MAX_CONTEXT_BYTES - 32) // room for the count
+  return { ...list, omitted: Number(list.omitted ?? 0) + source.omitted }
 }
 
 /** Hear registrations and unregistrations. Returns an unsubscribe function. */
