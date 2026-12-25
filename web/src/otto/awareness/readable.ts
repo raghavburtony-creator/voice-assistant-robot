@@ -14,22 +14,35 @@ const LEFT_OUT = `${PRIVATE_SELECTOR}, ${NOT_PROSE}`
 
 const isSensitiveLabel = (e: Element) => e instanceof HTMLLabelElement && !!e.control && isSensitiveField(e.control)
 
-/** Calls `text` for each piece of the site's own text under `root`, in reading order, and `enter`/`leave` around each element. */
-export function walkSiteText(root: Element, text: (node: Text) => void, enter?: (e: Element) => void, leave?: (e: Element) => void): void {
+const BLOCK = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|BR|DD|DETAILS|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LEGEND|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TR|UL)$/
+/** Whether an element starts a new line on the page, by its tag or as the site styles it (a cell doesn't: its row does). */
+export function isBlock(e: Element): boolean {
+  if (BLOCK.test(e.tagName)) return true
+  const display = getComputedStyle(e).display
+  return display !== '' && !/^(inline|contents|table-|ruby|none)/.test(display)
+}
+
+type Visit = { text: (node: Text) => void; enter?: (e: Element) => void; leave?: (e: Element) => void; skip?: (e: Element) => boolean }
+/** Goes through the site's own text under `root` in reading order, leaving out everything this file promises to. */
+export function walkSiteText(root: Element, visit: Visit): void {
   for (const node of root.childNodes) {
-    if (node instanceof Text) text(node)
-    if (!(node instanceof Element) || node.matches(LEFT_OUT) || isSensitiveLabel(node) || isElementUnseen(node)) continue
-    enter?.(node)
-    walkSiteText(node, text, enter, leave)
-    leave?.(node)
+    if (node instanceof Text) visit.text(node)
+    if (!(node instanceof Element) || node.matches(LEFT_OUT) || isSensitiveLabel(node) || visit.skip?.(node) || isElementUnseen(node)) continue
+    visit.enter?.(node)
+    walkSiteText(node, visit)
+    visit.leave?.(node)
   }
 }
 
-/** `root`'s own words in one line, or '' when it is private, a control or a sensitive field's label. */
+/** Whether an element has no text of its own to give: private, a control, or a sensitive field's label (or inside one). */
+export const isLeftOut = (e: Element): boolean => e.closest(LEFT_OUT) !== null || isSensitiveLabel(e)
+
+/** `root`'s own words in one line, or '' when it is left out. */
 export function siteText(root: Element): string {
-  if (root.closest(LEFT_OUT) || isSensitiveLabel(root)) return ''
+  if (isLeftOut(root)) return ''
   const parts: string[] = []
-  walkSiteText(root, node => parts.push(node.data), () => parts.push(' '), () => parts.push(' '))
+  const space = (e: Element) => { if (isBlock(e)) parts.push(' ') }
+  walkSiteText(root, { text: node => parts.push(node.data), enter: space, leave: space })
   return parts.join('').replace(/\s+/g, ' ').trim()
 }
 

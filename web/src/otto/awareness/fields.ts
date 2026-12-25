@@ -51,7 +51,7 @@ const nameOf = (e: Element, doc: Document) => cleanPageText(e.getAttribute('aria
 const labelOf = (e: Field) => [...(e.labels ?? [])].map(siteText).join(' ').trim()
 
 /** What the visitor put in the field, in the words a label could quote it in ("Upload: cv.pdf", "Email (ada@site.com)"). */
-function typedIn(e: Field): string[] {
+export function typedIn(e: Field): string[] {
   if (e instanceof HTMLInputElement && e.type === 'file') return [...(e.files ?? [])].map(f => f.name)
   return [e.value]
 }
