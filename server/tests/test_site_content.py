@@ -62,6 +62,15 @@ def test_the_shipped_content_loads_and_every_match_has_a_place_lead_to_accepts()
         assert (f"{passage.page}.{passage.section}" if passage.section else passage.page) in DESTINATION_IDS
 
 
+@pytest.mark.parametrize("say, title", [("do you sell my personal information", "Your data"), ("is there a bulk discount", "Wholesale")])
+def test_words_visitors_swap_find_the_passage(say, title):
+    # A miss here is worse than a weak match: Otto would say the site doesn't mention it.
+    search = SiteSearch(SHOP, content([*PASSAGES,
+        {"page": "help", "heading": "Your data", "text": "We keep your order history for six years and never sell your details."},
+        {"page": "pricing", "heading": "Wholesale", "text": "Landscapers get 15% off large orders with a trade account."}]))
+    assert top(say, search) == title
+
+
 def test_the_content_file_sits_beside_the_site_map_unless_named(tmp_path, monkeypatch):
     monkeypatch.delenv("OTTO_SITE_CONTENT_FILE", raising=False)
     monkeypatch.delenv("OTTO_SITE_FILE", raising=False)

@@ -132,6 +132,8 @@ _SAME = (
     "save store keep record retain",
     "guarantee warranty broken faulty damaged repair",
     "job career hiring vacancy",
+    "data information personal details privacy",
+    "bulk wholesale trade",
 )
 _SWAP_WEIGHT = 0.5
 _NEAR_WEIGHT = 0.6

@@ -21,6 +21,11 @@
       "section": "privacy",
       "heading": "What happens to your voice",
       "text": "While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This app saves none of it."
+    },
+    {
+      "page": "about",
+      "heading": "Report a problem",
+      "text": "Otto is an open-source voice kit. To report a problem, open an issue in its GitHub repository."
     }
   ]
 }

@@ -38,7 +38,7 @@
     "about": {
       "title": "About",
       "path": "#about",
-      "purpose": "Who made the app and how the voice guide handles your voice.",
+      "purpose": "How the voice guide handles your voice, and where to report a problem.",
       "how_to": [
         "Read the privacy note about the voice guide."
       ],
@@ -63,8 +63,8 @@
     "Show me a message"
   ],
   "support": {
-    "label": "the people who made this demo",
-    "details": "The About page says who made the app.",
+    "label": "the people who make Otto",
+    "details": "They take problem reports as issues in the project's GitHub repository.",
     "destination": "about"
   },
   "faq": [

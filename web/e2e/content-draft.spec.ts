@@ -11,8 +11,12 @@ for (const [name, base, says] of [['the React demo', '/', 'This app saves none o
     const { seen, missed } = await crawlContent(page, new URL(base, baseURL).href, site, { settleMs: 300 })
     expect(missed).toEqual([])
     const { draft } = buildContentDraft(site, seen)
-    const privacy = draft.passages.filter(p => p.page === 'about')
-    expect(privacy).toEqual([{ page: 'about', section: 'privacy', heading: 'the privacy note', text: expect.stringContaining(says) }])
+    const about = draft.passages.filter(p => p.page === 'about')
+    // The marked paragraph is its section's; the line after it belongs to the page alone.
+    expect(about).toEqual([
+      { page: 'about', section: 'privacy', heading: 'the privacy note', text: expect.stringContaining(says) },
+      { page: 'about', heading: 'About', text: expect.stringContaining('To report a problem') },
+    ])
     expect(new Set(draft.passages.map(p => p.page))).toEqual(new Set(['home', 'features', 'about']))
     // No menu, no buttons, no status line, nothing of Otto's own panel.
     const all = JSON.stringify(draft)
