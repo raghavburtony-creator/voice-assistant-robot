@@ -90,6 +90,7 @@ If two current authoritative documents disagree, do not choose silently. Add a `
 ## Specialist and historical documents
 - [Perception gateway](perception.md) remains specialist documentation linked by A8.
 - [Source attribution and licence register](source-attribution.md) remains the provenance record for implemented assets and reference-only patterns.
+- [Gap analysis](gap-analysis.md) (2026-12-25) is a point-in-time review of what website visitors need, with draft decisions awaiting sign-off. It is not an authority.
 ## Editing rules
 - Keep this file as the single documentation entry point. Do not add another docs root or a parallel roadmap, decision register, architecture spec, index or map.
 - Every architecture fragment and UML diagram must be indexed here through its own index and this task-routing table where relevant.
