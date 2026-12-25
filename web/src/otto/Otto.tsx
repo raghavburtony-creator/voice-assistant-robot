@@ -342,13 +342,16 @@ function OttoInner({ page, onAction, showRobot = true, worn, gestures, stage, ev
   useEffect(() => {
     if (!conversing || !pageContext.enabled) return
     let sentTargets = ''
+    let sentPage = ''
     const stop = watchPageContext(snapshot => {
-      publishContext('page', snapshot)
+      // Most of what the visitor does (each key, each scroll) changes nothing the model is told: then nothing is sent.
+      const page = JSON.stringify(snapshot)
+      if (page !== sentPage) { sentPage = page; publishContext('page', snapshot) }
       const targets = JSON.stringify(capList('targets', listGuideTargets()))
       if (targets !== sentTargets) { sentTargets = targets; publishContext('guide_targets', JSON.parse(targets)) }
-    }, () => ({ maxChars: pageContext.maxChars, maxNodes: pageContext.maxNodes, includeSelection: pageContext.includeSelection, includeTargets: false }))
+    }, () => ({ maxChars: pageContext.maxChars, maxNodes: pageContext.maxNodes, includeSelection: pageContext.includeSelection, includeFields: pageContext.includeFields, includeTargets: false }))
     return () => { stop(); publishContext('page', null) }
-  }, [conversing, pageContext.enabled, pageContext.maxChars, pageContext.maxNodes, pageContext.includeSelection])
+  }, [conversing, pageContext.enabled, pageContext.maxChars, pageContext.maxNodes, pageContext.includeSelection, pageContext.includeFields])
 
   /** What Otto is saying now, for the robot to mouth: the spoken channel only (no URLs, code or markdown in the bubble). */
   const line = status === 'speaking' ? toSpoken([...transcript].reverse().find(entry => entry.role === 'assistant')?.text ?? '') : ''

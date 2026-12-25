@@ -9,22 +9,27 @@
 //   - no password, hidden or payment (autocomplete="cc-*") field, not even its label or its error;
 //   - no typed value from any field, ever: a field is its label and its error text;
 //   - no query string, and the hash only when it looks like a route.
+// The fields still to fill in are listed only with `includeFields` (fields.ts): label, kind, required, missing.
 // The selected text is left out unless `includeSelection` (it can be anything, and it goes to a third party).
 
 import { findGuideTarget, listGuideTargets } from '../guidance/targets'
-import { isElementHidden, isPrivateElement, PRIVATE_SELECTOR } from '../guidance/hidden'
+import { isElementHidden, isPrivateElement, isSensitiveField, PRIVATE_SELECTOR } from '../guidance/hidden'
+import { collectFields, FIELDS, hostTarget } from './fields'
 import { cleanPageText, fitPageSnapshot, PAGE_TEXT, routeHash, type PageBudget, type PageError, type PageSnapshot, type PageTarget } from './page'
+
+export { isSensitiveField }
 
 export type CollectPageOptions = Partial<PageBudget> & {
   /** Default document. */
   root?: ParentNode
   /** Default false. */
   includeSelection?: boolean
+  /** The fields the visitor can fill in, and which required ones are still empty (never a value). Default false. */
+  includeFields?: boolean
   /** The page's guidance targets, with role, visibility and state. Default true. */
   includeTargets?: boolean
 }
 
-const FIELDS = 'input, select, textarea'
 const HEADINGS = 'h1, h2, h3, [role="heading"]'
 const LANDMARKS = 'nav, main, aside, header, footer, form[aria-label], form[aria-labelledby], section[aria-label], section[aria-labelledby], '
   + '[role="navigation"], [role="main"], [role="complementary"], [role="search"], [role="region"], [role="form"], [role="banner"], [role="contentinfo"]'
@@ -35,14 +40,6 @@ const LANDMARK_ROLE: Record<string, string> = {
 }
 
 const isPrivate = isPrivateElement
-
-/** Fields whose very presence is sensitive: left out whole, label and error too. */
-export function isSensitiveField(e: Element): boolean {
-  if (!(e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement)) return false
-  if (e instanceof HTMLInputElement && (e.type === 'password' || e.type === 'hidden')) return true
-  const tokens = (e.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/)
-  return tokens.some(t => t.startsWith('cc-') || t === 'one-time-code' || t === 'new-password' || t === 'current-password')
-}
 
 const textOf = (ids: string | null, doc: Document) =>
   (ids ?? '').split(/\s+/).filter(Boolean).map(id => doc.getElementById(id)).filter((e): e is HTMLElement => !!e && !isPrivate(e))
@@ -63,8 +60,6 @@ function isInvalid(e: Element): boolean {
   if (e.getAttribute('aria-invalid') === 'true') return true
   try { return e.matches(':user-invalid') } catch { return false }
 }
-
-const hostTarget = (e: Element) => e.closest('[data-otto-target]')?.getAttribute('data-otto-target') ?? undefined
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `message` with every trace of what the visitor typed in `field` replaced: the whole value, and each word of it. */
@@ -187,6 +182,10 @@ export function collectPageContext(options: CollectPageOptions = {}): PageSnapsh
     landmarks: collectLandmarks(root, doc),
     open: collectOpen(root, doc),
     errors: collectErrors(root, doc),
+  }
+  if (options.includeFields) {
+    const fields = collectFields(root, doc)
+    if (fields.length) snapshot.fields = fields
   }
   if (options.includeTargets !== false) snapshot.targets = collectTargets()
   if (options.includeSelection) {
