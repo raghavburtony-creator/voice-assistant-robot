@@ -114,9 +114,14 @@ function isDrawn(e: Element): boolean {
 /** Big enough to point at, and somewhere the page can scroll to (not a skip link parked outside the page). */
 function isReachable(e: Element, r: DOMRect): boolean {
   if (r.width <= 1 || r.height <= 1) return false
-  if (r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0) return true
-  for (let p = e.parentElement; p; p = p.parentElement) if (p.scrollTop > 0 || p.scrollLeft !== 0) return true // scrolled past in a box of its own
-  return false
+  let left = r.right + window.scrollX <= 0
+  let above = r.bottom + window.scrollY <= 0
+  // Scrolled past in a box of its own (the page's own scroll is counted already).
+  for (let p = e.parentElement; p && (left || above) && p !== document.documentElement; p = p.parentElement) {
+    if (p.scrollLeft !== 0) left = false
+    if (p.scrollTop > 0) above = false
+  }
+  return !left && !above
 }
 
 type Found = { element: Element; landmark: boolean; kind: string; name: string; href: string; main: boolean; onScreen: boolean; order: number; context?: string }

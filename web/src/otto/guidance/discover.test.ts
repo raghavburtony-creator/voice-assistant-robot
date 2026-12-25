@@ -76,6 +76,9 @@ describe('what is found', () => {
     expect(labels()).toEqual([])
     Object.defineProperty($('#box'), 'scrollTop', { value: 500 })
     expect(labels()).toEqual(['Earlier'])
+    // Scrolling down does not bring back what is parked to the left.
+    $('button').setAttribute('data-box', '-9999 10 90 20')
+    expect(labels()).toEqual([])
   })
 })
 

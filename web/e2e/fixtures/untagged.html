@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>A site nobody tagged</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 40rem; }
+      .gap { height: 1500px; }
+      .see-through { opacity: 0; }
+      .skip { position: absolute; left: -9999px; }
+      #many a { display: inline-block; margin-inline-end: 1rem; }
+    </style>
+  </head>
+  <body>
+    <!-- For untagged.spec.ts only: no data-otto-target anywhere but on one button. untagged.tsx adds Otto. -->
+    <a class="skip" href="#content">Skip to content</a>
+    <header><nav aria-label="Pages"><a href="#prices">Prices</a> <a href="/app.zip?token=s3cret">Download</a></nav></header>
+    <main id="content">
+      <h1>The app</h1>
+      <button type="button" data-otto-target="signup" data-otto-label="the Sign up button">Sign up</button>
+      <button type="button" class="see-through">Not there yet</button>
+      <details><summary>Older versions</summary><a href="/old.zip">Version 1</a></details>
+      <div data-otto-private><a href="/jane">Jane Doe</a></div>
+      <label>Search <input id="search" value="" /></label> <input type="password" aria-label="Password" value="hunter2" />
+      <div class="gap"></div>
+      <h2>Get it</h2>
+      <a id="download" href="/app.zip?token=s3cret">Download</a>
+      <h2>Delete it</h2>
+      <button type="button" id="delete">Delete my account</button>
+      <div id="many"></div>
+    </main>
+    <div id="root"></div>
+    <script type="module" src="./untagged.tsx"></script>
+  </body>
+</html>

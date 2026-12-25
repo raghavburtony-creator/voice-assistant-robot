@@ -91,6 +91,9 @@ export function findGuideTarget(id: string): { element: Element; info: GuideTarg
   return element ? { element, info: infoFor(id, element, entry?.info) } : null
 }
 
+/** Whether `id` was given to one of the page's own controls (discover.ts), not to a target the host named. */
+export const isDiscoveredTarget = (id: string): boolean => !registry.has(id) && (source?.owns(id) ?? false)
+
 /** A target as the voice model is told about it: `hidden` (not drawn: Otto can't show it), `disabled` (shown, but it can't be used now). */
 export type ListedGuideTarget = GuideTargetInfo & { hidden?: true; disabled?: true }
 
