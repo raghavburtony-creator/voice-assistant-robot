@@ -39,7 +39,7 @@ h3{font-size:1rem}
 pre{padding:.5rem .6rem;border:1px solid var(--otto-line,GrayText);border-radius:8px;overflow-x:auto;font-size:.85rem;overflow-wrap:normal}
 div{display:flex;flex-wrap:wrap;gap:.5rem}
 button{min-block-size:44px;padding:0 .9rem;border:1px solid var(--otto-line,GrayText);border-radius:999px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-button:focus-visible,pre:focus-visible{outline:3px solid var(--otto-accent,Highlight);outline-offset:2px}
+button:focus-visible,pre:focus-visible{outline:3px solid var(--otto-accent,currentColor);outline-offset:2px}
 [role=status]:empty,.quiet{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`
 
 export function createOttoCards(container: Element, options: OttoCardsOptions = {}): OttoCards {

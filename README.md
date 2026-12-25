@@ -45,7 +45,7 @@ Checks: `cd server && .venv/bin/python -m pytest`, `cd web && npm test` (the ges
 
 ## Using it in a new project
 
-Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the server both read it, so there is nothing to keep in sync: its pages, the **sections** inside them that Otto can lead a visitor to, the FAQ and the commands. The server refuses to start on a bad file. Set `OTTO_SITE_FILE` if the server runs somewhere the file isn't.
+Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the server both read it, so there is nothing to keep in sync: its pages, the **sections** inside them that Otto can lead a visitor to, the FAQ and the commands. Its `suggestions`, for the whole site or per page (up to four), are the questions the voice panel offers before the first message; leave them out and it offers none. The server refuses to start on a bad file. Set `OTTO_SITE_FILE` if the server runs somewhere the file isn't.
 
 ```json
 "pricing": {
@@ -196,16 +196,17 @@ The bridge also ends the visitor's turn itself: a Web Audio RMS meter on the mic
 
 This subpath does not connect to Google endpoints, accept Gemini ephemeral tokens, or parse Gemini SDK messages. The only supported browser connection is the host backend's Otto-protocol WebSocket (D-40); its server owns provider details and the checked tool path.
 
-**Navigation on any site (`./navigation`, D-46):** the bridge passes what the server's tools ask for to `onAction`, unchecked; on its own it drops them. `createOttoNavigator` is the check and the runner for a site with no React: it loads your site map (`site.json`, D-45) at runtime, then opens a site-map page (`navigate_to`), opens a page and points at a section on it (`lead_to`), points at a `data-otto-target` on this page (`show_target`), and runs a listed command through your `onCommand`. Everything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the model has something to choose from.
+**Navigation on any site (`./navigation`, D-46):** the bridge passes what the server's tools ask for to `onAction`, unchecked; on its own it drops them. `createOttoNavigator` is the check and the runner for a site with no React: it loads your site map (`site.json`, D-45) at runtime, then opens a site-map page (`navigate_to`), opens a page and points at a section on it (`lead_to`), points at a `data-otto-target` on this page (`show_target`), runs a listed command through your `onCommand`, and hands a card (`show_card`) to your `onCard`. Everything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the model has something to choose from.
 
 ```js
 import 'otto-mascot'
 import { createGeminiVoiceBridge } from 'otto-mascot/gemini'
-import { createOttoNavigator, loadSiteMap } from 'otto-mascot/navigation'
+import { createOttoCards, createOttoNavigator, loadSiteMap } from 'otto-mascot/navigation'
 
 const mascot = document.querySelector('otto-mascot')
 const site = await loadSiteMap('/site.json')
-const navigator = createOttoNavigator({ otto: mascot, site, onCommand: name => runMyCommand(name) })
+const cards = createOttoCards(document.querySelector('#otto-cards'), { onAsk: text => bridge.sendText(text) })
+const navigator = createOttoNavigator({ otto: mascot, site, onCommand: name => runMyCommand(name), onCard: cards.show })
 const bridge = createGeminiVoiceBridge(mascot, {
   transport: { type: 'proxy', url: 'wss://example.com/api/v1/voice/live' },
   onAction: action => navigator.handle(action),
@@ -214,7 +215,11 @@ navigator.attach(bridge)
 talkButton.onclick = () => bridge.connect()
 ```
 
-Hash routes and history changes are followed on their own; call `navigator.refresh()` after your own router changes the view, or pass `navigate` and `currentPage` to use it. A path route is opened with `location.assign`, which reloads the page and ends the voice session; the lead waits in the tab and Otto still points at the section on the new page. Cards (`show_card`) and runtime destinations need the React panel. A working page with no React: `npm run dev`, then http://localhost:5173/embed.html (`web/embed.html`, `web/src/embed.ts`).
+Hash routes and history changes are followed on their own; call `navigator.refresh()` after your own router changes the view, or pass `navigate` and `currentPage` to use it. A path route is opened with `location.assign`, which reloads the page and ends the voice session; the lead waits in the tab and Otto still points at the section on the new page. Runtime destinations need the React kit.
+
+**Cards on any site.** Otto writes down what is better read than heard: steps, a value or code to copy. `onCard` gets each card after the same checks and caps as in the React panel: `{ title, body, code?, followUps? }`, plain text. Render it as text, never as HTML or a link. `createOttoCards(container, { onAsk })` does that for you: the newest five cards, each with copy buttons, its follow-up questions (sent to `onAsk` only when pressed; return `false` if one couldn't be sent, and the visitor is told) and Dismiss. New cards are announced politely. `dispose()` takes it away. It lives in a shadow root, so its style never reaches your page; set the `--otto-surface`, `--otto-ink`, `--otto-line` and `--otto-accent` properties to match your colours, or it follows your page's `color-scheme`. A strict Content-Security-Policy needs nothing extra: the style is a constructed stylesheet (a browser from before 2023 falls back to a `<style>` element, which such a policy blocks: plain cards, still working). Copying needs a secure page (HTTPS or localhost). Leave `onCard` out and the adapter tells the server that cards can't be shown, so Otto says the answer aloud instead of promising a card.
+
+A working page with no React: `npm run dev`, then http://localhost:5173/embed.html (`web/embed.html`, `web/src/embed.ts`).
 
 **Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is drawn with plain WebGL 2 from meshes built in code (D-42). Before publishing, give `web/package.json` a public name and remove `private`.
 
