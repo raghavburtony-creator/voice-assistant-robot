@@ -47,7 +47,8 @@ export function pageIdFor(route) {
   return last ? slug(last.replace(/\.html?$/, ''), 'page') : 'home'
 }
 
-const clean = (text, max) => String(text ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
+/** One line of page text: no control characters, single spaces, at most `max` characters. */
+export const clean = (text, max) => String(text ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
 
 /**
  * The draft from what the crawl saw. `pages` is in crawl order: { route, title, purpose, sections: [{ anchor?, target?,
@@ -95,9 +96,11 @@ export function buildDraft(pages, { description } = {}) {
 
 // ---- in the browser ----
 
-/** What one page shows. Runs inside the page (page.evaluate), so it uses only the DOM. */
-function observePage() {
-  const PRIVATE = '[data-otto-private], otto-mascot, .voice-assistant, .otto-notices'
+/** Never read by a drafting script: what the site keeps from Otto (D-17), and Otto himself. */
+export const PRIVATE = '[data-otto-private], otto-mascot, .voice-assistant, .otto-notices'
+
+/** What one page shows. Runs inside the page (page.evaluate), so it uses only the DOM and what it is passed. */
+function observePage(PRIVATE) {
   const FRAME = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]'
   const text = (e, max) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   const shown = e => (typeof e.checkVisibility === 'function' ? e.checkVisibility() : e.getClientRects().length > 0)
@@ -159,7 +162,7 @@ export async function crawl(page, base, { maxPages = 30, settleMs = 400 } = {}) 
       await page.goto(url.href, { waitUntil: 'load' })
     } catch { continue }
     await page.waitForTimeout(settleMs) // a client-rendered route draws after load
-    const seenHere = await page.evaluate(observePage)
+    const seenHere = await page.evaluate(observePage, PRIVATE)
     description ??= seenHere.description
     pages.push({ route, title: seenHere.title, purpose: seenHere.purpose, sections: seenHere.sections })
     for (const link of seenHere.links) {
@@ -179,8 +182,27 @@ export async function crawl(page, base, { maxPages = 30, settleMs = 400 } = {}) 
 
 // ---- command line ----
 
+/** The value after `--name`, or undefined. */
+export const option = (argv, name) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined }
+
+/** True, with a message, when `out` exists: a draft never overwrites a file someone may have edited. */
+export function alreadyThere(out) {
+  if (!existsSync(out)) return false
+  console.error(`${out} already exists: the draft never overwrites a file. Pass another --out, or move that file first.`)
+  return true
+}
+
+/** Writes a draft; 'wx' refuses a file that appeared since `alreadyThere` looked. */
+export const writeDraft = (out, draft) => writeFileSync(out, `${JSON.stringify(draft, null, 2)}\n`, { flag: 'wx' })
+
+/** Playwright's Chromium, or the one PLAYWRIGHT_CHROMIUM names. Loaded here so the pure parts need no browser. */
+export async function launch() {
+  const { chromium } = await import('@playwright/test')
+  return chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {})
+}
+
 async function main(argv) {
-  const arg = name => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined }
+  const arg = name => option(argv, name)
   const base = arg('base') ?? process.env.SITE_BASE_URL
   const out = resolve(arg('out') ?? 'src/site.draft.json')
   const maxPages = Number(arg('max-pages') ?? 30)
@@ -188,12 +210,8 @@ async function main(argv) {
     console.error('Usage: npm run draft:site-map -- --base http://localhost:5173 [--out src/site.draft.json] [--max-pages 30]')
     return 2
   }
-  if (existsSync(out)) {
-    console.error(`${out} already exists: the draft never overwrites a file. Pass another --out, or move that file first.`)
-    return 2
-  }
-  const { chromium } = await import('@playwright/test')
-  const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {})
+  if (alreadyThere(out)) return 2
+  const browser = await launch()
   try {
     const page = await browser.newPage()
     const seen = await crawl(page, base, { maxPages })
@@ -207,7 +225,7 @@ async function main(argv) {
       if (error instanceof Error && error.message.startsWith("Otto's site map is not valid")) { console.error(`The draft is not valid (a bug here): ${error.message}`); return 1 }
       console.warn('(This Node could not load the site map check; run check:site-map on the result.)')
     }
-    writeFileSync(out, `${JSON.stringify(draft, null, 2)}\n`, { flag: 'wx' })
+    writeDraft(out, draft)
     for (const [id, p] of Object.entries(draft.pages)) {
       console.log(`  ${id} (${p.path}): ${Object.keys(p.sections).join(', ') || 'no sections'}`)
     }

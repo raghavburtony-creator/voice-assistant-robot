@@ -313,3 +313,9 @@ def test_the_prompt_names_who_can_help_only_when_the_site_does(monkeypatch):
 
 def test_support_without_details_reads_cleanly():
     assert "the team can help. Offer" in support_prompt(Support(label="the team", destination="about"))
+
+
+def test_the_draft_script_keeps_to_the_servers_limits():
+    script = (DEFAULT_SITE_FILE.parents[1] / "scripts" / "draft-site-content.mjs").read_text(encoding="utf-8")
+    for name in ("MAX_PASSAGES", "MAX_HEADING_CHARS", "MAX_TEXT_CHARS"):
+        assert f"export const {name} = {getattr(sc, name)}\n" in script
