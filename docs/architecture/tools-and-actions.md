@@ -155,7 +155,18 @@ Your app says what to show; Otto decides how. First mark the things he may show,
 const off = registerGuideTarget('save', '#save', { label: 'the Save button' })   // code wins over markup with the same id
 ```
 
-Without `data-otto-label`, the label is the `aria-label`, then the element's text. An id is 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or a digit, with no spaces. The same rule holds for guided task ids. A target or task whose id breaks it is never told to the model (the console warns once), and both ends refuse it (`runtimeId.ts`, `RUNTIME_ID` in `tools.py`; D-23). Then make a guide channel once and ask:
+Without `data-otto-label`, the label is the `aria-label`, then the element's text. An id is 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or a digit, with no spaces. The same rule holds for guided task ids. A target or task whose id breaks it is never told to the model (the console warns once), and both ends refuse it (`runtimeId.ts`, `RUNTIME_ID` in `tools.py`; D-23).
+
+**Untagged controls** (`web/src/otto/guidance/discover.ts`, off by default). With `discoverControls: { enabled: true }` in the config, or `discoverControls: true` on `createOttoNavigator`, the page's own links, buttons and named landmarks (native elements and ARIA roles) are added to `guide_targets`:
+- **Order and size.** Registered targets, then tagged ones, then what was found, so your own words win and are cut last. At most `max` (60, up to 100); past that, what is on screen and in the main content comes first, and `omitted` counts the rest.
+- **What is reported.** `{ id, label, description }`: the accessible name (`aria-labelledby`, `aria-label`, the text with image `alt`s, `title`), cleaned and capped, and what it is ("link", "button", "tab"). Never an address: a link whose text is a URL is reduced to its host. Nameless controls are left out.
+- **Never read** (D-17, no option): `[data-otto-private]`, Otto's own interface, hidden, see-through, `aria-hidden` or `inert` parts, form fields, editable text and typed values.
+- **Namesakes.** Links with one name to one place are one, the one in the main content. Others are told apart by their nearest heading, else their landmark: "Buy (Pro)", "Contact (footer)". Those that still look the same are offered once.
+- **Ids** are opaque (`auto-x7q2-1f`) and stay with their element. One stops resolving as soon as its element is gone, hidden, made private, or reused by the page for another control, even before the next report. `show_target` and the browser's check are the same as for any target.
+- **When.** In `<Otto>`, only while a conversation is open and with `pageContext.enabled`; the plain-page adapter looks whenever it reports targets, as it does for tagged ones, and the bridge sends them only in a session. The list is refreshed 250 ms after the page settles (at the latest every 2 s on a page that never does).
+- **On a plain page** the control carries a `data-otto-target` for one second, so the separate `<otto-mascot>` bundle can find it; the mark is always taken back.
+
+Then make a guide channel once and ask:
 
 ```tsx
 const guide = useMemo(createOttoGuide, [])
