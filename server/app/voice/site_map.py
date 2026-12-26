@@ -53,6 +53,8 @@ class Page(_Strict):
     purpose: Text
     how_to: list[Text] = Field(default_factory=list, max_length=8)
     sections: dict[PartId, Section] = Field(default_factory=dict, max_length=20)
+    #: Questions the voice panel offers on this page before the first message, instead of the site-wide ones.
+    suggestions: list[Short] = Field(default_factory=list, max_length=4)
 
     @model_validator(mode="after")
     def _relative(self) -> Page:
@@ -74,6 +76,16 @@ class Command(_Strict):
 
 class SiteInfo(_Strict):
     description: Text
+
+
+class Support(_Strict):
+    """Where a person can help when Otto can't: spoken text and a place on this site, never a URL or an address."""
+
+    label: Short
+    #: When and how people answer, for example "Weekdays 9 to 5; replies take a day."
+    details: Text | None = None
+    #: A page id or "<page>.<section>" id that `lead_to` accepts.
+    destination: str
 
 
 #: The roles a site can map to its own CSS custom properties, so an accessibility profile (D-47) can recolour it.
@@ -100,6 +112,15 @@ class SiteMap(_Strict):
     faq: list[Faq] = Field(default_factory=list, max_length=30)
     commands: list[Command] = Field(default_factory=list, max_length=30)
     accessibility: SiteAccessibility = Field(default_factory=SiteAccessibility)
+    #: Questions the voice panel offers before the first message, on a page that lists none of its own.
+    suggestions: list[Short] = Field(default_factory=list, max_length=4)
+    support: Support | None = None
+
+    @model_validator(mode="after")
+    def _support_is_on_the_site(self) -> SiteMap:
+        if self.support and self.support.destination not in self.destinations():
+            raise ValueError(f"support.destination {self.support.destination!r} is not a page or page.section of this site map")
+        return self
 
     @model_validator(mode="after")
     def _unique_commands(self) -> SiteMap:

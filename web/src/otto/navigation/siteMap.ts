@@ -6,11 +6,17 @@
  * guide target id), then `selector`. The model sees only the id, label and keywords; the rest stays in the browser. */
 export type SiteSection = { label: string; description?: string; anchor?: string; target?: string; selector?: string; keywords?: string[] }
 /** A page of the site. `path` is where it lives (a path or a hash route), for hosts that navigate by URL. */
-export type SitePage = { title: string; path: string; purpose: string; how_to?: string[]; sections?: Record<string, SiteSection> }
+export type SitePage = { title: string; path: string; purpose: string; how_to?: string[]; sections?: Record<string, SiteSection>
+  /** Questions the voice panel offers on this page before the first message, instead of the site-wide ones. */
+  suggestions?: string[] }
 export type SiteCommand = { id: string; label: string }
+/** Where a person can help when Otto can't. `destination` is a page id or a "page.section" id. */
+export type SiteSupport = { label: string; details?: string; destination: string }
 export type SiteMapFile = { version: 1; site: { description: string }; pages: Record<string, SitePage>; faq?: { q: string; a: string }[]; commands?: SiteCommand[]
   /** role -> the site's CSS custom property, for accessibility profiles (D-47). */
-  accessibility?: { tokens?: Record<string, string> } }
+  accessibility?: { tokens?: Record<string, string> }
+  /** Questions the voice panel offers before the first message, on a page that lists none of its own. */
+  suggestions?: string[]; support?: SiteSupport }
 
 /** A page or section id: a runtime id without dots, so "page.section" splits back unambiguously. */
 const PART = /^[A-Za-z0-9][A-Za-z0-9_:-]{0,30}$/
@@ -65,16 +71,26 @@ const path: Check = (v, at) => {
   text(200)(v, at)
   if (!/^[/#?]/.test(v as string) || (v as string).startsWith('//')) fail(at, 'must start with /, # or ?')
 }
-const page = object({ title: text(80), path, purpose: text(300), 'how_to?': list(text(300), 8), 'sections?': record(PART, section, 20) })
+const page = object({ title: text(80), path, purpose: text(300), 'how_to?': list(text(300), 8), 'sections?': record(PART, section, 20),
+  'suggestions?': list(text(80), 4) })
 const command = object({ id: pattern(COMMAND, 'a command id (a-z, 0-9, _)'), label: text(80) })
 const siteFile: Check = (v, at) => {
   object({ version: (x, a) => { if (x !== 1) fail(a, 'must be 1') }, site: object({ description: text(300) }),
     pages: record(PART, page, 50), 'faq?': list(object({ q: text(300), a: text(600) }), 30), 'commands?': list(command, 30),
-    'accessibility?': object({ 'tokens?': record(ROLE, pattern(CSS_VAR, 'a CSS custom property (--name)'), 8) }) })(v, at)
+    'accessibility?': object({ 'tokens?': record(ROLE, pattern(CSS_VAR, 'a CSS custom property (--name)'), 8) }),
+    'suggestions?': list(text(80), 4),
+    'support?': object({ label: text(80), 'details?': text(300), destination: text(80) }) })(v, at)
   const f = v as SiteMapFile
   if (!Object.keys(f.pages).length) fail('pages', 'a site map needs a page')
   const ids = (f.commands ?? []).map(c => c.id)
   if (new Set(ids).size !== ids.length) fail('commands', 'a command id is listed twice')
+  if (f.support) {
+    const [pageId, sectionId, ...rest] = f.support.destination.split('.')
+    const at = Object.hasOwn(f.pages, pageId) ? f.pages[pageId] : null
+    if (!at || rest.length || (sectionId !== undefined && !Object.hasOwn(at.sections ?? {}, sectionId))) {
+      fail('support.destination', 'must be a page id or a page.section id of this site map')
+    }
+  }
 }
 
 export type SiteMap = {
@@ -82,6 +98,8 @@ export type SiteMap = {
   readonly commands: readonly SiteCommand[]
   /** role -> the site's CSS custom property (site.json accessibility.tokens), for accessibility profiles (D-47). */
   readonly accessibilityTokens: Readonly<Record<string, string>>
+  /** The questions to offer on `page`: its own, else the site-wide ones, else none. */
+  suggestions(page: string): readonly string[]
   isPage(value: unknown): value is string
   section(page: string, section: string): SiteSection | null
   path(page: string): string | null
@@ -92,17 +110,19 @@ export type SiteMap = {
 export function parseSiteMap(raw: unknown): SiteMap {
   siteFile(raw, '')
   const file = raw as SiteMapFile
-  return siteMapOf(file.pages, file.commands ?? [], file.accessibility?.tokens ?? {})
+  return siteMapOf(file.pages, file.commands ?? [], file.accessibility?.tokens ?? {}, file.suggestions ?? [])
 }
 
 /** The lookups over pages and commands that are already known to be valid (the bundled file, checked by the server's tests). */
-export function siteMapOf(pages: Readonly<Record<string, SitePage>>, commands: readonly SiteCommand[], accessibilityTokens: Readonly<Record<string, string>> = {}): SiteMap {
+export function siteMapOf(pages: Readonly<Record<string, SitePage>>, commands: readonly SiteCommand[], accessibilityTokens: Readonly<Record<string, string>> = {},
+  suggestions: readonly string[] = []): SiteMap {
   const isPage = (value: unknown): value is string => typeof value === 'string' && Object.hasOwn(pages, value)
   const ids = new Set(commands.map(c => c.id))
   return {
     pages,
     commands,
     accessibilityTokens,
+    suggestions: page => { const own = isPage(page) ? pages[page].suggestions : undefined; return own?.length ? own : suggestions },
     isPage,
     section: (page, section) => {
       const sections = isPage(page) ? pages[page].sections : undefined

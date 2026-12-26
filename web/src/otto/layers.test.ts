@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 /** Core files, relative to src/otto. A new pure module goes here, with its test. */
 const CORE = [
   'awareness/ambient.ts',
+  'navigation/card.ts',
   'navigation/siteMap.ts',
   'awareness/avatar.ts',
   'awareness/busy.ts',

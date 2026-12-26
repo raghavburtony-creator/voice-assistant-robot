@@ -61,6 +61,7 @@ if (!join(navigation).includes('site map could not be loaded')) fail('navigation
 for (const [f, src] of navigation) {
   if (/(?:from\s*|import\s*\(?\s*)["']react(?:-dom)?(?:\/[^"']*)?["']/.test(src)) fail(`${f} imports react`)
   if (src.includes('customElements')) fail(`${f} references customElements`)
+  if (src.includes('ZodError')) fail(`${f} bundles zod: the adapter's checks are hand-written to stay small`)
 }
 // The demo's site.json belongs to this repo's app, never to the package.
 for (const [name, files] of [['otto-mascot.js', root], ['navigation.js', navigation], ['gemini.js', gemini]]) {

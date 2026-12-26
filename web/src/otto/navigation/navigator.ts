@@ -6,6 +6,7 @@
 //   lead      -> opens the page if needed, then Otto points at the section (lead_to, D-45)
 //   guide     -> Otto points at a data-otto-target on this page (show_target)
 //   command   -> your `onCommand`, only for a command the site map lists
+//   card      -> your `onCard`, only a card that passes the check in card.ts; without one the server is told, so Otto says it aloud
 // Anything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the
 // model's show_target and lead_to have something to choose from.
 //
@@ -14,10 +15,11 @@
 //   const bridge = createGeminiVoiceBridge(mascot, { transport, onAction: a => navigator.handle(a) })
 
 import { findSection, isLeadFresh, LEAD_FIND_MS, LEAD_STORAGE_SUFFIX, parseLead, sectionAbsence, sectionTargetId } from '../guidance/lead'
-import { findGuideTarget, listGuideTargets } from '../guidance/targets'
+import { discoverGuideControls } from '../guidance/discover'
+import { findGuideTarget, guideTargetsContext, isDiscoveredTarget } from '../guidance/targets'
 import { isRuntimeId } from '../runtimeId'
-import { capList } from '../contextBudget'
 import { pageAt, parseSiteMap, type SiteMap } from './siteMap'
+import { checkCard, type OttoCard } from './card'
 import { parseProfiles, type Profiles } from '../accessibility/profiles'
 import type { Accessibility } from '../accessibility/apply'
 
@@ -29,6 +31,7 @@ export type NavigatorAction =
   | { action: 'command'; name: string }
   | { action: 'accessibility'; apply: string; optional: string[] }
   | { action: 'accessibility'; clear: string }
+  | { action: 'card'; card: OttoCard }
 
 /** What the adapter asks Otto to show: the visitor asked (by voice), and the model is already speaking, so Otto says nothing. */
 export type NavigatorShow = { target: string; reason: 'asked'; say: null }
@@ -53,9 +56,15 @@ export type OttoNavigatorOptions = {
   currentPage?: () => string | null
   /** Run a command the site map lists. Without it, commands are dropped. */
   onCommand?: (name: string) => void
+  /** Show a card (show_card): `createOttoCards(...).show`, or your own. It is checked, plain text: render it as text, never as
+   *  HTML or a link. Without it cards are dropped, and the server is told so that Otto answers aloud instead. */
+  onCard?: (card: OttoCard) => void
   /** Accessibility profiles (D-47): `createAccessibility({ profiles: await loadAccessibilityProfiles(url), hostTokens:
    *  checkHostTokens(site.accessibilityTokens) })`. Without it, accessibility actions are dropped. */
   accessibility?: Accessibility
+  /** Let Otto point at the page's own links, buttons and named landmarks too, not only at data-otto-target (as the React
+   *  kit's `discoverControls`). `true`, or `{ max }` for how many are offered (default 60, at most 100). Off by default. */
+  discoverControls?: boolean | { max?: number }
   /** Prefix for the tab-storage key of a lead waiting for its page. Default 'otto'. */
   storagePrefix?: string
 }
@@ -85,6 +94,9 @@ export async function loadSiteMap(url: string | URL, init?: RequestInit): Promis
   return parseSiteMap(await response.json())
 }
 
+/** How long a discovered control carries a data-otto-target for the element to find it by. */
+const POINT_MS = 1000
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigator {
@@ -106,6 +118,31 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     for (const { element, attrs } of markers) attrs.forEach(a => element.removeAttribute(a))
     markers = []
   }
+  // A discovered control has no data-otto-target, so it gets one for the moment the element's guide looks it up. Never left
+  // there: it would make the control a tagged one.
+  let pointing: { element: Element; id: string; timer: ReturnType<typeof setTimeout> } | null = null
+  const strip = (id: string) => document.querySelectorAll(`[data-otto-target="${id}"]`).forEach(e => e.removeAttribute('data-otto-target'))
+  const unpoint = () => {
+    if (!pointing) return
+    clearTimeout(pointing.timer)
+    if (pointing.element.getAttribute('data-otto-target') === pointing.id) pointing.element.removeAttribute('data-otto-target')
+    strip(pointing.id) // and off any copy the page made meanwhile
+    pointing = null
+  }
+  const pointAt = (element: Element, id: string): boolean => {
+    unpoint()
+    strip(id)
+    const own = element.getAttribute('data-otto-target')
+    if (own === null) {
+      element.setAttribute('data-otto-target', id)
+      pointing = { element, id, timer: setTimeout(unpoint, POINT_MS) }
+    }
+    // The element's guide takes the first match. The host may have tagged this control since, with an id others share.
+    const wanted = own ?? id
+    if (!isRuntimeId(wanted) || document.querySelector(`[data-otto-target="${wanted}"]`) !== element) { unpoint(); return false }
+    otto.showTarget({ target: wanted, reason: 'asked', say: null })
+    return true
+  }
   const stopLooking = () => { if (timer) clearTimeout(timer); timer = null }
 
   const open = (target: string, path: string) => {
@@ -120,7 +157,7 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
   let sentTargets = ''
   const reportTargets = () => {
     if (!bridge) return
-    const targets = JSON.stringify(capList('targets', listGuideTargets()))
+    const targets = JSON.stringify(guideTargetsContext())
     if (targets === sentTargets) return
     sentTargets = targets
     bridge.publish('guide_targets', JSON.parse(targets) as Record<string, unknown>)
@@ -132,9 +169,12 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     bridge.publish('accessibility', on.length ? { active: on.map(a => ({ id: a.id, optional: a.optional })) } : null)
   }
   const offAccessibility = a11y?.onChange(reportAccessibility)
+  // Once per bridge: it is about this adapter, not the page. Never sent when cards can be shown, which the server assumes.
+  let toldNoCards = false
   const report = () => {
     if (!bridge) return
     if (page) bridge.setPage(page, site.pages[page]?.title)
+    if (!options.onCard && !toldNoCards) { toldNoCards = true; bridge.publish('channels', { cards: false }) }
     reportTargets()
     reportAccessibility()
   }
@@ -145,7 +185,11 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
     if (settle) clearTimeout(settle)
     settle = setTimeout(() => { settle = null; reportTargets() }, 250)
   }
-  const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(later)
+  // Discovery watches the page itself, for more kinds of change, and leaves Otto's own interface out.
+  const stopDiscovering = options.discoverControls
+    ? discoverGuideControls({ ...(options.discoverControls === true ? {} : { max: options.discoverControls.max }), onChange: () => reportTargets(), scroll: true })
+    : null
+  const observer = stopDiscovering || typeof MutationObserver === 'undefined' ? null : new MutationObserver(later)
   observer?.observe(document.body, { subtree: true, childList: true, attributes: true,
     attributeFilter: ['data-otto-target', 'data-otto-label', 'data-otto-description', 'hidden', 'style', 'class', 'disabled', 'aria-disabled'] })
 
@@ -186,7 +230,7 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
 
   const refresh = () => {
     const now = current()
-    if (now !== page) { stopLooking(); unmark(); page = now }
+    if (now !== page) { stopLooking(); unmark(); unpoint(); page = now }
     report()
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(reportTargets) // after the host has drawn the view
@@ -208,7 +252,10 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
       return section ? { action: 'lead', page: raw.page, section } : { action: 'lead', page: raw.page }
     }
     // Only a target this page has (markup is what both bundles can see).
-    if (raw.action === 'guide' && isRuntimeId(raw.target) && findGuideTarget(raw.target)) {
+    if (raw.action === 'guide' && isRuntimeId(raw.target)) {
+      const found = findGuideTarget(raw.target)
+      if (!found) return null
+      if (isDiscoveredTarget(raw.target)) return pointAt(found.element, raw.target) ? { action: 'guide', target: raw.target } : null
       otto.showTarget({ target: raw.target, reason: 'asked', say: null })
       return { action: 'guide', target: raw.target }
     }
@@ -228,6 +275,12 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
       options.onCommand(raw.name)
       return { action: 'command', name: raw.name }
     }
+    if (raw.action === 'card' && options.onCard) {
+      const card = checkCard(raw.card)
+      if (!card) return null
+      options.onCard(card)
+      return { action: 'card', card }
+    }
     return null
   }
 
@@ -238,12 +291,14 @@ export function createOttoNavigator(options: OttoNavigatorOptions): OttoNavigato
   return {
     handle,
     refresh,
-    attach(next) { bridge = next; sentTargets = ''; report() },
+    attach(next) { bridge = next; sentTargets = ''; toldNoCards = false; report() },
     dispose() {
       window.removeEventListener('hashchange', refresh)
       window.removeEventListener('popstate', refresh)
       stopLooking()
       unmark()
+      unpoint()
+      stopDiscovering?.()
       observer?.disconnect()
       offAccessibility?.()
       cancelAnimationFrame(frame)

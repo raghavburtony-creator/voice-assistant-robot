@@ -119,7 +119,8 @@ export default function App() {
           Show a message
         </button>
       </>}
-      {page === 'about' && <p id="privacy">While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This app saves none of it.</p>}
+      {page === 'about' && <><p id="privacy">While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This app saves none of it.</p>
+        <p>Otto is an open-source voice kit. To report a problem, open an issue in its GitHub repository.</p></>}
       {message && <p className="app-message" role="status">{message}</p>}
     </main>
     <Otto page={page} onAction={onAction} guide={guide} events={events} />

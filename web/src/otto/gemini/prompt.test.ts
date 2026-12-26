@@ -20,4 +20,12 @@ describe('buildOttoSystemPrompt', () => {
     expect(text).toContain('with your card tool')
     expect(text).toContain('up to a short paragraph')
   })
+  it('says how to use fields and passages only when the snapshot has them', () => {
+    const page = { path: '/', title: 'Home', headings: [], landmarks: [], open: [], errors: [] }
+    const without = buildOttoSystemPrompt({ appName: 'Acme', page })
+    expect(without).not.toMatch(/Fields:|Passages:/)
+    const text = buildOttoSystemPrompt({ appName: 'Acme', page: { ...page, fields: [{ label: 'Name', kind: 'text', required: true, missing: true }], passages: [{ text: 'Hi.', visible: true }] } })
+    expect(text).toContain('never ask for a password or card number aloud')
+    expect(text).toContain('"cut" means there is more')
+  })
 })

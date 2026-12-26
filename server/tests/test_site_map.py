@@ -50,6 +50,9 @@ def test_a_missing_file_says_where_it_looked(tmp_path):
     _site(home={"title": "Home", "path": "/", "purpose": "x", "sections": {"s": {"label": "nowhere"}}}),  # can't be found
     _site(home={"title": "Home", "path": "/", "purpose": "x", "url": "/"}),                  # an unknown key is a typo
     {**_site(), "commands": [{"id": "go", "label": "Go"}, {"id": "go", "label": "Again"}]},  # a command twice
+    {**_site(), "support": {"label": "Help desk", "destination": "nowhere"}},                 # not a place on this site
+    {**_site(), "support": {"label": "Help desk", "destination": "home.nowhere"}},
+    {**_site(), "suggestions": ["one", "two", "three", "four", "five"]},                    # more than the panel shows
     {**_site(), "version": 2},
     {**_site(), "pages": {}},
 ])

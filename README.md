@@ -45,7 +45,7 @@ Checks: `cd server && .venv/bin/python -m pytest`, `cd web && npm test` (the ges
 
 ## Using it in a new project
 
-Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the server both read it, so there is nothing to keep in sync: its pages, the **sections** inside them that Otto can lead a visitor to, the FAQ and the commands. The server refuses to start on a bad file. Set `OTTO_SITE_FILE` if the server runs somewhere the file isn't.
+Describe your site once, in **`web/src/site.json`** (D-45). The web kit and the server both read it, so there is nothing to keep in sync: its pages, the **sections** inside them that Otto can lead a visitor to, the FAQ and the commands. Its `suggestions`, for the whole site or per page (up to four), are the questions the voice panel offers before the first message; leave them out and it offers none. The server refuses to start on a bad file. Set `OTTO_SITE_FILE` if the server runs somewhere the file isn't.
 
 ```json
 "pricing": {
@@ -63,11 +63,43 @@ To start one for an existing site, draft it from the running site: `cd web && np
 
 Before you deploy, check the file against your running site: `cd web && npm run check:site-map -- --base http://localhost:5173`. It fails on a missing section and warns about selector-only ones.
 
+### What your site says, and who can help
+
+"What's your refund policy?" is answered from **`web/src/site.content.json`**: short passages of your site's own text that a person has reviewed. Otto finds them with `search_site`, answers only from what they say, and can lead the visitor to the place. The FAQ and the described sections of `site.json` are searched too. When nothing fits, he says the site doesn't say.
+
+```json
+{ "version": 1, "passages": [
+  { "page": "help", "section": "returns", "heading": "Refunds and returns",
+    "text": "You can return any unused item within 30 days for a full refund." }
+] }
+```
+
+`page` and the optional `section` are ids from `site.json`. At most 300 passages, 1,200 characters each, 1 MB in all. The file sits beside the site map, or where `OTTO_SITE_CONTENT_FILE` says. No file means no passages; a wrong one stops the server. **The file in this repository describes the demo: replace it, or delete it, when you replace `site.json`.**
+
+Draft it from the running site: `cd web && npm run draft:site-content -- --base http://localhost:5173`. It opens the pages in `site.json` as a new visitor and writes the visible text under each heading to `src/site.content.draft.json`, never over an existing file. It leaves out `[data-otto-private]`, Otto himself, menus, dialogs, form controls and their values, and text in closed panels. Read every passage before you save it as `site.content.json`: Otto will say these things to visitors. Leave out what changes often, like stock. Restart the server after a change.
+
+Say who can help when Otto can't with `support` in `site.json`: `{ "label": "the help desk", "details": "Weekdays 9 to 5.", "destination": "contact" }`. He names them and offers to open that page or section; he never contacts anyone himself. Without it, he says he doesn't know of a contact.
+
+### Help with forms and long text
+
+Two things Otto can do only when your site says so ([A6](docs/architecture/tools-and-actions.md#embodied-assistance-page-context-cards-friction)):
+
+- **"What do I still need to fill in?"** Set `pageContext: { includeFields: true }` in `web/src/otto.config.ts`. He is told each field's label, kind, whether it is required, and which required ones are still empty. He is never told what was typed or chosen, whether an optional field was filled, or anything about password, payment and `data-otto-private` fields. He can't fill or submit anything.
+- **"Read this to me."** Mark what he may read: `<article data-otto-readable="Delivery times">`. Only marked, visible text is sent to the voice model, without anything private, hidden or editable inside it. If your page writes back what the visitor typed ("Hello Ada") inside a marked passage, put `data-otto-private` on that part.
+
+`<Otto>` sends these by itself while a conversation is open. A page without React sends nothing about its content unless you add this once the bridge is made (call `stop()` when the conversation closes):
+
+```js
+import { watchPageContext } from 'otto-mascot'
+const stop = watchPageContext(page => bridge.publish('page', page), () => ({ includeFields: true, includeTargets: false }))
+```
+
 What Otto only shows, walks the visitor through or opens for them can also be reported by the page at runtime (guide targets, guided tasks and destinations), as ids checked on both ends. Commands, which change something in your app, are only ever listed in `site.json`. The page can't add one (D-23).
 
 | What | Web | Server |
 |---|---|---|
 | Your pages, sections, FAQ and commands | `web/src/site.json` (both ends read it) | |
+| What your site says (`search_site`) | | `web/src/site.content.json` (only the server reads it) |
 | Otto's name, look and voice settings | `web/src/otto.config.ts` | |
 | How Otto speaks, and app events | | `server/app/voice/app_config.py`: `PERSONA`, `EVENTS`, `system_instruction()` |
 | What Otto can do | `App.tsx` `onAction` (use `sitePath(page)` for URL-based routing) | `server/app/voice/tools.py` |
@@ -196,25 +228,37 @@ The bridge also ends the visitor's turn itself: a Web Audio RMS meter on the mic
 
 This subpath does not connect to Google endpoints, accept Gemini ephemeral tokens, or parse Gemini SDK messages. The only supported browser connection is the host backend's Otto-protocol WebSocket (D-40); its server owns provider details and the checked tool path.
 
-**Navigation on any site (`./navigation`, D-46):** the bridge passes what the server's tools ask for to `onAction`, unchecked; on its own it drops them. `createOttoNavigator` is the check and the runner for a site with no React: it loads your site map (`site.json`, D-45) at runtime, then opens a site-map page (`navigate_to`), opens a page and points at a section on it (`lead_to`), points at a `data-otto-target` on this page (`show_target`), and runs a listed command through your `onCommand`. Everything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the model has something to choose from.
+**Navigation on any site (`./navigation`, D-46):** the bridge passes what the server's tools ask for to `onAction`, unchecked; on its own it drops them. `createOttoNavigator` is the check and the runner for a site with no React: it loads your site map (`site.json`, D-45) at runtime, then opens a site-map page (`navigate_to`), opens a page and points at a section on it (`lead_to`), points at a `data-otto-target` on this page (`show_target`), runs a listed command through your `onCommand`, and hands a card (`show_card`) to your `onCard`. Everything else is dropped. It also tells the server which page the visitor is on and which targets it has, so the model has something to choose from.
 
 ```js
 import 'otto-mascot'
 import { createGeminiVoiceBridge } from 'otto-mascot/gemini'
-import { createOttoNavigator, loadSiteMap } from 'otto-mascot/navigation'
+import { createOttoCards, createOttoNavigator, loadSiteMap } from 'otto-mascot/navigation'
 
 const mascot = document.querySelector('otto-mascot')
 const site = await loadSiteMap('/site.json')
-const navigator = createOttoNavigator({ otto: mascot, site, onCommand: name => runMyCommand(name) })
-const bridge = createGeminiVoiceBridge(mascot, {
-  transport: { type: 'proxy', url: 'wss://example.com/api/v1/voice/live' },
-  onAction: action => navigator.handle(action),
-})
-navigator.attach(bridge)
-talkButton.onclick = () => bridge.connect()
+const cards = createOttoCards(document.querySelector('#otto-cards'), { onAsk: text => bridge?.sendText(text) })
+const navigator = createOttoNavigator({ otto: mascot, site, onCommand: name => runMyCommand(name), onCard: cards.show })
+let bridge = null
+talkButton.onclick = () => {
+  if (bridge && bridge.state !== 'closed') return
+  // A bridge is one conversation: make a new one each time the visitor starts talking.
+  bridge = createGeminiVoiceBridge(mascot, {
+    transport: { type: 'proxy', url: 'wss://example.com/api/v1/voice/live' },
+    onAction: action => navigator.handle(action),
+  })
+  navigator.attach(bridge)
+  bridge.connect().catch(error => console.warn(error))
+}
 ```
 
-Hash routes and history changes are followed on their own; call `navigator.refresh()` after your own router changes the view, or pass `navigate` and `currentPage` to use it. A path route is opened with `location.assign`, which reloads the page and ends the voice session; the lead waits in the tab and Otto still points at the section on the new page. Cards (`show_card`) and runtime destinations need the React panel. A working page with no React: `npm run dev`, then http://localhost:5173/embed.html (`web/embed.html`, `web/src/embed.ts`).
+Hash routes and history changes are followed on their own; call `navigator.refresh()` after your own router changes the view, or pass `navigate` and `currentPage` to use it. A path route is opened with `location.assign`, which reloads the page and ends the voice session; the lead waits in the tab and Otto still points at the section on the new page. Runtime destinations need the React kit.
+
+**Cards on any site.** Otto writes down what is better read than heard: steps, a value or code to copy. `onCard` gets each card after the same checks and caps as in the React panel: `{ title, body, code?, followUps? }`, plain text. Render it as text, never as HTML or a link. `createOttoCards(container, { onAsk })` does that for you: the newest five cards, each with copy buttons, its follow-up questions (sent to `onAsk` only when pressed; return `false` if one couldn't be sent, and the visitor is told) and Dismiss. New cards are announced politely. `dispose()` takes it away. It lives in a shadow root, so its style never reaches your page; set the `--otto-surface`, `--otto-ink`, `--otto-line` and `--otto-accent` properties to match your colours, or it follows your page's `color-scheme`. A strict Content-Security-Policy needs nothing extra: the style is a constructed stylesheet (a browser from before 2023 falls back to a `<style>` element, which such a policy blocks: plain cards, still working). Copying needs a secure page (HTTPS or localhost). Leave `onCard` out and the adapter tells the server that cards can't be shown, so Otto says the answer aloud instead of promising a card.
+
+A working page with no React: `npm run dev`, then http://localhost:5173/embed.html (`web/embed.html`, `web/src/embed.ts`).
+
+**A site with nothing tagged (off by default):** Otto can only point at what your page names, in `site.json` or with `data-otto-target`. To let him also find the page's own links, buttons and named landmarks ("where is the download button?"), switch it on: `createOttoNavigator({ ..., discoverControls: true })`, or in the React kit `defineOttoConfig({ discoverControls: { enabled: true } })`. What he finds is offered after your own targets, at most 60 (`max`, up to 100), by its visible name and what it is ("Download", link). He points and scrolls; he never presses, focuses, follows or submits anything. He never reads `[data-otto-private]`, hidden or `aria-hidden` parts, form fields or typed values, and a link's address is never sent. Names are the page's own text and do go to the voice model, so put `data-otto-private` around anything that shows personal data. He does not see inside shadow roots or iframes. Details in [A6](docs/architecture/tools-and-actions.md).
 
 **Dependencies:** React is bundled inside the element, so a page needs nothing else; a React app gets a second, isolated copy (`./react` itself bundles none, but the element it loads still has its own). There is no Three.js to share: the robot is drawn with plain WebGL 2 from meshes built in code (D-42). Before publishing, give `web/package.json` a public name and remove `private`.
 

@@ -9,22 +9,29 @@
 //   - no password, hidden or payment (autocomplete="cc-*") field, not even its label or its error;
 //   - no typed value from any field, ever: a field is its label and its error text;
 //   - no query string, and the hash only when it looks like a route.
+// The fields still to fill in are listed only with `includeFields` (fields.ts): label, kind, required, missing.
+// Passages are only what the site marked with data-otto-readable (passages.ts), minus all of the above.
 // The selected text is left out unless `includeSelection` (it can be anything, and it goes to a third party).
 
 import { findGuideTarget, listGuideTargets } from '../guidance/targets'
-import { isElementHidden, isPrivateElement, PRIVATE_SELECTOR } from '../guidance/hidden'
+import { isElementHidden, isPrivateElement, isSensitiveField, PRIVATE_SELECTOR } from '../guidance/hidden'
+import { collectFields, FIELDS, hostTarget } from './fields'
+import { collectPassages } from './passages'
 import { cleanPageText, fitPageSnapshot, PAGE_TEXT, routeHash, type PageBudget, type PageError, type PageSnapshot, type PageTarget } from './page'
+
+export { isSensitiveField }
 
 export type CollectPageOptions = Partial<PageBudget> & {
   /** Default document. */
   root?: ParentNode
   /** Default false. */
   includeSelection?: boolean
+  /** The fields the visitor can fill in, and which required ones are still empty (never a value). Default false. */
+  includeFields?: boolean
   /** The page's guidance targets, with role, visibility and state. Default true. */
   includeTargets?: boolean
 }
 
-const FIELDS = 'input, select, textarea'
 const HEADINGS = 'h1, h2, h3, [role="heading"]'
 const LANDMARKS = 'nav, main, aside, header, footer, form[aria-label], form[aria-labelledby], section[aria-label], section[aria-labelledby], '
   + '[role="navigation"], [role="main"], [role="complementary"], [role="search"], [role="region"], [role="form"], [role="banner"], [role="contentinfo"]'
@@ -35,14 +42,6 @@ const LANDMARK_ROLE: Record<string, string> = {
 }
 
 const isPrivate = isPrivateElement
-
-/** Fields whose very presence is sensitive: left out whole, label and error too. */
-export function isSensitiveField(e: Element): boolean {
-  if (!(e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement)) return false
-  if (e instanceof HTMLInputElement && (e.type === 'password' || e.type === 'hidden')) return true
-  const tokens = (e.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/)
-  return tokens.some(t => t.startsWith('cc-') || t === 'one-time-code' || t === 'new-password' || t === 'current-password')
-}
 
 const textOf = (ids: string | null, doc: Document) =>
   (ids ?? '').split(/\s+/).filter(Boolean).map(id => doc.getElementById(id)).filter((e): e is HTMLElement => !!e && !isPrivate(e))
@@ -63,8 +62,6 @@ function isInvalid(e: Element): boolean {
   if (e.getAttribute('aria-invalid') === 'true') return true
   try { return e.matches(':user-invalid') } catch { return false }
 }
-
-const hostTarget = (e: Element) => e.closest('[data-otto-target]')?.getAttribute('data-otto-target') ?? undefined
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `message` with every trace of what the visitor typed in `field` replaced: the whole value, and each word of it. */
@@ -180,6 +177,7 @@ export function collectPageContext(options: CollectPageOptions = {}): PageSnapsh
   if (typeof document === 'undefined') return { path: '', title: '', headings: [], landmarks: [], open: [], errors: [] }
   const doc = document
   const root = options.root ?? doc
+  const maxChars = options.maxChars ?? 3000
   const snapshot: PageSnapshot = {
     path: cleanPageText(`${location.pathname}${routeHash(location.hash)}`, 120),
     title: cleanPageText(doc.title, PAGE_TEXT.title),
@@ -188,23 +186,37 @@ export function collectPageContext(options: CollectPageOptions = {}): PageSnapsh
     open: collectOpen(root, doc),
     errors: collectErrors(root, doc),
   }
+  if (options.includeFields) {
+    const fields = collectFields(root, doc)
+    if (fields.length) snapshot.fields = fields
+  }
+  const passages = collectPassages(root, doc, maxChars)
+  if (passages.length) snapshot.passages = passages
   if (options.includeTargets !== false) snapshot.targets = collectTargets()
   if (options.includeSelection) {
     const selection = collectSelection(doc)
     if (selection) snapshot.selection = selection
   }
-  return fitPageSnapshot(snapshot, { maxChars: options.maxChars ?? 3000, maxNodes: options.maxNodes ?? 60 })
+  return fitPageSnapshot(snapshot, { maxChars, maxNodes: options.maxNodes ?? 60 })
 }
 
 /**
  * Keeps a snapshot fresh while it matters: one now, then one after the visitor's activity settles (clicks, focus, typing,
- * submits, invalid fields, dialogs, scrolling). Returns a stop function that removes every listener and timer.
+ * submits, invalid fields, dialogs, scrolling). While the page scrolls it waits for the scrolling to stop (at most
+ * 4 x `debounceMs`), so a long scroll past marked passages is one snapshot, not one per screen. Returns a stop function that removes every listener and timer.
  */
 export function watchPageContext(onSnapshot: (snapshot: PageSnapshot) => void, options: () => CollectPageOptions, debounceMs = 600): () => void {
   if (typeof document === 'undefined') return () => {}
   let timer: ReturnType<typeof setTimeout> | undefined
-  const publish = () => { timer = undefined; onSnapshot(collectPageContext(options())) }
-  const soon = () => { if (timer === undefined) timer = setTimeout(publish, debounceMs) }
+  let scrollingSince: number | undefined // set only while nothing but scrolling asked for the waiting snapshot
+  const publish = () => { timer = scrollingSince = undefined; onSnapshot(collectPageContext(options())) }
+  const soon = (event: Event) => {
+    if (event.type !== 'scroll') { scrollingSince = undefined; timer ??= setTimeout(publish, debounceMs); return }
+    if (timer === undefined) scrollingSince = Date.now()
+    else if (scrollingSince === undefined || Date.now() - scrollingSince >= 3 * debounceMs) return
+    clearTimeout(timer)
+    timer = setTimeout(publish, debounceMs)
+  }
   const EVENTS = ['click', 'focusin', 'input', 'change', 'submit', 'invalid', 'toggle', 'scroll', 'hashchange'] as const
   for (const type of EVENTS) (type === 'hashchange' ? window : document).addEventListener(type, soon, { capture: true, passive: true })
   publish()

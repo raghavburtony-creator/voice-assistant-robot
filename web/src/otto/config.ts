@@ -123,6 +123,14 @@ export type OttoConfig = {
     /** Focused on a field the page marks invalid, with no typing for this long, counts as friction (ms). */
     stallMs: number
   }
+  /** Let Otto point at the page's own links, buttons and named landmarks, not only at targets you registered or tagged
+   *  (guidance/discover.ts). Off by default. Read by <Otto>, only while a conversation is open and with
+   *  `pageContext.enabled`; a page without React sets `discoverControls` on createOttoNavigator instead. */
+  discoverControls: {
+    enabled: boolean
+    /** At most this many are offered to the model, after your own targets (0 to 100). */
+    max: number
+  }
   /** What Otto may read of the page for the voice model (awareness/page.ts, collectPage.ts). Passwords, hidden and payment
    *  fields, and anything under [data-otto-private] are always left out, and typed values are never read. */
   pageContext: {
@@ -130,10 +138,13 @@ export type OttoConfig = {
     enabled: boolean
     /** The snapshot, as JSON, is cut to at most this many characters... */
     maxChars: number
-    /** ...and this many items (headings, landmarks, errors, targets) in all. */
+    /** ...and this many items (headings, landmarks, errors, targets, fields) in all. */
     maxNodes: number
     /** Include the text the visitor has selected. Off by default: it can be anything, and it goes to the model. */
     includeSelection: boolean
+    /** List the fields the visitor can fill in: label, kind, whether it is required, and which required ones are still
+     *  empty, so Otto can answer "what's left?". Never a value, nor whether an optional field was filled. Off by default. */
+    includeFields: boolean
   }
 }
 
@@ -182,7 +193,8 @@ const BASE: OttoConfig = {
     cooldownMs: 20_000, offerFirst: true, approachMinDistance: 0.25, lookSeconds: 2.5, helpAfterFailures: 2, helpWindowMs: 60_000,
     proactiveHelpEnabled: false, frictionCooldownMs: 60_000, stallMs: 20_000,
   },
-  pageContext: { enabled: true, maxChars: 3000, maxNodes: 60, includeSelection: false },
+  discoverControls: { enabled: false, max: 60 },
+  pageContext: { enabled: true, maxChars: 3000, maxNodes: 60, includeSelection: false, includeFields: false },
 }
 
 export type DeepPartial<T> = T extends readonly unknown[] ? T : T extends (...args: never[]) => unknown ? T

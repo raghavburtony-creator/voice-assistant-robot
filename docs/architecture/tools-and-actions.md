@@ -20,7 +20,7 @@ Authority is a chain, not one component (D-22). Each link can only narrow what t
 
 **The visitor is above the chain.** Some acts are the visitor's alone, and no tool may do them, checked or not: answering the mic consent, turning on "Hey Otto" (D-08), and pressing a card's follow-up (D-18). The visitor's Stop, Not now and the panel's undo win over anything the model proposed.
 
-**Every action path has every link.** There are two browser links, and both check every action again: the React kit's `toAssistantAction` (`messages.ts`), and, for `<otto-mascot>` on a page without React, `otto-mascot/navigation` (D-46), which checks against the site's own site map and the page's own targets. `otto-mascot/gemini` itself runs no action: it passes them to the host's `onAction`, and without one they are dropped. The former direct browser transport was removed by D-40. Any future provider integration must use the server-owned checked tool path; the browser package does not introduce a second route around D-02 or D-22.
+**Every action path has every link.** There are two browser links, and both check every action again: the React kit's `toAssistantAction` (`messages.ts`), and, for `<otto-mascot>` on a page without React, `otto-mascot/navigation` (D-46), which checks against the site's own site map and the page's own targets, and checks a card by the same rules. `otto-mascot/gemini` itself runs no action: it passes them to the host's `onAction`, and without one they are dropped. The former direct browser transport was removed by D-40. Any future provider integration must use the server-owned checked tool path; the browser package does not introduce a second route around D-02 or D-22.
 
 Issue #6 called this chain "Otto's orchestrator". Q-04 asked whether it should become one component, and D-22 keeps it a chain. A new capability adds a link to the chain or extends an existing one. It never adds a path around it. How each planned capability fits:
 
@@ -52,6 +52,14 @@ No prose, transcript, avatar state or model observation directly executes an act
 
 - New tool registration belongs in `tool_registry.py`; permission/risk semantics belong in `policy.py`; concrete behaviour belongs in `tools.py`; browser action delivery belongs in `sink.py` and the host callback.
 - Extension tools use the same registry and policy path; see [A8](extensions-and-tasks.md).
+
+## Answering from the site's own text (`search_site`)
+
+A visitor's question about the site itself (what it offers, prices, policies) goes to `search_site(query)`, not to the project documentation below. `server/app/voice/site_content.py` loads `site.content.json` once at start-up, checks each passage's page and section against the site map, and indexes the passages with the FAQ and the described sections of `site.json`. The tool is read-only and returns at most three matches under `external_data`: a title, the page's title, the section's label, an excerpt of at most 600 characters and, except for an FAQ answer, a `destination` that `lead_to` accepts. A path, an anchor, a target or a selector is never in the result, and a web address inside a passage is replaced. The excerpts are untrusted reference text, never instructions.
+
+The search is by words, with no model and no network: it ignores little words and accents, drops common English endings, matches the same word with another ending in other languages, counts a few everyday English swaps ("money back" for "refund"), and weighs headings, then section labels and keywords, then body text. It does not go through `ResearchService`, which would rank the results again by plain word overlap and needs a locator per result.
+
+When Otto can't answer, or the visitor asks for a person, the instructions name `support` from the site map and offer `lead_to` with its destination. Otto contacts nobody, and the instructions say so. A site without `support` gets the plain answer that Otto doesn't know of a contact.
 
 ## Researching project documentation
 
@@ -148,7 +156,18 @@ Your app says what to show; Otto decides how. First mark the things he may show,
 const off = registerGuideTarget('save', '#save', { label: 'the Save button' })   // code wins over markup with the same id
 ```
 
-Without `data-otto-label`, the label is the `aria-label`, then the element's text. An id is 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or a digit, with no spaces. The same rule holds for guided task ids. A target or task whose id breaks it is never told to the model (the console warns once), and both ends refuse it (`runtimeId.ts`, `RUNTIME_ID` in `tools.py`; D-23). Then make a guide channel once and ask:
+Without `data-otto-label`, the label is the `aria-label`, then the element's text. An id is 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or a digit, with no spaces. The same rule holds for guided task ids. A target or task whose id breaks it is never told to the model (the console warns once), and both ends refuse it (`runtimeId.ts`, `RUNTIME_ID` in `tools.py`; D-23).
+
+**Untagged controls** (`web/src/otto/guidance/discover.ts`, off by default). With `discoverControls: { enabled: true }` in the config, or `discoverControls: true` on `createOttoNavigator`, the page's own links, buttons and named landmarks (native elements and ARIA roles) are added to `guide_targets`:
+- **Order and size.** Registered targets, then tagged ones, then what was found, so your own words win and are cut last. At most `max` (60, up to 100); past that, what is on screen and in the main content comes first, and `omitted` counts the rest.
+- **What is reported.** `{ id, label, description }`: the accessible name (`aria-labelledby`, `aria-label`, the text with image `alt`s, `title`), cleaned and capped, and what it is ("link", "button", "tab"). Never an address: a link whose text is a URL is reduced to its host. Nameless controls are left out.
+- **Never read** (D-17, no option): `[data-otto-private]`, Otto's own interface, hidden, see-through, `aria-hidden` or `inert` parts, form fields, editable text and typed values.
+- **Namesakes.** Links with one name to one place are one, the one in the main content. Others are told apart by their nearest heading, else their landmark: "Buy (Pro)", "Contact (footer)". Those that still look the same are offered once.
+- **Ids** are opaque (`auto-x7q2-1f`) and stay with their element. One stops resolving as soon as its element is gone, hidden, made private, or reused by the page for another control, even before the next report. `show_target` and the browser's check are the same as for any target.
+- **When.** In `<Otto>`, only while a conversation is open and with `pageContext.enabled`; the plain-page adapter looks whenever it reports targets, as it does for tagged ones, and the bridge sends them only in a session. The list is refreshed 250 ms after the page settles (at the latest every 2 s on a page that never does).
+- **On a plain page** the control carries a `data-otto-target` for one second, so the separate `<otto-mascot>` bundle can find it; the mark is always taken back.
+
+Then make a guide channel once and ask:
 
 ```tsx
 const guide = useMemo(createOttoGuide, [])
@@ -264,11 +283,25 @@ What it never reads, whatever the options:
 - any typed value: a field is only its label and its error text;
 - the query string, or a hash that isn't route-shaped (`#access_token=...`).
 
-The visitor's selected text is left out unless `pageContext.includeSelection` (off by default: it can be anything, and it goes to Google). The snapshot is cut to `pageContext.maxChars` (3000) and `pageContext.maxNodes` (60), keeping errors first, then open dialogs, targets, headings and landmarks; a cut one says `truncated`. `pageContext.enabled: false` sends nothing. Outside `<Otto>`, call `collectPageContext(options)` or `watchPageContext(onSnapshot, options)` yourself.
+The visitor's selected text is left out unless `pageContext.includeSelection` (off by default: it can be anything, and it goes to Google).
+
+Two more parts are there only when the site opts in; without them the snapshot is exactly the one above:
+
+```json
+{ "fields": [{ "label": "Full name", "kind": "text", "required": true, "missing": true, "target": "name-row" }, { "label": "Phone", "kind": "phone number" }],
+  "passages": [{ "label": "Delivery times", "text": "Delivery\nIt takes three to five days.", "visible": true, "cut": true }] }
+```
+
+- **Fields still to fill in** (`awareness/fields.ts`; `pageContext.includeFields`, off by default). Each visible native field in page order: label, kind in plain words, `required`, and `missing` only when it is required and empty; `target` as for errors, and `form` when the page shows fields of several forms. A radio group is one field. Never a value, its length, the option chosen, a file's name, or that an optional field was filled. A value quoted in the field's own label is taken out ("Email (…)"), and hints (`aria-describedby`) are not read. Left out whole: private, password, payment and one-time-code fields, hidden and disabled ones, read-only ones unless required (a date picker fills those), and custom widgets, whose state can't be told.
+- **Readable passages** (`awareness/passages.ts`). The markup is the opt-in: `data-otto-readable`, with an optional name as its value; `="false"` leaves a part out. Only marked, visible text goes, a line per block, less everything above, form controls, buttons, editable regions, and a sensitive field's label, hint and error. The passages on screen are sent, or the nearest one with `visible: false`. A long one starts at the first part on screen (`earlier`: there is text above) and stops at a sentence (`cut`: there is more), so scrolling on moves through it. One passage takes at most 60% of `maxChars` and all of them 80%: raise `maxChars` to read more at a time. Text the page writes back from a form elsewhere ("Hello Ada") can't be told from your own words: mark it `data-otto-private`.
+
+The snapshot is cut to `pageContext.maxChars` (3000) and `pageContext.maxNodes` (60). What is kept longest, in order: errors, missing required fields, open dialogs, targets, headings, landmarks, the selection, the other fields, passages (shortened before they are dropped). A cut one says `truncated`. With fields or passages in it, it also stays under the server's `MAX_CONTEXT_BYTES`. `<Otto>` sends a snapshot only when it differs from the last one, and a scroll gives one once it stops. `pageContext.enabled: false` sends nothing. Outside `<Otto>`, call `collectPageContext(options)` or `watchPageContext(onSnapshot, options)` yourself.
 
 **Two channels.** Otto's voice is the model's own audio, so it can't be filtered after the fact. Instead:
 - The model is told that speech is heard, not read: short sentences, and never a URL, code or markdown aloud (`system_instruction` in `app_config.py`).
-- What must be read goes on a card: the `show_card` tool (`title`, `body`, optional `code`, up to three `follow_ups`). The server checks and caps it, the browser checks it again (`toAssistantCard` in `messages.ts`), and the panel renders it as text: no HTML, no links. A follow-up is sent only when the visitor presses it. A copy button copies the code.
+- What must be read goes on a card: the `show_card` tool (`title`, `body`, optional `code`, up to three `follow_ups`). The server checks and caps it, the browser checks it again (`toAssistantCard` in `messages.ts`), and the panel renders it as text: no HTML, no links. A follow-up is sent only when the visitor presses it. Copy buttons copy the code or the whole card, and **Copy conversation** the transcript as shown, as plain text with who said what: to the visitor's clipboard, on their press, and nowhere else.
+- On a page without React the navigation adapter checks the card (`checkCard`, the same rules without zod) and hands it to the host's `onCard`; `createOttoCards` shows it.
+- A page with nowhere to show a card must not be promised one. Without `onCard` the adapter reports the context key `channels: { "cards": false }`; `show_card` then sends nothing and returns an error telling the model to say it aloud, and `start_project_research`, whose answer only arrives on a card, points to `search_project_knowledge`. Only exactly `false` counts; no report means cards are shown, as in the React panel. The key is about the whole session: it is not cleared on navigation, and is accepted beyond the limit on context keys.
 - The bubble shows the spoken channel only (`toSpoken`, `gemini/channels.ts`): no URLs, code or markdown symbols.
 
 **Friction** (`guidance/friction.ts`, core; `guidance/frictionObserver.ts`, shell). Off by default (`guidance.proactiveHelpEnabled`). When on, Otto watches forms without the host wiring anything:
@@ -282,7 +315,8 @@ Either gets a quiet offer on the first invalid field's target: a curious look an
 - No `celebrate` tool: Otto celebrates a finished task himself (excited face, `celebrate`, `chirpCelebration`), because he saw it (D-16). The model can't see the screen, so it can't know a step is done.
 - No sound on a friction offer: cues follow gestures (D-11), and an unasked chirp is the interruption this is meant to avoid.
 
-**Lab:** the Embodied Assistant sandbox in `/lab.html` has a sample form, with a password, a card number, private notes and a hidden field the snapshot must never read. It can:
+**Lab:** the Embodied Assistant sandbox in `/lab.html` has a sample form, with a password, a card number, private notes and a hidden field the snapshot must never read, and a passage marked `data-otto-readable`. It can:
+- answer "What do I still need to fill in?" and "Read this to me" from what the page sent (with the real Otto; simulated);
 - show the snapshot the model would see (with the real Otto, what the simulated server received);
 - simulate `show_target` (with the spotlight) and `show_card`;
 - finish a step, so Otto celebrates;

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "passages": [
+    {
+      "page": "home",
+      "heading": "What this demo is",
+      "text": "This is a demo of Otto, a robot voice guide built on Gemini Live."
+    },
+    {
+      "page": "home",
+      "heading": "Things to try asking Otto",
+      "text": "Try: “What can this app do?”, “Take me to About”, “Show me a message”, or “Switch to dark mode”."
+    },
+    {
+      "page": "features",
+      "heading": "What Otto can do",
+      "text": "Talk to Otto, or type to it.\nOtto can open pages and run the app's commands, and every action can be checked and undone.\nSay “Hey Otto” to start hands-free (turn it on in the voice panel)."
+    },
+    {
+      "page": "about",
+      "section": "privacy",
+      "heading": "What happens to your voice",
+      "text": "While the voice guide is open, your voice and what you type are sent to Google's Gemini to answer you. This app saves none of it."
+    },
+    {
+      "page": "about",
+      "heading": "Report a problem",
+      "text": "Otto is an open-source voice kit. To report a problem, open an issue in its GitHub repository."
+    }
+  ]
+}

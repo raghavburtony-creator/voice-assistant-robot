@@ -29,9 +29,20 @@ describe('parseSiteMap: the browser refuses what the server refuses (D-45)', () 
     ['an unknown key', file({ home: { title: 'H', path: '/', purpose: 'x', url: '/' } })],
     ['no pages', file({})],
     ['a command twice', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { commands: [{ id: 'go', label: 'Go' }, { id: 'go', label: 'Go' }] })],
+    ['a support place that is not on the site', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { support: { label: 'Help', destination: 'nowhere' } })],
+    ['a support section that is not on the page', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { support: { label: 'Help', destination: 'home.nowhere' } })],
+    ['too many suggestions', file({ home: { title: 'H', path: '/', purpose: 'x' } }, { suggestions: ['1', '2', '3', '4', '5'] })],
     ['another version', { ...file({ home: { title: 'H', path: '/', purpose: 'x' } }), version: 2 }],
   ])('refuses %s', (_, bad) => {
     expect(() => parseSiteMap(bad)).toThrow(/site map is not valid/)
+  })
+
+  it("offers a page's own questions, then the site's, then none", () => {
+    const map = parseSiteMap(file({ home: { title: 'H', path: '/', purpose: 'x' }, shop: { title: 'S', path: '/shop', purpose: 'x', suggestions: ['Is it in stock?'] } },
+      { suggestions: ['What is this?'] }))
+    expect(map.suggestions('shop')).toEqual(['Is it in stock?'])
+    expect(map.suggestions('home')).toEqual(['What is this?'])
+    expect(parseSiteMap(file({ home: { title: 'H', path: '/', purpose: 'x' } })).suggestions('home')).toEqual([])
   })
 })
 
@@ -71,7 +82,36 @@ describe('createOttoNavigator', () => {
 
   it('reports the page and its targets when it starts', () => {
     const nav = make()
+    // With nowhere to show a card, that too: the server then has Otto say it aloud.
+    expect(reports).toEqual([['page', 'home', 'Home'], ['context', 'channels', { cards: false }], ['context', 'guide_targets', { targets: [{ id: 'nav', label: 'Pages' }] }]])
+    nav.dispose()
+    reports = []
+    make({ onCard: () => {} }).dispose()
     expect(reports).toEqual([['page', 'home', 'Home'], ['context', 'guide_targets', { targets: [{ id: 'nav', label: 'Pages' }] }]])
+  })
+
+  it('says once per bridge that cards cannot be shown, whatever page the visitor goes to', () => {
+    const channels = () => reports.filter(r => r[1] === 'channels')
+    const nav = make()
+    location.hash = '#about'
+    nav.refresh()
+    expect(reports.some(r => r[0] === 'page' && r[1] === 'about')).toBe(true)
+    expect(channels()).toHaveLength(1)
+    nav.attach({ ...bridge }) // a new session knows nothing yet
+    expect(channels()).toEqual([['context', 'channels', { cards: false }], ['context', 'channels', { cards: false }]])
+    nav.dispose()
+  })
+
+  it('hands a checked, capped card to onCard, and nothing that fails the check', () => {
+    const onCard = vi.fn()
+    const nav = make({ onCard })
+    expect(nav.handle({ action: 'card', card: { title: 'T\u0000', body: 'x'.repeat(900), href: 'https://evil.example', follow_ups: ['a', 5, 'b', 'c', 'd'] } }))
+      .toEqual({ action: 'card', card: { title: 'T', body: 'x'.repeat(600), followUps: ['a', 'b', 'c'] } })
+    expect(onCard).toHaveBeenCalledTimes(1)
+    for (const bad of [undefined, null, 'card', { title: 't' }, { title: 5, body: 'b' }, { title: 't', body: 'b', code: {} }]) {
+      expect(nav.handle({ action: 'card', card: bad })).toBeNull()
+    }
+    expect(onCard).toHaveBeenCalledTimes(1)
     nav.dispose()
   })
 
@@ -216,6 +256,57 @@ describe('createOttoNavigator', () => {
     const without = make()
     expect(without.handle({ action: 'accessibility', apply: 'dyslexia' })).toBeNull()
     without.dispose()
+  })
+
+  describe('discoverControls: the page\'s own controls', () => {
+    // As in discover.test.ts: on screen, with a size.
+    beforeEach(() => { vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 90, bottom: 20, width: 90, height: 20 } as DOMRect) })
+    afterEach(() => vi.restoreAllMocks())
+    const last = () => (reports.filter(r => r[1] === 'guide_targets').at(-1)![2] as { targets: { id: string; label: string }[] }).targets
+
+    it('are left alone unless it is on', () => {
+      document.body.innerHTML = '<button data-otto-target="nav">Pages</button><button>Download</button>'
+      const nav = make()
+      expect(last().map(t => t.id)).toEqual(['nav'])
+      nav.dispose()
+    })
+
+    it('are pointed at through a mark that is taken back, and that changes nothing in the report', async () => {
+      vi.useFakeTimers()
+      document.body.innerHTML = '<button data-otto-target="nav">Pages</button><button id="d">Download</button>'
+      const nav = make({ discoverControls: { max: 5 } })
+      const [, { id, label }] = last()
+      expect(label).toBe('Download')
+      const d = document.getElementById('d')!
+      const before = reports.length
+      expect(nav.handle({ action: 'guide', target: id })).toEqual({ action: 'guide', target: id })
+      expect(shown).toEqual([id])
+      expect(d.getAttribute('data-otto-target')).toBe(id) // for the element's own registry to find it by
+      document.body.prepend(d.cloneNode(true)) // the page copies it meanwhile
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(document.querySelectorAll('[data-otto-target]')).toHaveLength(1)
+      expect(reports.length).toBe(before)
+      expect(nav.handle({ action: 'guide', target: id })).not.toBeNull()
+      nav.dispose()
+      expect(d.hasAttribute('data-otto-target')).toBe(false)
+      expect(nav.handle({ action: 'guide', target: id })).toBeNull()
+    })
+
+    it('are refused once hidden or gone, and never answered for by another element', () => {
+      document.body.innerHTML = '<button id="a">Download</button><button id="b">Upload</button>'
+      const nav = make({ discoverControls: true })
+      const [a, b] = last()
+      document.getElementById('a')!.hidden = true
+      expect(nav.handle({ action: 'guide', target: a.id })).toBeNull()
+      // The host tags it since: its own id is used, and only if that id finds this element.
+      document.getElementById('b')!.setAttribute('data-otto-target', 'up')
+      expect(nav.handle({ action: 'guide', target: b.id })).not.toBeNull()
+      document.body.insertAdjacentHTML('afterbegin', '<p data-otto-target="up">other</p>')
+      expect(nav.handle({ action: 'guide', target: b.id })).toBeNull()
+      expect(shown).toEqual(['up'])
+      nav.dispose()
+      expect(document.getElementById('b')!.getAttribute('data-otto-target')).toBe('up')
+    })
   })
 
   it('a bridge attached later gets the page and targets at once', () => {
